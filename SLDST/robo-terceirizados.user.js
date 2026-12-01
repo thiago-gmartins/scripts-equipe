@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         SIGEO - Robô Terceirizados
 // @namespace    http://tampermonkey.net/
-// @version      2.5.57
-// @description  v2.5.57: dif repac — aceita a nossa planilha da diferença de repactuação e cola o bloco "AAAA-MM dif repac" (uma linha por posto e mês) nas mesmas NFs do mensal; formato v8, macro 2.0.8. v2.5.56: UF da nota — sufixo de país ("MG - BR") não é mais lido como UF; UF fora de MG vira alerta, e só é erro quando o ISSQN é retido pelo tomador. v2.5.55: cópia da liquidação com confirmação real via GM_setClipboard, identificação explícita do formato e download TXT idêntico à colagem; múltiplos TAs em v7, períodos únicos em v6. v2.5.54: colagem de Liquidação separada por TA, preservando a consolidação previdenciária e os totais de cada NF; requer macro 2.0.4. v2.5.53: PROAD da colagem para o Relatório SLDST — passa a ser lido também do nome da pasta escolhida em "Juntar pasta" (antes só vinha da pasta do PDF aberto direto no navegador), sem confundir o número do contrato com o ano (ex.: "PROAD 35103 10031 2025"), com ano sugerido pela competência quando a pasta não traz o ano; campo PROAD editável na aba "Checklist do relatório" e aviso na cópia quando ele estiver vazio. v2.5.52: Fator Qualidade escrito "IMR NÃO AVALIADO" (com o prefixo IMR, ex.: Nevada 23SR001 10/2026, Lavras) é aceito como os demais textos de não avaliado e não bloqueia mais a importação da SEGEST; comprovante do Bradesco Multipag ("Crédito em Conta Real Time", Favorecido Caixa) passa a ter valor, data, pagador e favorecido lidos (ex.: Suricate 10/2026), só quando nenhum leitor anterior leu a página; "Detalhe da Guia a Ser Emitida" do FGTS Digital (prévia impressa antes de emitir a GFD, sem número da guia, ex.: Village 10/2025) passa a ser lido como o detalhe da guia, com informação de que é a prévia; os totais continuam conferidos com a GFD (GFD3), e a prévia só é ligada à GFD quando empregador, competência, vencimento e total da guia são os mesmos. Ocorrências da SEGEST: CPF formatado seguido de ponto final e do número da linha seguinte (ex.: "CPF 092.878.236-00.\n31/10-Feriado") não é mais lido como CPF inválido "092.878.236-00.31". DARF só de PIS/COFINS/IRPJ/CSLL, sem nº de recibo, com nenhum código entre os débitos da DCTFWeb e esses tributos zerados na declaração (ex.: Village 10/2025, DARF 5856/6912 de PIS/COFINS não cumulativo) não entra mais na soma do DARF 4: vira informação, sem "pagamentos superam o saldo". Liquidação: no XML do Atende.Net (ex.: Suricate, São José/SC), a UF do local da prestação e do município de incidência do ISSQN passa a ser lida quando o código do local da prestação é o mesmo da cidade do tomador e o ISS não é do município do prestador (UF do tomador; o código IBGE de cLocalidadeIncid entra só se for da mesma UF), e o "Cód. IBGE ISSQN" é preenchido nesse caso; centro de custo com diferença só de arredondamento (o ateste do SIGEO aplica o rateio da Área Administrativa sobre o total, como a planilha da SEGEST, e a Liquidação linha a linha) vira alerta explicado em amarelo, não divergência. v2.5.51: comprovante Pix do Sicoob em que a marca é só imagem (cooperativa no lugar do nome, ex.: "CC CREDIBOM", Brigada 10/2026) passa a ter o valor lido (antes: "valor pago não identificado"), com o mesmo layout e as mesmas regras de vínculo já aceitos ("Comprovante de envio Pix", Recebedor, Pagador, Detalhes do pagamento, "Transferido em"); só entra quando nenhum leitor anterior leu a página. Fora da SEGEST: quem está no relatório do INSS em outro serviço/lotação do TRT, diferente do de todos os terceirizados da SEGEST, ganha essa observação (continua "Verificar"). v2.5.50: DCTFWeb com linhas do Relatório de Débitos ilegíveis no OCR (ex.: Plansul 10/2026, código 1162-01 lido como "116207"): quando a diferença para o total do recibo é explicada exatamente pelas linhas do Resumo de Débitos que faltaram, sem saldo a pagar, vira informação e as PER/DCOMP voltam a ser conciliadas; sem essa explicação exata, o aviso continua. v2.5.49: novos layouts da MFC (10/2026): folha "Folha de Pagamento" com Cód/Nome/Função; "Demonstrativo eSocial – Evento S-5001" por trabalhador; GFD escaneada (OCR) reconhecida e ligada ao detalhe da guia só quando empregador, competência, total e número da guia (lido por OCR) conferem. Cada leitor novo só entra quando os anteriores não leram nada. v2.5.48: folha analítica da Interfort com "Adm issão" partido no texto do PDF volta a ser lida (mesma normalização que o layout Senior já fazia); sem a palavra partida, a leitura é a mesma. v2.5.47: Fator Qualidade "Sem resposta" (IMR sem avaliação, ex.: Rio Minas 10/2026, Patos de Minas) é aceito como os demais textos de não avaliado: vira aviso e não bloqueia a importação da SEGEST. v2.5.46: aba de correção de mês anterior com CPF e coluna "Diferença a corrigir" (ex.: "Correção Cesta Setembro" da Trabiserv) passa a ser lida; a diferença do posto igual à do mesmo CPF vai para OUTROS, como as correções já reconhecidas. v2.5.45: Comprovante BB com título, valor, data e ID separados por espaço comum (sem letras espaçadas) passa a ser lido; relatório do INSS sem CPF liga pelo nome também quando só as partículas (de, da, do, das, dos, e) diferem, ou pelo CPF de cobertura citado na SEGEST, apenas quando a regra anterior não liga e a identificação é única. v2.5.44: recupera linhas da Relação de Bases do INSS com taxa deformada pelo OCR e distingue total informado, linhas lidas e vínculos no tomador. v2.5.43: reconhece períodos de TA com início aberto (A partir de dd/mm/aaaa) na SEGEST, preservando a consolidação e as travas existentes. v2.5.42: reconhece o campo real contribuintePrevReceita do SIGEO; consulta complementar pela rota de fornecedores/query/jt, com conferência estrita do CNPJ e sem inferir pelo valor retido. v2.5.41: usa o indicador de contribuinte CPRB do cadastro do fornecedor para a retenção de INSS a 3,5%; cadastro explicitamente desmarcado usa 11%; sem indicador confirmado preserva a regra anterior, sem inferir pela retenção. Mantém as travas da macro e a conferência por serviço. v2.5.40: DCTFWeb reconhece recibos com digitos separados pelo OCR; PER/DCOMP de debito unico recupera valores ilegíveis somente com confirmação pelo total do extrato e recibo; preserva a conferência por código e demais módulos. v2.5.39: novo layout de faturamento com Valor Total a Faturar, TR, reembolsos e diárias; valida composição e IMR global sem inventar rateios. Preserva os layouts anteriores. v2.5.38: confere separadamente a UF do local da prestação e do município de incidência do ISSQN; esperado MG, com alerta de UF diferente ou não identificada, inclusive no DANFSe v2. Preserva a macro e as demais conferências. v2.5.37: versão de teste da atualização automática (sem mudanças no robô). v2.5.36: atualização automática pelo GitHub e aviso de nova versão no SIGEO. v2.5.35: retira apenas o botão Prev./FGTS da barra de ações do SIGEO; módulo previdenciário preservado, com acesso pelo menu do Tampermonkey e pelos PDFs locais. v2.5.34: folha Pessoal+ separa o demonstrativo mensal do adiantamento de férias pelo mesmo CPF e matrícula; resumos do departamento não entram nos valores individuais; soma bases e rubricas mensais repetidas; afastamentos com FGTS zero impresso têm justificativa documental, mantendo bases de INSS ausentes como pendência; observação do DARF distingue compensação de pagamento. v2.5.33: comprovante de DARF em que o banco não escreve "DARF" nem "Receita Federal" (ex.: Banco do Brasil, "Comprovante de pagamento de Inst. Nacional de Seguro Social") passa a ser reconhecido pela linha digitável da Receita Federal (código de barras de arrecadação com 0385) e vinculado ao DARF pelo número do documento que o código de barras contém; "Data de pagamento" lida como data do pagamento. v2.5.32: Relatório da Declaração Completa da DCTFWeb lido por OCR — as linhas "Número do Processo|… Tipo|DComp Valor|…" e "Descrição|…" (barras e letras trocadas pelo OCR) voltam a ser reconhecidas; sem isso a compensação ficava "sem nº da DComp" e a PER/DCOMP era tratada como posterior, comparada com saldo zero. CPRB (códigos 2985 e 2991) passa a contar no grupo CP Patronal, como no total do recibo da DCTFWeb. v2.5.31: comprovante lido por OCR com o "R$" trocado por "RS", "R5", "R§" ou "R $" (ex.: Pix do Sicoob) volta a ter o valor reconhecido — no DARF, o pagamento passa a ser vinculado pelo número do documento no identificador do Pix; na GFD, a observação traz valor, data, pagador e recebedor; data do Pix ("Transferido em") lida no comprovante do DARF; CPF da SEGEST com dígito verificador inválido é apontado, e o CPF provável dos documentos entra na observação do FGTS3. v2.5.30: consolida a base anexada (macro v2.0.2, períodos/aditivos) com a conciliação correta de PER/DCOMP posterior. Inclui pastas e subpastas, botão Juntar pasta e PDFs individuais do INSS identificados pela matrícula/nome do arquivo, validados com a folha; acumula todos os empregados e mantém a origem da identificação, sem associação por valores. v2.5.29: integração com macro v2.0.2 — envia metadados opcionais dos períodos para a conferência de Valor a Pagar, sem mudar as posições dos campos anteriores. v2.5.28: SEGEST com períodos e termos aditivos distintos na mesma aba; reconhece os cabeçalhos mesclados, soma dias e glosas, calcula o valor mensal equivalente ponderado e mantém uma linha por trabalhador. Preserva o Valor Total original, registra a composição nas Observações e mantém as validações para duplicações ambíguas. Base desta atualização: v2.5.26 anexada. v2.5.26: leitura mais robusta para qualquer empresa — antes do OCR, as linhas das tabelas são apagadas da imagem (bordas viravam "|", "/" e embaralhavam colunas); a orientação da página é escolhida pela confiança do OCR, não pelo tamanho do texto; página com texto embaralhado (sem nenhuma palavra de verdade) vai ao OCR; sobras de borda entre valores são ignoradas; o OCR guardado das versões anteriores é refeito uma vez. DARF/DCTFWeb: a compensação que a DCTFWeb não mostra sai numa frase só, com todas as DComp. v2.5.25: o robô não bloqueia a cópia; com a competência da planilha da SEGEST diferente da dos documentos, a confirmação de "Copiar para a planilha" abre com um alerta explicando o efeito na macro (aba do mês errado, ninguém na amostra). v2.5.23: checklist do Relatório SLDST editável na tela (FGTS Digital 1 a 5, DARF 1 a 3, GFD 1 a 4), já preenchido com o resultado do robô e a observação no padrão do relatório; a colagem (formato v5, macro mConferenciaPrev v3.0.0) leva o que estiver na tela, a quantidade da amostragem (20% da SEGEST, editável) e todos os terceirizados; a macro escolhe a amostra começando por quem ainda não foi conferido no ano. v2.5.22: conferência do DARF, da DCTFWeb e da PER/DCOMP (seção "Análise do DARF e da DCTFWeb" do POP_SLDST_002, itens DARF 1 a 6: dados da contratada, competência, número do recibo, saldo a pagar × DARFs pagos, PER/DCOMP juntada e valores compensados), com observação objetiva e o detalhe na aba DCTFWeb da memória; comprovante de DARF com fonte sem texto vai ao OCR; alerta de competência diferente em destaque; detalhe do FGTS Digital sem "Página X de Y": páginas diferentes com o mesmo tamanho de texto não são mais descartadas como cópia. v2.5.21: telas do portal do eSocial também em PDF com texto (letras separadas pelo navegador, ex. "T otalizador"); comprovante Pix do SISBB (Banco do Brasil); comprovante de vale-alimentação não é mais pré-marcado como FGTS. v2.5.20: lê o S-5001 impresso das telas do portal do eSocial ("Consulta Totalizador da Contribuição Previdenciária"); avisos de OCR e de consignado viram informação, não "Atenção". v2.5.19: leitura por OCR não gera mais pendência nem "Verificar" — só a observação de quais documentos foram lidos por OCR; página com texto ilegível (fonte sem mapeamento) vai ao OCR; comprovante do Banco do Brasil com letras espaçadas; vínculo do comprovante sem vencimento pelo pagamento dentro do prazo da guia. v2.5.18: valor lido por OCR que bate exatamente com documento digital (guia do FGTS, S-5001) não deixa o item pendente; fica registrado como lido por OCR e confirmado. Pendência de OCR passa a dizer quem e em que página. v2.5.17: pendências de OCR por fonte utilizada; comprovante Sicoob; rubricas e orientação do OCR; parcelas e totais rescisórios; conflitos de identificação e diagnóstico de leitura. Preserva notas, retenções, SEGEST, CSV, macro e formato PREVFGTS v4.
+// @version      2.5.58
+// @description  v2.5.58: botão "Dif repac" ao lado de "Importar SEGEST", resumo discreto do que foi importado junto aos botões, leitura leve das planilhas (sem travar com planilha grande). v2.5.57: dif repac — aceita a nossa planilha da diferença de repactuação e cola o bloco "AAAA-MM dif repac" (uma linha por posto e mês) nas mesmas NFs do mensal; formato v8, macro 2.0.8. v2.5.56: UF da nota — sufixo de país ("MG - BR") não é mais lido como UF; UF fora de MG vira alerta, e só é erro quando o ISSQN é retido pelo tomador. v2.5.55: cópia da liquidação com confirmação real via GM_setClipboard, identificação explícita do formato e download TXT idêntico à colagem; múltiplos TAs em v7, períodos únicos em v6. v2.5.54: colagem de Liquidação separada por TA, preservando a consolidação previdenciária e os totais de cada NF; requer macro 2.0.4. v2.5.53: PROAD da colagem para o Relatório SLDST — passa a ser lido também do nome da pasta escolhida em "Juntar pasta" (antes só vinha da pasta do PDF aberto direto no navegador), sem confundir o número do contrato com o ano (ex.: "PROAD 35103 10031 2025"), com ano sugerido pela competência quando a pasta não traz o ano; campo PROAD editável na aba "Checklist do relatório" e aviso na cópia quando ele estiver vazio. v2.5.52: Fator Qualidade escrito "IMR NÃO AVALIADO" (com o prefixo IMR, ex.: Nevada 23SR001 10/2026, Lavras) é aceito como os demais textos de não avaliado e não bloqueia mais a importação da SEGEST; comprovante do Bradesco Multipag ("Crédito em Conta Real Time", Favorecido Caixa) passa a ter valor, data, pagador e favorecido lidos (ex.: Suricate 10/2026), só quando nenhum leitor anterior leu a página; "Detalhe da Guia a Ser Emitida" do FGTS Digital (prévia impressa antes de emitir a GFD, sem número da guia, ex.: Village 10/2025) passa a ser lido como o detalhe da guia, com informação de que é a prévia; os totais continuam conferidos com a GFD (GFD3), e a prévia só é ligada à GFD quando empregador, competência, vencimento e total da guia são os mesmos. Ocorrências da SEGEST: CPF formatado seguido de ponto final e do número da linha seguinte (ex.: "CPF 092.878.236-00.\n31/10-Feriado") não é mais lido como CPF inválido "092.878.236-00.31". DARF só de PIS/COFINS/IRPJ/CSLL, sem nº de recibo, com nenhum código entre os débitos da DCTFWeb e esses tributos zerados na declaração (ex.: Village 10/2025, DARF 5856/6912 de PIS/COFINS não cumulativo) não entra mais na soma do DARF 4: vira informação, sem "pagamentos superam o saldo". Liquidação: no XML do Atende.Net (ex.: Suricate, São José/SC), a UF do local da prestação e do município de incidência do ISSQN passa a ser lida quando o código do local da prestação é o mesmo da cidade do tomador e o ISS não é do município do prestador (UF do tomador; o código IBGE de cLocalidadeIncid entra só se for da mesma UF), e o "Cód. IBGE ISSQN" é preenchido nesse caso; centro de custo com diferença só de arredondamento (o ateste do SIGEO aplica o rateio da Área Administrativa sobre o total, como a planilha da SEGEST, e a Liquidação linha a linha) vira alerta explicado em amarelo, não divergência. v2.5.51: comprovante Pix do Sicoob em que a marca é só imagem (cooperativa no lugar do nome, ex.: "CC CREDIBOM", Brigada 10/2026) passa a ter o valor lido (antes: "valor pago não identificado"), com o mesmo layout e as mesmas regras de vínculo já aceitos ("Comprovante de envio Pix", Recebedor, Pagador, Detalhes do pagamento, "Transferido em"); só entra quando nenhum leitor anterior leu a página. Fora da SEGEST: quem está no relatório do INSS em outro serviço/lotação do TRT, diferente do de todos os terceirizados da SEGEST, ganha essa observação (continua "Verificar"). v2.5.50: DCTFWeb com linhas do Relatório de Débitos ilegíveis no OCR (ex.: Plansul 10/2026, código 1162-01 lido como "116207"): quando a diferença para o total do recibo é explicada exatamente pelas linhas do Resumo de Débitos que faltaram, sem saldo a pagar, vira informação e as PER/DCOMP voltam a ser conciliadas; sem essa explicação exata, o aviso continua. v2.5.49: novos layouts da MFC (10/2026): folha "Folha de Pagamento" com Cód/Nome/Função; "Demonstrativo eSocial – Evento S-5001" por trabalhador; GFD escaneada (OCR) reconhecida e ligada ao detalhe da guia só quando empregador, competência, total e número da guia (lido por OCR) conferem. Cada leitor novo só entra quando os anteriores não leram nada. v2.5.48: folha analítica da Interfort com "Adm issão" partido no texto do PDF volta a ser lida (mesma normalização que o layout Senior já fazia); sem a palavra partida, a leitura é a mesma. v2.5.47: Fator Qualidade "Sem resposta" (IMR sem avaliação, ex.: Rio Minas 10/2026, Patos de Minas) é aceito como os demais textos de não avaliado: vira aviso e não bloqueia a importação da SEGEST. v2.5.46: aba de correção de mês anterior com CPF e coluna "Diferença a corrigir" (ex.: "Correção Cesta Setembro" da Trabiserv) passa a ser lida; a diferença do posto igual à do mesmo CPF vai para OUTROS, como as correções já reconhecidas. v2.5.45: Comprovante BB com título, valor, data e ID separados por espaço comum (sem letras espaçadas) passa a ser lido; relatório do INSS sem CPF liga pelo nome também quando só as partículas (de, da, do, das, dos, e) diferem, ou pelo CPF de cobertura citado na SEGEST, apenas quando a regra anterior não liga e a identificação é única. v2.5.44: recupera linhas da Relação de Bases do INSS com taxa deformada pelo OCR e distingue total informado, linhas lidas e vínculos no tomador. v2.5.43: reconhece períodos de TA com início aberto (A partir de dd/mm/aaaa) na SEGEST, preservando a consolidação e as travas existentes. v2.5.42: reconhece o campo real contribuintePrevReceita do SIGEO; consulta complementar pela rota de fornecedores/query/jt, com conferência estrita do CNPJ e sem inferir pelo valor retido. v2.5.41: usa o indicador de contribuinte CPRB do cadastro do fornecedor para a retenção de INSS a 3,5%; cadastro explicitamente desmarcado usa 11%; sem indicador confirmado preserva a regra anterior, sem inferir pela retenção. Mantém as travas da macro e a conferência por serviço. v2.5.40: DCTFWeb reconhece recibos com digitos separados pelo OCR; PER/DCOMP de debito unico recupera valores ilegíveis somente com confirmação pelo total do extrato e recibo; preserva a conferência por código e demais módulos. v2.5.39: novo layout de faturamento com Valor Total a Faturar, TR, reembolsos e diárias; valida composição e IMR global sem inventar rateios. Preserva os layouts anteriores. v2.5.38: confere separadamente a UF do local da prestação e do município de incidência do ISSQN; esperado MG, com alerta de UF diferente ou não identificada, inclusive no DANFSe v2. Preserva a macro e as demais conferências. v2.5.37: versão de teste da atualização automática (sem mudanças no robô). v2.5.36: atualização automática pelo GitHub e aviso de nova versão no SIGEO. v2.5.35: retira apenas o botão Prev./FGTS da barra de ações do SIGEO; módulo previdenciário preservado, com acesso pelo menu do Tampermonkey e pelos PDFs locais. v2.5.34: folha Pessoal+ separa o demonstrativo mensal do adiantamento de férias pelo mesmo CPF e matrícula; resumos do departamento não entram nos valores individuais; soma bases e rubricas mensais repetidas; afastamentos com FGTS zero impresso têm justificativa documental, mantendo bases de INSS ausentes como pendência; observação do DARF distingue compensação de pagamento. v2.5.33: comprovante de DARF em que o banco não escreve "DARF" nem "Receita Federal" (ex.: Banco do Brasil, "Comprovante de pagamento de Inst. Nacional de Seguro Social") passa a ser reconhecido pela linha digitável da Receita Federal (código de barras de arrecadação com 0385) e vinculado ao DARF pelo número do documento que o código de barras contém; "Data de pagamento" lida como data do pagamento. v2.5.32: Relatório da Declaração Completa da DCTFWeb lido por OCR — as linhas "Número do Processo|… Tipo|DComp Valor|…" e "Descrição|…" (barras e letras trocadas pelo OCR) voltam a ser reconhecidas; sem isso a compensação ficava "sem nº da DComp" e a PER/DCOMP era tratada como posterior, comparada com saldo zero. CPRB (códigos 2985 e 2991) passa a contar no grupo CP Patronal, como no total do recibo da DCTFWeb. v2.5.31: comprovante lido por OCR com o "R$" trocado por "RS", "R5", "R§" ou "R $" (ex.: Pix do Sicoob) volta a ter o valor reconhecido — no DARF, o pagamento passa a ser vinculado pelo número do documento no identificador do Pix; na GFD, a observação traz valor, data, pagador e recebedor; data do Pix ("Transferido em") lida no comprovante do DARF; CPF da SEGEST com dígito verificador inválido é apontado, e o CPF provável dos documentos entra na observação do FGTS3. v2.5.30: consolida a base anexada (macro v2.0.2, períodos/aditivos) com a conciliação correta de PER/DCOMP posterior. Inclui pastas e subpastas, botão Juntar pasta e PDFs individuais do INSS identificados pela matrícula/nome do arquivo, validados com a folha; acumula todos os empregados e mantém a origem da identificação, sem associação por valores. v2.5.29: integração com macro v2.0.2 — envia metadados opcionais dos períodos para a conferência de Valor a Pagar, sem mudar as posições dos campos anteriores. v2.5.28: SEGEST com períodos e termos aditivos distintos na mesma aba; reconhece os cabeçalhos mesclados, soma dias e glosas, calcula o valor mensal equivalente ponderado e mantém uma linha por trabalhador. Preserva o Valor Total original, registra a composição nas Observações e mantém as validações para duplicações ambíguas. Base desta atualização: v2.5.26 anexada. v2.5.26: leitura mais robusta para qualquer empresa — antes do OCR, as linhas das tabelas são apagadas da imagem (bordas viravam "|", "/" e embaralhavam colunas); a orientação da página é escolhida pela confiança do OCR, não pelo tamanho do texto; página com texto embaralhado (sem nenhuma palavra de verdade) vai ao OCR; sobras de borda entre valores são ignoradas; o OCR guardado das versões anteriores é refeito uma vez. DARF/DCTFWeb: a compensação que a DCTFWeb não mostra sai numa frase só, com todas as DComp. v2.5.25: o robô não bloqueia a cópia; com a competência da planilha da SEGEST diferente da dos documentos, a confirmação de "Copiar para a planilha" abre com um alerta explicando o efeito na macro (aba do mês errado, ninguém na amostra). v2.5.23: checklist do Relatório SLDST editável na tela (FGTS Digital 1 a 5, DARF 1 a 3, GFD 1 a 4), já preenchido com o resultado do robô e a observação no padrão do relatório; a colagem (formato v5, macro mConferenciaPrev v3.0.0) leva o que estiver na tela, a quantidade da amostragem (20% da SEGEST, editável) e todos os terceirizados; a macro escolhe a amostra começando por quem ainda não foi conferido no ano. v2.5.22: conferência do DARF, da DCTFWeb e da PER/DCOMP (seção "Análise do DARF e da DCTFWeb" do POP_SLDST_002, itens DARF 1 a 6: dados da contratada, competência, número do recibo, saldo a pagar × DARFs pagos, PER/DCOMP juntada e valores compensados), com observação objetiva e o detalhe na aba DCTFWeb da memória; comprovante de DARF com fonte sem texto vai ao OCR; alerta de competência diferente em destaque; detalhe do FGTS Digital sem "Página X de Y": páginas diferentes com o mesmo tamanho de texto não são mais descartadas como cópia. v2.5.21: telas do portal do eSocial também em PDF com texto (letras separadas pelo navegador, ex. "T otalizador"); comprovante Pix do SISBB (Banco do Brasil); comprovante de vale-alimentação não é mais pré-marcado como FGTS. v2.5.20: lê o S-5001 impresso das telas do portal do eSocial ("Consulta Totalizador da Contribuição Previdenciária"); avisos de OCR e de consignado viram informação, não "Atenção". v2.5.19: leitura por OCR não gera mais pendência nem "Verificar" — só a observação de quais documentos foram lidos por OCR; página com texto ilegível (fonte sem mapeamento) vai ao OCR; comprovante do Banco do Brasil com letras espaçadas; vínculo do comprovante sem vencimento pelo pagamento dentro do prazo da guia. v2.5.18: valor lido por OCR que bate exatamente com documento digital (guia do FGTS, S-5001) não deixa o item pendente; fica registrado como lido por OCR e confirmado. Pendência de OCR passa a dizer quem e em que página. v2.5.17: pendências de OCR por fonte utilizada; comprovante Sicoob; rubricas e orientação do OCR; parcelas e totais rescisórios; conflitos de identificação e diagnóstico de leitura. Preserva notas, retenções, SEGEST, CSV, macro e formato PREVFGTS v4.
 // @match        https://exe.sigeo.jt.jus.br/*
 // @match        https://proad.trt3.jus.br/*
 // @match        file:///*
@@ -3277,6 +3277,8 @@ ${fonteReferencia}: ${referencia}`;
         } else if (botaoExistente && !selecaoEntrePaginas.size) {
             botaoExistente.remove();
             document.getElementById('sigeo-ter-botao-segest')?.remove();
+            document.getElementById('sigeo-ter-botao-difrepac')?.remove();
+            document.getElementById('sigeo-ter-status-planilhas')?.remove();
             document.getElementById('sigeo-prev-botao')?.remove();
         }
 
@@ -3679,6 +3681,24 @@ ${fonteReferencia}: ${referencia}`;
     // A nossa planilha muda de layout de um TA para outro: abas "2026-01", "07-2026", "Dif Repac 05-2025",
     // "JUN 8TA"; coluna "Diferença a Faturar", "Valor Dif Repac", "Valor Total Dif Repac", "Diferença".
     // Tudo é achado pelo cabeçalho; o mês vem do "Período Referência" (ou do nome da aba).
+    // v2.5.58: lê só o pedaço útil da aba (até 80 colunas e 5.000 linhas). Planilhas de custos têm abas
+    // com 1.025 colunas; ler tudo deixava a página parada por muito tempo.
+    function matrizLimitadaDR(ws, maxLinhas = 5000, maxColunas = 80) {
+        if (!ws || !ws['!ref']) return [];
+        const r = XLSX.utils.decode_range(ws['!ref']);
+        r.e.r = Math.min(r.e.r, r.s.r + maxLinhas - 1);
+        r.e.c = Math.min(r.e.c, r.s.c + maxColunas - 1);
+        return XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null, blankrows: true, range: r });
+    }
+
+    // Aba com cara de dif repac: CPF, Terceirizado (ou Nome) e uma coluna de diferença no cabeçalho.
+    function abaPareceDifRepac(ws) {
+        return matrizLimitadaDR(ws, 30, 60).some(l => {
+            const t = (l || []).map(normalizarTextoSegest);
+            return t.includes('CPF') && t.some(x => x === 'TERCEIRIZADO' || x === 'NOME') && t.some(x => /\bDIF\b|DIFEREN/.test(x));
+        });
+    }
+
     function lerPlanilhaDifRepac(workbook, nomeArquivo = '') {
         const res = { nomeArquivo, linhas: [], meses: [], avisos: [], total: 0, contrato: '' };
         const porMes = new Map();
@@ -3686,7 +3706,7 @@ ${fonteReferencia}: ${referencia}`;
         for (const nomeAba of workbook.SheetNames) {
             const ws = workbook.Sheets[nomeAba];
             if (!ws || !ws['!ref'] || ocultas.has(nomeAba)) continue;
-            const m = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null, blankrows: true });
+            const m = matrizLimitadaDR(ws);
             let h = -1;
             for (let i = 0; i < Math.min(m.length, 25) && h < 0; i++) {
                 const t = (m[i] || []).map(normalizarTextoSegest);
@@ -3763,7 +3783,7 @@ ${fonteReferencia}: ${referencia}`;
             if (!/\bDIF\b|REPAC|REPACTUA/.test(normalizarTextoSegest(nomeAba))) continue;
             const ws = workbook.Sheets[nomeAba];
             if (!ws || !ws['!ref']) continue;
-            const m = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null, blankrows: true });
+            const m = matrizLimitadaDR(ws, 3000, 60);
             for (let r = 0; r < m.length; r++) {
                 const linha = m[r] || [];
                 for (let c = 0; c < linha.length; c++) {
@@ -5431,9 +5451,27 @@ ${fonteReferencia}: ${referencia}`;
     }
 
     async function importarArquivoDifRepac(arquivo) {
+        const respiro = () => new Promise(r => setTimeout(r, 30));
+        mostrarSucessoSnackbar(`Lendo a planilha da dif repac "${arquivo.name}"…`);
+        await respiro();
         try {
-            const workbook = XLSX.read(await arquivo.arrayBuffer(), { type: 'array' });
+            console.time('[SIGEO-Terceirizados] leitura dif repac');
+            const buffer = await arquivo.arrayBuffer();
+            const opcoes = { type: 'array', cellFormula: false, cellHTML: false, cellText: false, cellStyles: false, bookVBA: false };
+            // 1ª passada leve (30 linhas por aba) só para achar as abas com a diferença por posto
+            const previa = XLSX.read(buffer, { ...opcoes, sheetRows: 30 });
+            const candidatas = previa.SheetNames.filter(n => abaPareceDifRepac(previa.Sheets[n]));
+            await respiro();
+            if (!candidatas.length) {
+                console.timeEnd('[SIGEO-Terceirizados] leitura dif repac');
+                mostrarErroSnackbar(`"${arquivo.name}" não parece a planilha da dif repac: nenhuma aba com CPF, Terceirizado e coluna de diferença (ex.: "Diferença a Faturar"). A planilha de custos do TA não serve; use a "Dif Repac ...xlsx".`);
+                return;
+            }
+            // 2ª passada: só as abas candidatas, inteiras
+            const workbook = XLSX.read(buffer, { ...opcoes, sheets: candidatas });
+            if (!workbook.Workbook) workbook.Workbook = previa.Workbook;
             const lido = lerPlanilhaDifRepac(workbook, arquivo.name);
+            console.timeEnd('[SIGEO-Terceirizados] leitura dif repac');
             if (!lido.linhas.length) {
                 mostrarErroSnackbar(`Nenhuma diferença encontrada em "${arquivo.name}". O robô procura abas com CPF, Terceirizado, Posto, Localidade e uma coluna de diferença (ex.: "Diferença a Faturar").`);
                 lido.avisos.forEach(a => console.warn('[SIGEO-Terceirizados] Dif repac:', a));
@@ -5443,6 +5481,7 @@ ${fonteReferencia}: ${referencia}`;
             console.log(`[SIGEO-Terceirizados] Dif repac importada: ${lido.linhas.length} linha(s), R$ ${Formatacao.formatarValorBrasileiro(lido.total)}.`, lido.meses);
             lido.avisos.forEach(a => console.warn('[SIGEO-Terceirizados] Dif repac:', a));
             mostrarSucessoSnackbar(`Dif repac importada: ${lido.linhas.length} linha(s) de ${lido.meses.map(m => m.mes).join(', ')} (R$ ${Formatacao.formatarValorBrasileiro(lido.total)}).`);
+            atualizarBotaoSegest();
             atualizarTelaFinal();
         } catch (e) {
             console.error('[SIGEO-Terceirizados] Erro ao ler a planilha da dif repac:', e);
@@ -5454,25 +5493,97 @@ ${fonteReferencia}: ${referencia}`;
         return SEGEST.linhas.length ? `📥 SEGEST ✓ (${SEGEST.linhas.length})` : '📥 Importar SEGEST';
     }
 
+    function rotuloBotaoDifRepac() {
+        return DIFREPAC.linhas.length ? `📥 Dif repac ✓ (${DIFREPAC.linhas.length})` : '📥 Dif repac';
+    }
+
+    function limparDifRepac() {
+        Object.assign(DIFREPAC, { nomeArquivo: '', linhas: [], meses: [], avisos: [], total: 0, contrato: '' });
+        atualizarBotaoSegest();
+        atualizarTelaFinal();
+    }
+
+    // v2.5.58: resumo discreto do que foi importado, junto aos botões (some quando não há nada)
+    function linhasStatusPlanilhas() {
+        const fmt = v => Formatacao.formatarValorBrasileiro(v);
+        const mesBR = m => (/^\d{4}-\d{2}$/.test(m || '') ? `${m.slice(5, 7)}/${m.slice(0, 4)}` : '?');
+        const out = [];
+        if (SEGEST.linhas.length) {
+            const tot = SEGEST.linhas.reduce((s, l) => s + (centavos(l.valorTotal) || 0), 0) / 100;
+            out.push(`SEGEST: ${SEGEST.nomeArquivo} · ${mesBR(SEGEST.competencia)} · ${SEGEST.linhas.length} postos · R$ ${fmt(tot)}`
+                + (SEGEST.difRepac ? ` · com dif repac R$ ${fmt(SEGEST.difRepac.total)}` : ''));
+        }
+        if (DIFREPAC.linhas.length) {
+            const ms = DIFREPAC.meses.map(m => m.mes);
+            let conf = '';
+            if (SEGEST.difRepac) conf = Math.round(DIFREPAC.total * 100) === Math.round(SEGEST.difRepac.total * 100) ? ' · ✅ total igual ao da SEGEST' : ' · ⚠️ total diferente da SEGEST';
+            out.push(`Dif repac: ${DIFREPAC.nomeArquivo} · ${ms.length > 1 ? `${mesBR(ms[0])} a ${mesBR(ms[ms.length - 1])}` : mesBR(ms[0])} · ${DIFREPAC.linhas.length} linhas · R$ ${fmt(DIFREPAC.total)}${conf}`);
+        }
+        return out;
+    }
+
+    function atualizarStatusPlanilhas() {
+        const el = document.getElementById('sigeo-ter-status-planilhas');
+        if (!el) return;
+        const linhas = linhasStatusPlanilhas();
+        const html = linhas.map(escaparXml).join('<br>')
+            + (DIFREPAC.linhas.length ? ' <a href="#" data-dr-limpar="1" title="Tirar a planilha da dif repac" style="color:#b71c1c;text-decoration:none;font-weight:600;">✕</a>' : '');
+        if (el.dataset.html === html) return;   // não mexe no DOM à toa
+        el.dataset.html = html;
+        el.innerHTML = html;
+        el.style.display = linhas.length ? 'inline-block' : 'none';
+        el.title = linhas.join('\n');
+    }
+
     function atualizarBotaoSegest() {
         const wrapper = document.querySelector('#sigeo-ter-botao-segest .mat-button-wrapper');
-        if (wrapper) wrapper.textContent = rotuloBotaoSegest();
+        if (wrapper && wrapper.textContent !== rotuloBotaoSegest()) wrapper.textContent = rotuloBotaoSegest();
+        const wrapperDR = document.querySelector('#sigeo-ter-botao-difrepac .mat-button-wrapper');
+        if (wrapperDR && wrapperDR.textContent !== rotuloBotaoDifRepac()) wrapperDR.textContent = rotuloBotaoDifRepac();
         const doModal = document.getElementById('ter-importar-segest');
         if (doModal) doModal.textContent = SEGEST.linhas.length ? '📥 Trocar planilha SEGEST' : '📥 Importar SEGEST';
+        atualizarStatusPlanilhas();
     }
 
     function garantirBotaoImportarSegest() {
-        if (document.getElementById('sigeo-ter-botao-segest')) return;
         const processar = document.getElementById('sigeo-ter-botao-processar');
         if (!processar?.parentElement) return;
-        const botao = document.createElement('button');
-        botao.id = 'sigeo-ter-botao-segest';
-        botao.className = 'mat-focus-indicator mat-button mat-button-base';
-        botao.style.cssText = 'background-color:#4a148c;color:#fff;margin-left:4px;';
-        botao.title = 'Importar a planilha de faturamento da SEGEST para conferir as notas e montar a colagem da Liquidação';
-        botao.onclick = escolherArquivoSegest;
-        botao.innerHTML = `<span class="mat-button-wrapper">${rotuloBotaoSegest()}</span>`;
-        processar.parentElement.insertBefore(botao, processar.nextSibling);
+        let botao = document.getElementById('sigeo-ter-botao-segest');
+        if (!botao) {
+            botao = document.createElement('button');
+            botao.id = 'sigeo-ter-botao-segest';
+            botao.className = 'mat-focus-indicator mat-button mat-button-base';
+            botao.style.cssText = 'background-color:#4a148c;color:#fff;margin-left:4px;';
+            botao.title = 'Importar a planilha de faturamento da SEGEST para conferir as notas e montar a colagem da Liquidação';
+            botao.onclick = escolherArquivoSegest;
+            botao.innerHTML = `<span class="mat-button-wrapper">${rotuloBotaoSegest()}</span>`;
+            processar.parentElement.insertBefore(botao, processar.nextSibling);
+        }
+        // v2.5.58: nossa planilha da dif repac, logo depois da SEGEST
+        let botaoDR = document.getElementById('sigeo-ter-botao-difrepac');
+        if (!botaoDR) {
+            botaoDR = document.createElement('button');
+            botaoDR.id = 'sigeo-ter-botao-difrepac';
+            botaoDR.className = 'mat-focus-indicator mat-button mat-button-base';
+            botaoDR.style.cssText = 'background-color:#6a1b9a;color:#fff;margin-left:4px;';
+            botaoDR.title = 'Importar a NOSSA planilha da diferença de repactuação ("Dif Repac ...xlsx"): a colagem ganha o bloco "AAAA-MM dif repac"';
+            botaoDR.onclick = escolherArquivoDifRepac;
+            botaoDR.innerHTML = `<span class="mat-button-wrapper">${rotuloBotaoDifRepac()}</span>`;
+            botao.parentElement.insertBefore(botaoDR, botao.nextSibling);
+        }
+        let status = document.getElementById('sigeo-ter-status-planilhas');
+        if (!status) {
+            status = document.createElement('span');
+            status.id = 'sigeo-ter-status-planilhas';
+            status.style.cssText = 'display:none;margin-left:8px;font-size:11px;line-height:1.25;color:#555;vertical-align:middle;max-width:560px;white-space:normal;';
+            status.addEventListener('click', ev => {
+                if (!ev.target.closest('[data-dr-limpar]')) return;
+                ev.preventDefault();
+                limparDifRepac();
+            });
+            botaoDR.parentElement.insertBefore(status, botaoDR.nextSibling);
+        }
+        atualizarStatusPlanilhas();
     }
 
     const fmtCent = (c) => (c === null || c === undefined) ? '' : Formatacao.formatarValorBrasileiro(c / 100);
@@ -5620,7 +5731,7 @@ ${fonteReferencia}: ${referencia}`;
             if (acao === 'trd') buscarTRDNoProad();
             else if (acao === 'segest') escolherArquivoSegest();
             else if (acao === 'difrepac') escolherArquivoDifRepac();
-            else if (acao === 'difrepac-limpar') { Object.assign(DIFREPAC, { nomeArquivo: '', linhas: [], meses: [], avisos: [], total: 0, contrato: '' }); atualizarTelaFinal(); }
+            else if (acao === 'difrepac-limpar') limparDifRepac();
             else if (acao === 'copiar') copiarParaLiquidacao();
             else if (acao === 'csv-liquidacao') baixarCsvLiquidacao();
             else if (acao === 'txt-liquidacao') exportarLiquidacao('txt');
@@ -5804,7 +5915,7 @@ ${fonteReferencia}: ${referencia}`;
             b3 = `<button class="ter-btn ter-princ" data-acao="copiar">📋 Copiar para Liquidação</button>`;
             const multi=conc.linhasSaida.some(l=>l._periodosColagem?.length>1 || Number(l.qtdPeriodosSegest)>1);
             const nDif=conc.linhasSaida.filter(l=>l.difRepac).length;
-            c3 += `<div class="ter-mini"><b>Robô v2.5.57 · ${nDif?`v8 — mensal + ${nDif} linha(s) de dif repac (macro 2.0.8)`:multi?'v7 — TAs separados':'v6 — colagem convencional'}</b></div>`;
+            c3 += `<div class="ter-mini"><b>Robô v2.5.58 · ${nDif?`v8 — mensal + ${nDif} linha(s) de dif repac (macro 2.0.8)`:multi?'v7 — TAs separados':'v6 — colagem convencional'}</b></div>`;
         }
 
         // v1.9.5: CSV com exatamente as linhas e colunas da colagem (mesmas travas do botão Copiar)
