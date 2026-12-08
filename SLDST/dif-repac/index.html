@@ -71,13 +71,25 @@ main{max-width:1280px;margin:0 auto;padding:18px 28px 110px}
 .arq li .n{flex:1}.arq li .nm{word-break:break-word}.arq li .rc{color:var(--mut)}.arq li .rc.err{color:var(--err)}
 .arq li .x{border:0;background:none;color:var(--mut);padding:0 4px;font-size:13px}.arq li .x:hover{color:var(--err)}
 #carregando{display:none;font-size:12.5px;color:var(--acc);margin-left:8px}
+.prog{display:none;align-items:center;gap:12px;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px 14px;margin-bottom:10px}
+.prog.on{display:flex}
+.prog .trilho{flex:1;height:10px;background:#eef2f8;border-radius:999px;overflow:hidden}
+.prog .enc{height:100%;width:0;background:linear-gradient(90deg,var(--acc),#4f83f1);border-radius:999px;transition:width .25s}
+.prog .pc{font-weight:600;font-variant-numeric:tabular-nums;min-width:46px;text-align:right;color:var(--navy2)}
+.prog .tx{font-size:12.5px;color:var(--mut);min-width:0;max-width:46%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prog.fim .enc{background:var(--ok)}.prog.fim .pc{color:var(--ok)}
 </style>
 <div class="sec">Arquivos<span id="carregando">lendo…</span><span class="lin"></span></div>
+<div class="prog" id="prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="pc" id="progPc">0%</span><div class="trilho"><div class="enc" id="progEnc"></div></div><span class="tx" id="progTx"></span></div>
 <div class="arqs" id="arqs"></div>
 
 <style>
-.pend{border-left:4px solid var(--err);padding:12px 16px;margin-top:4px}
-.pend h3{margin:0 0 8px;font-size:14px;color:var(--err)}
+.pend{border-left:4px solid var(--warn);padding:12px 16px;margin-top:4px}
+.pend h3{margin:0 0 4px;font-size:14px;color:var(--warn)}
+.pend .sub{color:var(--mut);font-size:12.5px;margin:0 0 8px}
+.perg.prov{background:#f6f9ff;border-radius:8px;padding:10px 12px;margin:6px 0;border-top:0}
+.selo{display:inline-block;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;background:var(--acc-bg);color:var(--acc);margin-right:6px}
+.selo.v{background:var(--err-bg);color:var(--err)}
 .perg{border-top:1px solid #eef1f6;padding:10px 0;display:flex;flex-direction:column;gap:6px;font-size:13px}
 .perg:first-of-type{border-top:0}
 .perg .acoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -139,6 +151,9 @@ tr.tot td{font-weight:600;border-top:2px solid var(--bd);border-bottom:0}
 .av .ic{width:18px;flex:none;text-align:center}
 .av.aviso .ic{color:var(--warn)}.av.erro .ic{color:var(--err)}
 .av .cd{color:var(--mut);font-size:11px;margin-left:6px}
+.av.ajuste .ic{color:var(--acc)}
+.gr{font-size:12px;font-weight:600;color:var(--navy2);padding:10px 0 2px;border-top:1px solid var(--bd)}
+.gr:first-child{border-top:0;padding-top:4px}
 .av details{color:var(--mut);font-size:12px}
 </style>
 <div class="sec">Avisos<span class="lin"></span></div>
@@ -148,7 +163,8 @@ tr.tot td{font-weight:600;border-top:2px solid var(--bd);border-bottom:0}
 <style>
 .rod{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--bd);box-shadow:0 -4px 16px rgba(20,40,75,.06);padding:12px 28px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .rod .st{flex:1;font-size:13.5px;min-width:240px}
-.rod .st b.ok{color:var(--ok)}.rod .st b.err{color:var(--err)}
+.rod .st b.ok{color:var(--ok)}.rod .st b.err{color:var(--err)}.rod .st b.warn{color:var(--warn)}
+.bt.pri.alerta{background:#c2410c;border-color:#c2410c}.bt.pri.alerta:hover{background:#9a3412}
 </style>
 <div class="rod">
   <div class="st" id="status">Carregue os faturamentos, as planilhas de custos e a Liquidação.</div>
@@ -231,7 +247,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   else root.DR = factory(root.XLSX, null);
 })(typeof self !== 'undefined' ? self : this, function (XLSX, nodeCrypto) {
   'use strict';
-  const VERSAO_ROBO = '1.2.0';
+  const VERSAO_ROBO = '1.3.0';
   const VERSAO_FORMATO = '1.0';
 
   // ------------------------------------------------------------------ utilidades
@@ -291,6 +307,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   function cel(ws, r, c) { return ws[XLSX.utils.encode_cell({ r: r - 1, c: c - 1 })]; }
   function val(ws, r, c) { const x = cel(ws, r, c); return x ? x.v : null; }
   function txt(ws, r, c) { const v = val(ws, r, c); return v == null ? '' : String(v).trim(); }
+  function bruto(ws, r, c) { const v = val(ws, r, c); return v == null ? '' : String(v); }   // como está na célula (critérios do SOMASES diferenciam espaço no fim)
   function form(ws, r, c) { const x = cel(ws, r, c); return x && x.f ? x.f : null; }
   function faixa(ws) { const ref = ws && ws['!ref']; if (!ref) return { r1: 1, c1: 1, r2: 0, c2: 0 }; const d = XLSX.utils.decode_range(ref); return { r1: d.s.r + 1, c1: d.s.c + 1, r2: d.e.r + 1, c2: d.e.c + 1 }; }
   function achaLinha(ws, testa, rMax = 20, cMax = 80) {
@@ -317,6 +334,70 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
 
   // ------------------------------------------------------------------ classificação do arquivo
+  // leitura preguiçosa de .xlsx/.xlsm: só descompacta as partes pedidas
+  function zipLeve(bytes) {
+    const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    let eocd = -1;
+    for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) return null;
+    const n = dv.getUint16(eocd + 10, true); let p = dv.getUint32(eocd + 16, true);
+    const ent = new Map(); const td = new TextDecoder();
+    for (let k = 0; k < n; k++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) return null;
+      const metodo = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), usize = dv.getUint32(p + 24, true);
+      const ln = dv.getUint16(p + 28, true), le = dv.getUint16(p + 30, true), lc = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+      const nome = td.decode(u8.subarray(p + 46, p + 46 + ln));
+      ent.set(nome.replace(/^\//, ''), { metodo, csize, usize, off });
+      p += 46 + ln + le + lc;
+    }
+    const inflate = XLSX.CFB.utils._inflateRaw;
+    const cache = new Map();
+    function le(nome) {
+      nome = nome.replace(/^\//, '');
+      if (cache.has(nome)) return cache.get(nome);
+      let e = ent.get(nome); if (!e) { for (const [k, v] of ent) if (k.toLowerCase() === nome.toLowerCase()) { e = v; break; } }
+      if (!e) return null;
+      const lh = e.off; const ln = dv.getUint16(lh + 26, true), lx = dv.getUint16(lh + 28, true);
+      const ini = lh + 30 + ln + lx; const comp = u8.subarray(ini, ini + e.csize);
+      let out;
+      if (e.metodo === 0) out = comp; else if (e.metodo === 8) { out = inflate(comp, e.usize); if (out.length > e.usize) out = out.slice(0, e.usize); } else throw new Error('compressão ' + e.metodo);
+      cache.set(nome, out); return out;
+    }
+    const texto = nome => { const b = le(nome); return b ? td.decode(b) : null; };
+    // nomes das abas e caminhos
+    const wbx = texto('xl/workbook.xml'), rels = texto('xl/_rels/workbook.xml.rels');
+    if (!wbx || !rels) return null;
+    const alvo = {}; for (const m of rels.matchAll(/<Relationship\b[^>]*>/g)) { const id = (m[0].match(/\bId="([^"]+)"/) || [])[1], t = (m[0].match(/\bTarget="([^"]+)"/) || [])[1]; if (id && t) alvo[id] = t.startsWith('/') ? t.slice(1) : 'xl/' + t.replace(/^\.\//, ''); }
+    const desc = s => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+    const abas = [];
+    for (const m of wbx.matchAll(/<(?:\w+:)?sheet\b[^>]*>/g)) { const nm = (m[0].match(/\bname="([^"]*)"/) || [])[1], id = (m[0].match(/\br:id="([^"]+)"/) || m[0].match(/\bid="([^"]+)"/i) || [])[1]; if (nm != null) abas.push({ nome: desc(nm), caminho: alvo[id] }); }
+    // livro reduzido: só as abas pedidas (as outras ficam vazias)
+    function livro(quer, opcoes) {
+      const C = XLSX.CFB; const z = C.utils.cfb_new();
+      const add = (nome, dados) => { if (dados) C.utils.cfb_add(z, nome, dados); };
+      const quero = new Set(quer);
+      for (const k of ent.keys()) {
+        if (/\/$/.test(k)) continue;
+        const ehAba = /^xl\/(worksheets|chartsheets|dialogsheets|macrosheets)\//i.test(k) && !/_rels/.test(k);
+        if (ehAba) {
+          const a = abas.find(x => x.caminho && x.caminho.toLowerCase() === k.toLowerCase());
+          if (a && quero.has(a.nome)) add(k, le(k));
+          else if (a) add(k, new TextEncoder().encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>'));
+          continue;
+        }
+        if (/^\[content_types\]\.xml$|^_rels\/|^xl\/workbook\.xml$|^xl\/_rels\/workbook|^xl\/sharedstrings|^xl\/styles\.xml$|^xl\/theme\/|^docprops\//i.test(k)) add(k, le(k));
+      }
+      // [Content_Types]: só as partes que entraram
+      const presentes = new Set(z.FullPaths.map(x => x.replace(/^Root Entry\//, '').replace(/^\//, '').toLowerCase()));
+      const ct = texto('[Content_Types].xml');
+      if (ct) { C.utils.cfb_del(z, '[Content_Types].xml'); add('[Content_Types].xml', new TextEncoder().encode(ct.replace(/<Override\b[^>]*PartName="\/?([^"]+)"[^>]*\/>/g, (m, pn) => presentes.has(pn.toLowerCase()) ? m : ''))); }
+      const zipBytes = C.write(z, { fileType: 'zip', compression: false, type: 'array' });
+      return XLSX.read(new Uint8Array(zipBytes), Object.assign({ type: 'array', sheets: quer }, opcoes || {}));
+    }
+    return { abas: abas.map(a => a.nome), livro, le, texto };
+  }
+
   function nomesAbas(bytes) {
     const wb = XLSX.read(bytes, { type: 'array', bookSheets: true });
     return wb.SheetNames;
@@ -331,14 +412,15 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
   async function analisaArquivo(nome, bytes) {
     const info = { nome, tamanho: bytes.byteLength, sha1: await sha1(bytes), avisos: [] };
-    let nomes;
-    try { nomes = nomesAbas(bytes); } catch (e) { info.tipo = 'ilegivel'; info.erro = String(e.message || e); return info; }
+    let nomes, z = null;
+    try { z = zipLeve(bytes); } catch (e) { z = null; }
+    try { nomes = z ? z.abas : nomesAbas(bytes); } catch (e) { info.tipo = 'ilegivel'; info.erro = String(e.message || e); return info; }
     info.abas = nomes;
     const tipo = classifica(nomes);
     try {
-      if (tipo === 'custos') Object.assign(info, leCustos(nome, bytes, nomes));
-      else if (tipo === 'liquidacao') Object.assign(info, leLiquidacao(bytes, nomes));
-      else if (tipo === 'dif') Object.assign(info, leDifAnterior(bytes));
+      if (tipo === 'custos') Object.assign(info, leCustos(nome, bytes, nomes, z));
+      else if (tipo === 'liquidacao') Object.assign(info, leLiquidacao(bytes, nomes, z));
+      else if (tipo === 'dif') Object.assign(info, leDifAnterior(bytes, z));
       else {
         const fat = leFAT(nome, bytes);
         if (fat.abasFat.length) { const wb = fat.wb; delete fat.wb; Object.assign(info, fat); Object.defineProperty(info, 'wb', { value: wb, enumerable: false, configurable: true, writable: true }); Object.defineProperty(info, 'bytes', { value: bytes, enumerable: false, configurable: true, writable: true }); }
@@ -361,11 +443,17 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     return { codigo, num: [+m[1], m[2] ? +m[2] : 0], inicio, fim, emDiante, descricao };
   }
 
-  function leCustos(nome, bytes, nomes) {
+  // lê só as abas pedidas (zip parcial quando possível: arquivos de custos têm 100+ abas)
+  function leAbas(bytes, z, quer, opcoes) {
+    if (z) { try { return z.livro(quer, opcoes); } catch (e) { /* cai para a leitura completa */ } }
+    return XLSX.read(bytes, Object.assign({ type: 'array', sheets: quer }, opcoes));
+  }
+  function leCustos(nome, bytes, nomes, z) {
     const abaBen = nomes.find(n => /glosas? dos benef/i.test(n)) || nomes.find(n => /^glosa\s*-\s*valor benef/i.test(n)) || nomes.find(n => /^valor benef/i.test(n));
     const abaHE = nomes.find(n => /^glosa\s*he$/i.test(n.trim()));
-    const quer = ['Totalizadora', abaBen, abaHE].filter(Boolean);
-    const wb = XLSX.read(bytes, { type: 'array', sheets: quer, sheetRows: 600, cellFormula: false, cellHTML: false, cellText: false });
+    const abaCRPA = nomes.find(n => /^glosa\s*recesso/i.test(n.trim())) || nomes.find(n => /crpa|profis.*ausente/i.test(n));
+    const quer = ['Totalizadora', abaBen, abaHE, abaCRPA].filter(Boolean);
+    const wb = leAbas(bytes, z, quer, { sheetRows: 600, cellFormula: false, cellHTML: false, cellText: false });
     const out = { tipo: 'custos', ta: taDoNome(nome), postos: [], beneficios: [], horaExtra: [], abaBeneficios: abaBen || null };
     // Totalizadora
     const ws = wb.Sheets['Totalizadora'];
@@ -399,12 +487,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         const cp = idx(x => x.startsWith('posto') || x === 'cargo' || x.startsWith('posto de trabalho'));
         const cols = {
           vtd: idx(x => /total vt diario/.test(x)), vtm: idx(x => /total vt mensal/.test(x)),
-          vad: idx(x => /total va diario/.test(x)), vam: idx(x => /total va mensal/.test(x)),
+          vad: idx(x => /total (va|tr|vr|tiquete|ticket|vale.?refeicao|vale.?alimentacao) diario/.test(x)), vam: idx(x => /total (va|tr|vr|tiquete|ticket|vale.?refeicao|vale.?alimentacao) mensal/.test(x)),
           cesd: idx(x => /total cesta.*diari/.test(x)), cesm: 0,
         };
         { const cand = cb.cells.map((x, i) => (/total cesta/.test(x) && !/diari/.test(x)) ? i + 1 : 0).filter(Boolean);
           const ref = cols.vam || cols.vad || 0;
-          cols.cesm = cand.filter(i => i > ref).sort((a, b) => a - b)[0] || cand[0] || 0; }
+          const comCusto = cand.filter(i => /mensal|indiretos|lucro/.test(cb.cells[i - 1]));   // valor com custos indiretos, tributos e lucro
+          cols.cesm = (comCusto.length ? comCusto : cand).filter(i => i > ref).sort((a, b) => a - b)[0] || (comCusto.length ? comCusto : cand)[0] || 0; }
         out.colunasBeneficios = Object.fromEntries(Object.entries(cols).map(([k, v]) => [k, v ? num2col(v) : null]));
         const fb = faixa(wsb);
         for (let r = cb.linha + 1; r <= fb.r2; r++) {
@@ -417,6 +506,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         }
       } else out.avisos.push(`Aba "${abaBen}" sem a coluna "Total VT DIARIO".`);
     }
+    if (abaCRPA) out.porPosto = lePorPosto(wb.Sheets[abaCRPA], abaCRPA);
     if (abaHE) {
       const wsh = wb.Sheets[abaHE];
       const ch = achaLinha(wsh, c => c.some(x => x.includes('valor total por empregado')), 20, 80);
@@ -424,22 +514,48 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         const idx = t => ch.cells.findIndex(t) + 1;
         const cm = idx(x => x.startsWith('municipio') || x.startsWith('localidade')), cp = idx(x => x.startsWith('posto'));
         const cv = idx(x => x.includes('valor total por empregado')), cmp = idx(x => x.includes('valor total mensal permitido'));
+        const csub = idx(x => x === 'subtotal'), cind = idx(x => x.includes('custos indiretos'));
         const fh = faixa(wsh);
         for (let r = ch.linha + 1; r <= fh.r2; r++) {
           const posto = txt(wsh, r, cp);
           if (!posto || !isNum(val(wsh, r, cv))) continue;
-          out.horaExtra.push({ mun: txt(wsh, r, cm), posto, valorHora: val(wsh, r, cv), mensalPermitido: cmp ? val(wsh, r, cmp) : null });
+          out.horaExtra.push({ mun: txt(wsh, r, cm), posto, valorHora: val(wsh, r, cv), mensalPermitido: cmp ? val(wsh, r, cmp) : null, subtotal: csub ? val(wsh, r, csub) : null, indiretos: cind ? val(wsh, r, cind) : null });
         }
       }
     }
     return out;
   }
 
+  // tabela por posto com colunas de mês (ex.: CRPA do recesso: "Valor Diário", "DEZ", "JAN")
+  const MESES3 = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const mesDoRotulo = t => { const m = norm(t).match(/^(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-z]*\.?(?:\s*[\/\-]\s*(\d{2,4}))?$/); return m ? { m: MESES3.indexOf(m[1]) + 1, y: m[2] ? (m[2].length === 2 ? 2000 + +m[2] : +m[2]) : null } : null; };
+  function lePorPosto(ws, nome) {
+    if (!ws) return null;
+    const cab = achaLinha(ws, c => c.some(x => x.startsWith('posto de trabalho')) && c.some(x => x.startsWith('municipio') || x.startsWith('localidade')), 25, 80);
+    if (!cab) return null;
+    const f = faixa(ws), idx = t => cab.cells.findIndex(t) + 1;
+    const cm = idx(x => x.startsWith('municipio') || x.startsWith('localidade')), cp = idx(x => x.startsWith('posto de trabalho'));
+    const cols = [];
+    for (let c = 1; c <= Math.min(f.c2, 80); c++) {
+      const rot = txt(ws, cab.linha, c) || txt(ws, cab.linha + 1, c); if (!rot) continue;
+      const mes = mesDoRotulo(rot);
+      if (mes || /valor diario/.test(norm(rot))) cols.push({ c, rotulo: rot, mes });
+    }
+    if (!cols.length) return null;
+    const linhas = [];
+    for (let r = cab.linha + 1; r <= f.r2; r++) {
+      const posto = txt(ws, r, cp), mun = txt(ws, r, cm); if (!posto || !mun) continue;
+      const v = {}; for (const k of cols) v[k.c] = val(ws, r, k.c);
+      linhas.push({ mun, posto, v });
+    }
+    return { aba: nome, cols, linhas };
+  }
+
   // ------------------------------------------------------------------ Liquidação
-  function leLiquidacao(bytes, nomes) {
+  function leLiquidacao(bytes, nomes, z) {
     const aCad = nomes.find(n => /^0-\s*cadastro dos postos/i.test(n));
     const aFat = nomes.find(n => /^2-\s*dados faturamento/i.test(n));
-    const wb = XLSX.read(bytes, { type: 'array', sheets: [aCad, aFat].filter(Boolean), sheetRows: 4000 });
+    const wb = leAbas(bytes, z, [aCad, aFat].filter(Boolean), { sheetRows: 4000 });
     const ws = wb.Sheets[aCad];
     const cab = achaLinha(ws, c => c.some(x => x.startsWith('cod. cargo')) && c.some(x => x.startsWith('contrato')), 15, 40);
     if (!cab) throw new Error('Liquidação: cabeçalho do Cadastro dos Postos não encontrado');
@@ -481,8 +597,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
 
   // ------------------------------------------------------------------ Dif anterior (aba Configuração)
-  function leDifAnterior(bytes) {
-    const wb = XLSX.read(bytes, { type: 'array', sheets: ['Configuração'] });
+  function leDifAnterior(bytes, z) {
+    const wb = leAbas(bytes, z, ['Configuração'], {});
     const ws = wb.Sheets['Configuração'];
     const out = { tipo: 'dif', decisoes: [], depara: [], config: {} };
     const f = faixa(ws); let bloco = '';
@@ -535,15 +651,64 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     out.abasFat.forEach(a => Object.keys(a.refs).forEach(n => citadas.add(n)));
     for (const n of citadas) {
       if (!wb.Sheets[n]) continue;
-      const lay = layoutPreco(wb.Sheets[n]);
+      const ehFat = out.abasFat.some(a => a.aba === n);
+      const lay = ehFat ? null : layoutPreco(wb.Sheets[n]);
       if (lay) out.precos[n] = lay;
-      else out.auxiliares[n] = { hash: hashAba(wb.Sheets[n]), ehFat: out.abasFat.some(a => a.aba === n) };
+      else { out.auxiliares[n] = { hash: hashAba(wb.Sheets[n]), ehFat }; if (!ehFat) { const pp = lePorPosto(wb.Sheets[n], n); if (pp && pp.cols.some(k => k.mes)) out.auxiliares[n].porPosto = pp; } }
     }
+    // SOMASES numa tabela de preço sem o critério do posto (soma todos os postos da localidade)
+    for (const a of out.abasFat) corrigeSomases(wb.Sheets[a.aba], a, out.precos);
     // cabeçalho do contrato
     const a0 = out.abasFat[0];
     if (a0) Object.assign(out, a0.topo);
     out.wb = wb;
     return out;
+  }
+
+  // argumentos de uma chamada de função a partir do "(" (respeita parênteses e aspas)
+  function argumentos(f, abre) {
+    const args = []; let prof = 0, ini = abre + 1, aspas = null;
+    for (let i = abre + 1; i < f.length; i++) {
+      const ch = f[i];
+      if (aspas) { if (ch === aspas) { if (f[i + 1] === aspas) i++; else aspas = null; } continue; }
+      if (ch === '"' || ch === "'") { aspas = ch; continue; }
+      if (ch === '(' || ch === '{') prof++;
+      else if (ch === ')' || ch === '}') { if (prof === 0) { args.push(f.slice(ini, i)); return { args, fim: i }; } prof--; }
+      else if (ch === ',' && prof === 0) { args.push(f.slice(ini, i)); ini = i + 1; }
+    }
+    return null;
+  }
+  function corrigeSomases(ws, a, precos) {
+    if (!ws || !a.primeira || !a.ultima) return;
+    const f = faixa(ws), ultCol = Math.min(f.c2, 120);
+    const abaDe = t => { const m = String(t).trim().match(/^(?:'((?:[^']|'')+)'|([^!'(),]+))!/); return m ? (m[1] != null ? m[1].replace(/''/g, "'") : m[2]) : null; };
+    const colDe = t => { const m = String(t).trim().match(/!\$?([A-Z]{1,3})\$?\d*(?::|$)/); return m ? m[1] : null; };
+    const papelDe = (lay, col) => { const k = lay.colunas.find(x => x.col === col); return k ? k.papel : ''; };
+    for (let r = a.primeira; r <= a.ultima; r++) for (let c = 1; c <= ultCol; c++) {
+      const fo = form(ws, r, c); if (!fo || !/SUMIFS\(/i.test(fo)) continue;
+      // critério do posto usado pelas outras SOMASES da linha
+      let critPosto = null;
+      const chamadas = [];
+      for (const m of fo.matchAll(/SUMIFS\(/gi)) {
+        const ar = argumentos(fo, m.index + m[0].length - 1); if (!ar) continue;
+        const tab = abaDe(ar.args[0]), lay = tab && precos[tab]; if (!lay) continue;
+        const papeis = []; for (let i = 1; i + 1 < ar.args.length; i += 2) papeis.push(papelDe(lay, colDe(ar.args[i])));
+        const ip = papeis.indexOf('posto'); if (ip >= 0) critPosto = ar.args[2 + ip * 2];
+        chamadas.push({ ini: m.index, fim: ar.fim, ar, tab, lay, papeis });
+      }
+      const ruins = chamadas.filter(x => x.papeis.includes('localidade') && !x.papeis.includes('posto') && x.ar.args.length === 3);
+      if (!ruins.length) continue;
+      if (!critPosto && a.colPosto) critPosto = '$' + a.colPosto + r;
+      if (!critPosto) continue;
+      let novo = fo;
+      for (const x of ruins.sort((p, q) => q.fim - p.fim)) {
+        const cp = x.lay.colunas.find(k => k.papel === 'posto'); if (!cp) continue;
+        const faixaLoc = x.ar.args[1].trim();
+        const faixaPosto = faixaLoc.replace(/(!\$?)([A-Z]{1,3})(\$?\d*:\$?)([A-Z]{1,3})/, (m0, p1, c1, p2) => p1 + cp.col + p2 + cp.col).replace(/(!\$?)([A-Z]{1,3})(\$?\d+)$/, (m0, p1, c1, p2) => p1 + cp.col + p2);
+        novo = novo.slice(0, x.fim) + ',' + faixaPosto + ',' + critPosto + novo.slice(x.fim);
+      }
+      if (novo !== fo) a.correcoes.push({ cel: num2col(c) + r, modo: 'TODA', de: '=' + fo, para: '=' + novo, motivo: 'SOMASES sem o critério do posto (somava todos os postos da localidade)' });
+    }
   }
 
   function hashAba(ws) {
@@ -570,7 +735,17 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       if (!h && !s) continue;
       let papel = '';
       const g = h || grupo;
-      if (h.startsWith('lote')) papel = 'lote';
+      const hs = norm(h + ' ' + s);
+      if (/^qnt postos|^qtd postos/.test(norm(s))) papel = 'qtdPostos';
+      else if (/sem hora extra/.test(hs) && /valor posto/.test(hs)) papel = 'valorSemHE';
+      else if (/sem hora extra/.test(hs)) papel = 'totalSemHE';
+      else if (/valor total mensal permitido/.test(hs)) papel = 'heMensal';
+      else if (/total de horas extras mensais por posto/.test(hs)) papel = 'heQtdPosto';
+      else if (/total de horas extras mensais permitidas/.test(hs)) papel = 'heQtd';
+      else if (/valor (de )?1 hora extra|valor total por empregado/.test(hs)) papel = 'hora';
+      else if (/^subtotal/.test(norm(s || h)) && /hora/.test(norm(grupo))) papel = 'heSub';
+      else if (/custos indiretos/.test(hs) && /hora/.test(norm(grupo))) papel = 'heInd';
+      else if (h.startsWith('lote')) papel = 'lote';
       else if (h.startsWith('tipo de servico')) papel = 'tipo';
       else if (h.startsWith('localidade')) papel = 'localidade';
       else if (h.startsWith('posto de trabalho')) papel = 'posto';
@@ -589,7 +764,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       else if (/hora/.test(h + ' ' + s)) papel = 'hora';
       colunas.push({ col: num2col(c), rotulo: [rotOriginal, subOriginal].filter(Boolean).join(' – '), papel });
     }
-    const tipo = colunas.some(x => x.papel === 'valor') ? 'POSTOS' : colunas.some(x => /^(vt|va|ces)/.test(x.papel)) ? 'BENEF' : colunas.some(x => x.papel === 'hora') ? 'HE' : null;
+    const tipo = colunas.some(x => x.papel === 'valor') ? 'POSTOS' : colunas.some(x => /^(vt|va|ces)/.test(x.papel)) ? 'BENEF' : colunas.some(x => x.papel === 'hora' || x.papel === 'heMensal') ? 'HE' : null;
     if (!tipo) return null;
     // linhas de dados (nomes como a SEGEST escreve)
     const cL = colunas.find(x => x.papel === 'localidade'), cP = colunas.find(x => x.papel === 'posto');
@@ -597,7 +772,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     for (let r = cab.linha + 1; r <= f.r2; r++) {
       const p = txt(ws, r, col2num(cP.col)), l = txt(ws, r, col2num(cL.col));
       if (!p || !l || norm(p) === norm(cP.rotulo)) continue;
-      const o = { localidade: l, posto: p };
+      const o = { localidade: l, posto: p, postoBruto: bruto(ws, r, col2num(cP.col)), locBruto: bruto(ws, r, col2num(cL.col)) };
       for (const k of colunas) if (k.papel) o[k.papel] = val(ws, r, col2num(k.col));
       linhas.push(o);
     }
@@ -635,7 +810,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         if (!primeira) primeira = r;
         ultima = r;
         const vt = val(ws, r, cVT);
-        linhas.push({ r, cpf: cpfDigitos(val(ws, r, cCPF)), nome, posto, localidade: txt(ws, r, cLoc), tipo: cTipo ? txt(ws, r, cTipo) : '', faturado: isNum(vt) ? vt : null });
+        linhas.push({ r, cpf: cpfDigitos(val(ws, r, cCPF)), nome, posto, localidade: txt(ws, r, cLoc), postoBruto: bruto(ws, r, cPosto), locBruto: bruto(ws, r, cLoc), tipo: cTipo ? txt(ws, r, cTipo) : '', faturado: isNum(vt) ? vt : null });
       }
     }
     if (!linhaTotal) {               // sem rótulo: primeira linha abaixo dos dados com SOMA na coluna do Valor Total
@@ -1024,16 +1199,23 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
 
   // Previsão do valor repactuado: avalia as fórmulas da aba do FAT com as tabelas dos TAs
-  function criaContexto(wb, avaliar, virtuais, diag) {
+  // fórmulas corrigidas (modo TODA nas linhas de dados) valem também no cálculo previsto
+  function trocasDe(abas) {
+    const m = new Map();
+    for (const a of abas) for (const k of (a.correcoes || [])) if (k.modo === 'TODA' && /^SOMASES/.test(k.motivo)) m.set(a.aba + '!' + k.cel, k.para.replace(/^=/, ''));
+    return m;
+  }
+  function criaContexto(wb, avaliar, virtuais, diag, trocas) {
     const memo = new Map(), cacheAst = new Map(), pilha = new Set();
     const ctx = {
       naoSuportada: fn => diag.funcoes.add(fn),
       dim(aba) {
-        if (virtuais[aba]) return { r2: virtuais[aba].r2, c2: virtuais[aba].c2 };
+        if (virtuais[aba] && !virtuais[aba].sobre) return { r2: virtuais[aba].r2, c2: virtuais[aba].c2 };
         const ws = wb.Sheets[aba]; if (!ws) return null; const f = faixa(ws); return { r2: f.r2, c2: f.c2 };
       },
       cel(aba, r, c) {
-        if (virtuais[aba]) { const l = virtuais[aba].linhas.get(r); const v = l ? l[c] : undefined; return v === undefined ? null : v; }
+        if (virtuais[aba] && virtuais[aba].sobre) { const v = virtuais[aba].sobre.get(r + ',' + c); if (v !== undefined) return v; }
+        else if (virtuais[aba]) { const l = virtuais[aba].linhas.get(r); const v = l ? l[c] : undefined; return v === undefined ? null : v; }
         const ws = wb.Sheets[aba]; if (!ws) return ERR('#REF!');
         const x = ws[XLSX.utils.encode_cell({ r: r - 1, c: c - 1 })];
         if (!x) return null;
@@ -1042,8 +1224,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         if (memo.has(k)) return memo.get(k);
         if (pilha.has(k)) { diag.circulares++; return x.v; }
         pilha.add(k);
-        let ast = cacheAst.get(x.f);
-        if (!ast) { try { ast = analisa(x.f); } catch (e) { diag.naoLidas.push(`${aba}!${num2col(c)}${r}: ${x.f}`); ast = { k: x.v }; } cacheAst.set(x.f, ast); }
+        const fx = (trocas && trocas.get(aba + '!' + num2col(c) + r)) || x.f;
+        let ast = cacheAst.get(fx);
+        if (!ast) { try { ast = analisa(fx); } catch (e) { diag.naoLidas.push(`${aba}!${num2col(c)}${r}: ${fx}`); ast = { k: x.v }; } cacheAst.set(fx, ast); }
         let v = avalia(ast, ctx, aba);
         v = escalar(v, ctx);
         pilha.delete(k); memo.set(k, v);
@@ -1055,6 +1238,21 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
   // ------------------------------------------------------------------ montagem do modelo
   // arquivos: lista de resultados de analisaArquivo; opcoes: {inicio, fim, respostas:{}, decisoes:[]}
+  // monta aplicando as sugestões do robô às perguntas ainda sem resposta. Nada fica travado:
+  // o painel mostra essas perguntas como "usando a sugestão" para o usuário confirmar ou trocar.
+  function montaComSugestoes(arquivos, opcoes = {}) {
+    const base = Object.assign({}, opcoes.respostas || {});
+    const prov = {}, provPerg = [];
+    let R = monta(arquivos, Object.assign({}, opcoes, { respostas: base }));
+    for (let i = 0; i < 6; i++) {
+      const novas = R.perguntas.filter(p => p.sugestao != null && p.sugestao !== '' && base[p.id] == null && prov[p.id] == null);
+      if (!novas.length) break;
+      novas.forEach(p => { prov[p.id] = p.sugestao; provPerg.push(Object.assign({ provisoria: true }, p)); });
+      R = monta(arquivos, Object.assign({}, opcoes, { respostas: Object.assign({}, base, prov) }));
+    }
+    R.provisorias = provPerg;
+    return R;
+  }
   function monta(arquivos, opcoes = {}) {
     const resp = Object.assign({}, opcoes.respostas || {});
     const alertas = [], perguntas = [], avisos = [];
@@ -1138,7 +1336,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         alerta('erro', 'TAFALTA', `Falta a planilha de custos do ${lt.nome.split(' - ')[0]} (${fmtData(lt.inicio)} a ${lt.fim ? fmtData(lt.fim) : 'em diante'}).`);
       }
     }
-    const taDoDia = (y, m, d) => tas.filter(t => t.inicio && (y * 10000 + m * 100 + d) >= (t.inicio.y * 10000 + t.inicio.m * 100 + t.inicio.d) && (!t.fim || (y * 10000 + m * 100 + d) <= (t.fim.y * 10000 + t.fim.m * 100 + t.fim.d)));
+    const taDoDia = (y, m, d) => tas.filter(t => !t.misto && t.inicio && (y * 10000 + m * 100 + d) >= (t.inicio.y * 10000 + t.inicio.m * 100 + t.inicio.d) && (!t.fim || (y * 10000 + m * 100 + d) <= (t.fim.y * 10000 + t.fim.m * 100 + t.fim.d)));
 
     // ---------- abas de FAT
     let abas = [];
@@ -1152,7 +1350,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       a.dependeDe = null;
       const pais = abas.filter(b => b !== a && b.arquivo === a.arquivo && b.refs[a.aba] && b.abrangencia === a.abrangencia && !(b.periodo && a.periodo && mesChave(b.periodo.ini) === mesChave(a.periodo.ini) && b.periodo.ini.d === a.periodo.ini.d && b.periodo.fim.d === a.periodo.fim.d) );
       const cit = pais.filter(b => b.refs[a.aba].some(c => col2num(c) >= col2num(b.colValorTotal) - 3 && b.refs[a.aba].length < 4));
-      if (cit.length && a.periodo && cit[0].periodo && mesChave(a.periodo.ini) !== mesChave(cit[0].periodo.ini)) a.dependeDe = cit[0];
+      if (cit.length && a.periodo && cit[0].periodo && mesChave(a.periodo.ini) !== mesChave(cit[0].periodo.ini) && cmpData(cit[0].periodo.ini, a.periodo.ini) > 0) a.dependeDe = cit[0];   // correção de mês anterior citada por um mês posterior
     }
     // papel de cada aba
     for (const a of abas) {
@@ -1161,8 +1359,20 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       if (!papel) papel = a.dependeDe ? 'apoio' : a.ehRAP ? 'ignorar' : 'faturado';
       a.papel = papel;
       if (a.ehRAP && resp[id] == null) alerta('aviso', 'RAP', `Aba "${a.aba}" (${a.arquivo}) é estimativa de Restos a Pagar e ficou de fora.`, a.arquivo);
-      if (a.dependeDe) alerta('aviso', 'APOIO', `Aba "${a.aba}" entra como apoio de "${a.dependeDe.aba}" (o total dela é somado numa linha daquela aba).`, a.arquivo);
     }
+    // retificação completa de um mês já faturado (ex.: "JUN-2025 Faturamento capital" refeita dentro do FAT de dezembro):
+    // a versão corrigida vira a base do mês e o faturado passa a ser o valor corrigido (pago no original + diferença paga depois)
+    const mesmoPeriodo = (x, y) => x.periodo && y.periodo && mesChave(x.periodo.ini) === mesChave(y.periodo.ini) && x.periodo.ini.d === y.periodo.ini.d && Math.min(30, x.periodo.fim.d) === Math.min(30, y.periodo.fim.d) && x.abrangencia === y.abrangencia;
+    for (const a of abas) {
+      if (a.papel !== 'apoio' || resp[`papel:${a.arquivo}|${a.aba}`]) continue;
+      const orig = abas.filter(o => o !== a && o.arquivo !== a.arquivo && o.papel === 'faturado' && mesmoPeriodo(o, a));
+      if (orig.length !== 1) continue;
+      const o = orig[0];
+      if (a.linhas.length < Math.max(3, 0.5 * o.linhas.length)) continue;     // correção de poucas linhas continua como apoio
+      a.papel = 'faturado'; a.retifica = o; o.papel = 'ignorar'; o.retificadaPor = a;
+      alerta('aviso', 'RETIF', `${pad2(a.periodo.ini.m)}/${a.periodo.ini.y} (${a.abrangencia}): a aba "${a.aba}" de ${a.arquivo} refaz o mês inteiro. A Dif usa essa versão corrigida (valor faturado = valor corrigido) no lugar de "${o.aba}" de ${o.arquivo}.`, a.arquivo);
+    }
+    for (const a of abas) if (a.papel === 'apoio' && a.dependeDe) alerta('aviso', 'APOIO', `Aba "${a.aba}" entra como apoio de "${a.dependeDe.aba}" (o total dela é somado numa linha daquela aba).`, a.arquivo);
     // período da Dif
     const usadas = abas.filter(a => a.papel === 'faturado' && a.periodo);
     let iniDif = opcoes.inicio ? parseData(opcoes.inicio) : null, fimDif = opcoes.fim ? parseData(opcoes.fim) : null;
@@ -1196,7 +1406,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const abr = [...new Set(abas.filter(a => a.papel === 'faturado').map(a => a.abrangencia))];
       for (const ab of abr) {
         const falta = []; for (let d = d1; d <= d2; d++) if (!dias.has(`${ab}|${d}`)) falta.push(d);
-        if (falta.length) {
+        const temDias = [...dias].filter(x => x.startsWith(ab + '|')).map(x => +x.split('|')[1]);
+        const pontas = falta.length && temDias.length && falta.every(d => d < Math.min(...temDias) || d > Math.max(...temDias));
+        if (pontas && resp[`semfat:${k}|${ab}`] !== 'falta') {
+          alerta('aviso', 'PERPARCIAL', `${pad2(mm.m)}/${mm.y} (${ab}): o FAT cobre só os dias ${Math.min(...temDias)} a ${Math.max(...temDias)}; dias ${falta[0]}${falta.length > 1 ? ' a ' + falta[falta.length - 1] : ''} sem faturamento (período informado no próprio FAT).`);
+        } else if (falta.length) {
           const id = `semfat:${k}|${ab}`;
           if (resp[id] !== 'sem faturamento') {
             pergunta({ id, tipo: 'confirma', texto: `Falta o FAT de ${pad2(mm.m)}/${mm.y} (${ab}${falta.length < (d2 - d1 + 1) ? `, dias ${falta[0]} a ${falta[falta.length - 1]}` : ''}). Carregue o arquivo ou confirme "mês sem faturamento".`, opcoes: ['sem faturamento'] });
@@ -1231,6 +1445,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
     // layouts das tabelas de preço citadas pelos FATs
     let layoutPostos = null, layoutBenef = null, layoutHE = null;
+    const layoutsAvisados = new Set();
     const mapa = [];      // renomeações por aba de FAT
     for (const a of abas) {
       a.mapa = [];
@@ -1240,7 +1455,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           // TAs diferentes dentro de um bloco: se as tabelas forem iguais para os postos usados, fica o mais recente
           const iguais = t.every(x => mesmosPrecos(x, t[t.length - 1], a));
           if (iguais) { alerta('aviso', 'TAIGUAL', `${a.aba} (${a.arquivo}): dias ${b.d1}–${b.d2} cobrem ${t.map(x => x.codigo).join(' e ')}, com os mesmos preços e benefícios; usado ${t[t.length - 1].codigo}.`); t = t[t.length - 1]; }
-          else { alerta('erro', 'BLOCO2TA', `${a.aba} (${a.arquivo}): o bloco dos dias ${b.d1}–${b.d2} tem ${t.map(x => x.codigo).join(' e ')} com preços diferentes. A divisão de colunas ainda não é feita automaticamente nesta versão.`); t = t[t.length - 1]; }
+          else { t = taMisto(t, a, b); alerta('aviso', 'TAMISTO', `${a.aba} (${a.arquivo}): os dias ${b.d1}–${b.d2} têm ${t.componentes.map(x => `${x.ta.codigo} (${x.dias} dia${x.dias > 1 ? 's' : ''})`).join(' e ')} com preços diferentes. Usada a aba "${t.aba}", com preços proporcionais aos dias de cada TA.`, a.arquivo); }
         }
         b.ta = t;
         if (!t) { if (tas.length) alerta('erro', 'BLOCOSEMTA', `${a.aba} (${a.arquivo}): dias ${b.d1}–${b.d2} sem TA.`); continue; }
@@ -1254,9 +1469,50 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         }
       }
     }
+    // TA proporcional: bloco de dias com dois ou mais TAs de preços diferentes (ex.: TA novo a partir do dia 14)
+    function taMisto(lista, a, b) {
+      const y = a.periodo.ini.y, m = a.periodo.ini.m;
+      const comp = lista.map(ta => ({ ta, dias: 0 }));
+      for (let d = b.d1; d <= Math.min(30, b.d2); d++) { const ts = taDoDia(y, m, d); const x = comp.find(c => c.ta === ts[ts.length - 1]); if (x) x.dias++; }
+      const usados = comp.filter(c => c.dias > 0);
+      const chaveM = `${y}-${m}|${b.d1}-${b.d2}|${usados.map(c => c.ta.codigo + ':' + c.dias).join(',')}`;
+      const ja = tas.find(t => t.misto && t.chaveMisto === chaveM); if (ja) return ja;
+      const D = usados.reduce((s, c) => s + c.dias, 0) || 1;
+      const ult = usados[usados.length - 1].ta;
+      const kk = (mun, posto) => chave(mun, posto);
+      const acha = (arr, x) => arr.find(y2 => kk(y2.mun, y2.posto) === kk(x.mun, x.posto));
+      const mistura = (vals) => { if (vals.every(v => v === vals[0])) return vals[0]; if (vals.some(v => !isNum(v))) return vals[vals.length - 1]; let t = 0; vals.forEach((v, i) => { t += v / 30 * usados[i].dias * (30 / D); }); return r2(t); };
+      const postos = ult.custos.postos.map(p => { const vs = usados.map(c => { const q = acha(c.ta.custos.postos, p); return q ? q.valor : p.valor; }); return Object.assign({}, p, { valor: mistura(vs) }); });
+      const beneficios = ult.custos.beneficios.map(bn => {
+        const o = Object.assign({}, bn); const outros = usados.map(c => acha(c.ta.custos.beneficios, bn) || bn);
+        for (const [mes, dia] of [['vtm', 'vtd'], ['vam', 'vad'], ['cesm', 'cesd']]) {
+          const vm = outros.map(x => x[mes]), vd = outros.map(x => x[dia]);
+          const igual = vm.every(v => v === vm[0]) && vd.every(v => v === vd[0]);
+          if (igual) continue;
+          if (isNum(bn[mes])) { o[mes] = mistura(vm); if (bn[dia] != null) o[dia] = o[mes] / 30; }
+          else if (isNum(bn[dia])) o[dia] = mistura(vd);
+        }
+        return o;
+      });
+      const horaExtra = ult.custos.horaExtra.map(h => { const vs = usados.map(c => { const q = acha(c.ta.custos.horaExtra, h); return q ? q.valorHora : h.valorHora; }); return Object.assign({}, h, { valorHora: mistura(vs) }); });
+      const mes3 = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][m - 1] + '-' + String(y).slice(2);
+      const nums = usados.map(c => c.ta.num[1] || c.ta.num[0]).join('-');
+      const t = { misto: true, chaveMisto: chaveM, componentes: usados, codigo: `${ult.num[0]}º TA ${nums} (${mes3})`, num: ult.num, descricao: 'proporcional aos dias',
+        inicio: { y, m, d: b.d1 }, fim: { y, m, d: Math.min(30, b.d2) }, arquivo: usados.map(c => c.ta.arquivo).join(' + '), sha1: '', origemPeriodo: 'proporcional aos dias',
+        custos: Object.assign({}, ult.custos, { postos, beneficios, horaExtra }) };
+      t.aba = `${ult.num[0]}º TA ${nums} ${mes3}${b.d1 > 1 || b.d2 < 30 ? ` ${b.d1}a${b.d2}` : ''}`.slice(0, 31);
+      t.nome = `${usados.map(c => `${c.ta.codigo} × ${c.dias}/${D} dias`).join(' + ')} (${pad2(b.d1)}/${pad2(m)}/${y} a ${pad2(Math.min(30, b.d2))}/${pad2(m)}/${y}) – preço = ARRED(Σ preço do TA ÷ 30 × dias; 2)`;
+      let i = tas.indexOf(ult) + 1; while (tas[i] && tas[i].misto) i++;
+      tas.splice(i, 0, t);
+      return t;
+    }
     function confereLayout(base, lay, nomeAba, a) {
-      const papeis = x => x.colunas.filter(c => c.papel).map(c => c.papel + '@' + c.col).join(',');
-      if (base !== lay && papeis(base) !== papeis(lay)) alerta('erro', 'LAYOUT', `A tabela "${nomeAba}" de ${a.arquivo} tem colunas em posições diferentes das outras FATs.`, a.arquivo);
+      const papeis = x => x.colunas.filter(c => c.papel && c.papel !== 'lote').map(c => c.papel + '@' + c.col).join(',');
+      if (base !== lay && papeis(base) !== papeis(lay) && !layoutsAvisados.has(a.arquivo + '|' + nomeAba)) {
+        layoutsAvisados.add(a.arquivo + '|' + nomeAba);
+        const faltam = base.colunas.filter(c => c.papel && c.papel !== 'lote' && !lay.colunas.some(k => k.papel === c.papel)).map(c => c.rotulo);
+        alerta('aviso', 'LAYOUT', `A tabela "${nomeAba}" de ${a.arquivo} tem as colunas em outra ordem; as fórmulas desse FAT foram ajustadas coluna a coluna.${faltam.length ? ` Colunas que ela não tem: ${faltam.join(', ')}.` : ''}`, a.arquivo);
+      }
     }
     function mesmosPrecos(t1, t2, a) {
       const usados = new Set(a.linhas.map(l => chave(l.localidade, resolvePosto(l.posto))));
@@ -1278,11 +1534,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const m = usosPorTA.get(b.ta) || new Map(); usosPorTA.set(b.ta, m);
       for (const l of a.linhas) {
         const k = chave(l.localidade, l.posto);
-        if (!m.has(k)) m.set(k, { loc: l.localidade, posto: l.posto, abas: new Set() });
-        m.get(k).abas.add(a.aba); m.get(k).soTabela = false;
+        if (!m.has(k)) m.set(k, { loc: l.localidade, posto: l.posto, abas: new Set(), vars: new Map() });
+        const u = m.get(k); u.abas.add(a.aba); u.soTabela = false; u.vars = u.vars || new Map();
+        const vb = { loc: l.locBruto || l.localidade, posto: l.postoBruto || l.posto }; u.vars.set(vb.loc + '\u0001' + vb.posto, vb);
       }
       // nomes também da tabela de preço do FAT (posto sem empregado no mês)
-      for (const nm of b.abas) { const lay = a.fat.precos[nm]; if (lay && lay.tipo === 'POSTOS') for (const l of lay.linhas) { const k = chave(l.localidade, l.posto); if (!m.has(k)) m.set(k, { loc: l.localidade, posto: l.posto, abas: new Set(), soTabela: true }); } }
+      for (const nm of b.abas) { const lay = a.fat.precos[nm]; if (lay && lay.tipo === 'POSTOS') for (const l of lay.linhas) { const k = chave(l.localidade, l.posto); if (!m.has(k)) m.set(k, { loc: l.localidade, posto: l.posto, abas: new Set(), soTabela: true, vars: new Map() }); const u = m.get(k); const vb = { loc: l.locBruto || l.localidade, posto: l.postoBruto || l.posto }; u.vars.set(vb.loc + '\u0001' + vb.posto, vb); } }
     }
     for (const [t, usos] of usosPorTA) {
       const custoPorChave = new Map(t.custos.postos.map(p => [chave(p.mun, p.posto), p]));
@@ -1306,25 +1563,32 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     // monta as linhas das abas de TA (postos com o nome usado pela SEGEST)
     for (const t of tas) {
       const usos = usosPorTA.get(t) || new Map();
-      const nomeFat = new Map();     // chave custo -> nome FAT
+      const nomeFat = new Map();     // chave custo -> nomes da SEGEST (como escritos, com espaços)
       for (const [k, u] of usos) {
         const nk = normPosto(u.posto);
         const kc = depara.has(nk) ? chave(u.loc, depara.get(nk)) : k;
-        if (!nomeFat.has(kc) || !u.soTabela) nomeFat.set(kc, { loc: u.loc, posto: u.posto });
+        const lista = nomeFat.get(kc) || []; nomeFat.set(kc, lista);
+        for (const v of (u.vars && u.vars.size ? u.vars.values() : [{ loc: u.loc, posto: u.posto }])) if (!lista.some(x => x.loc === v.loc && x.posto === v.posto)) lista.push(v);
       }
       const linhasP = [], linhasB = [], linhasH = [];
       const ja = new Set();
+      const heDe = p => t.custos.horaExtra.find(x => chave(x.mun, x.posto) === chave(p.mun, p.posto));
       const empurra = (p, loc, posto) => {
-        const kk = chave(loc, posto); if (ja.has(kk)) return; ja.add(kk);
-        linhasP.push({ lote: p.cod, tipo: p.tipo, localidade: loc, posto, valor: p.valor, empPosto: p.empPosto, valorPosto: isNum(p.valor) && isNum(p.empPosto) ? r2(p.valor * p.empPosto) : null,
+        const kk = (String(loc) + '\u0001' + String(posto)).toLowerCase(); if (ja.has(kk)) return; ja.add(kk);
+        // hora extra da planilha de custos: "Valor Total Mensal Permitido" é do conjunto de empregados do posto
+        const h = heDe(p), heM = h && isNum(h.mensalPermitido) ? h.mensalPermitido : null, hq = heM != null && isNum(h.valorHora) && h.valorHora ? Math.round(heM / h.valorHora) : null;
+        const nEmp = (isNum(p.empPosto) ? p.empPosto : 1) * (isNum(p.qtdPostos) && p.qtdPostos ? p.qtdPostos : 1);
+        const semHE = isNum(p.valor) ? r2((p.valor - (heM || 0) / nEmp) * (isNum(p.empPosto) ? p.empPosto : 1)) : null;
+        const extra = { hora: h ? h.valorHora : null, heMensal: heM, heQtd: hq, heQtdPosto: hq != null ? hq / nEmp : null,
+          valorSemHE: semHE, totalSemHE: semHE != null && isNum(p.empPosto) && isNum(p.qtdPostos) ? r2(semHE * p.empPosto * p.qtdPostos) : semHE };
+        linhasP.push({ ...extra, lote: p.cod, tipo: p.tipo, localidade: loc, posto, valor: p.valor, empPosto: p.empPosto, valorPosto: isNum(p.valor) && isNum(p.empPosto) ? r2(p.valor * p.empPosto) : null,
           qtdPostos: p.qtdPostos, qtdEmp: isNum(p.empPosto) && isNum(p.qtdPostos) ? p.empPosto * p.qtdPostos : null,
           valorTotal: isNum(p.valor) && isNum(p.empPosto) && isNum(p.qtdPostos) ? r2(r2(p.valor * p.empPosto) * p.qtdPostos) : null, custo: p });
       };
       for (const p of t.custos.postos) {
         const kc = chave(p.mun, p.posto);
-        const nf = nomeFat.get(kc);
         // todos os nomes da SEGEST que apontam para este posto
-        const aliases = [...nomeFat.entries()].filter(([k]) => k === kc).map(([, v]) => v);
+        const aliases = nomeFat.get(kc) || [];
         if (aliases.length) aliases.forEach(v => empurra(p, v.loc, v.posto));
         else empurra(p, p.mun, p.posto);
       }
@@ -1333,7 +1597,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         const nk = normPosto(u.posto);
         if (!depara.has(nk)) continue;
         const p = t.custos.postos.find(x => chave(x.mun, x.posto) === chave(u.loc, depara.get(nk)));
-        if (p) empurra(p, u.loc, u.posto);
+        if (p) for (const v of (u.vars && u.vars.size ? u.vars.values() : [{ loc: u.loc, posto: u.posto }])) empurra(p, v.loc, v.posto);
       }
       for (const lp of linhasP) {
         const p = lp.custo;
@@ -1344,11 +1608,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         }
         linhasB.push({ tipo: lp.tipo, localidade: lp.localidade, posto: lp.posto, vtd: b ? b.vtd : 0, vtm: b ? b.vtm : 0, vad: b ? b.vad : 0, vam: b ? b.vam : 0, cesd: b ? b.cesd : 0, cesm: b ? b.cesm : 0 });
         const h = t.custos.horaExtra.find(x => chave(x.mun, x.posto) === chave(p.mun, p.posto));
-        if (h) linhasH.push({ localidade: lp.localidade, posto: lp.posto, hora: h.valorHora, mensal: h.mensalPermitido });
+        if (h) { const hq = isNum(h.mensalPermitido) && h.valorHora ? Math.round(h.mensalPermitido / h.valorHora) : null;
+          linhasH.push({ lote: lp.lote, tipo: lp.tipo, localidade: lp.localidade, posto: lp.posto, hora: h.valorHora, mensal: h.mensalPermitido, heMensal: h.mensalPermitido, heSub: h.subtotal, heInd: h.indiretos, qtdPostos: lp.qtdPostos, heQtd: hq, heQtdPosto: hq != null ? hq / ((isNum(lp.empPosto) ? lp.empPosto : 1) * (isNum(lp.qtdPostos) && lp.qtdPostos ? lp.qtdPostos : 1)) : null }); }
       }
       tabelaTA.set(t, { postos: linhasP, benef: linhasB, he: linhasH });
       // conferência com a Liquidação
-      if (liqOk) {
+      if (liqOk && !t.misto) {
         const lp = liq.postos.filter(x => x.num ? false : true).filter(x => { const m = x.ta.match(/^(\d{1,2})\s*º?\s*TA\s*(\d{1,2})?/i); return m && +m[1] === t.num[0] && (m[2] ? +m[2] : 0) === t.num[1]; });
         let dif = 0;
         for (const x of lp) {
@@ -1401,6 +1666,36 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     for (const a of [...ordAbas].reverse().concat(abas.filter(x => x.papel === 'apoio'))) {
       // passes por ordem cronológica crescente; a aba auxiliar mais recente fica com o nome original
     }
+    // aba auxiliar por posto (ex.: CRPA do recesso): só a coluna do mês do próprio FAT vem do TA; meses anteriores ficam como faturados
+    function sobrePorPosto(a, nomeAba, aux) {
+      const pp = aux.porPosto; if (!pp || !a.periodo) return null;
+      const b = a.blocos.find(x => x.abas.includes(nomeAba) && x.ta && !Array.isArray(x.ta)) || a.blocos.find(x => x.ta && !Array.isArray(x.ta));
+      const t = b && b.ta; if (!t) return null;
+      const cp = (t.misto ? t.componentes[t.componentes.length - 1].ta : t).custos.porPosto; if (!cp) return null;
+      const mesF = a.periodo.ini.m, anoF = a.periodo.ini.y;
+      const colF = pp.cols.filter(k => k.mes && k.mes.m === mesF && (!k.mes.y || k.mes.y === anoF));
+      const colC = cp.cols.find(k => k.mes && k.mes.m === mesF && (!k.mes.y || k.mes.y === anoF));
+      if (!colF.length || !colC) return null;
+      const porChave = new Map(cp.linhas.map(l => [chave(l.mun, l.posto), l]));
+      const valores = new Map();
+      const ws = a.fat.wb.Sheets[nomeAba];
+      const cab = achaLinha(ws, c => c.some(x => x.startsWith('posto de trabalho')) && c.some(x => x.startsWith('municipio') || x.startsWith('localidade')), 25, 80);
+      const ci = t2 => cab.cells.findIndex(t2) + 1;
+      const cm = ci(x => x.startsWith('municipio') || x.startsWith('localidade')), cpp = ci(x => x.startsWith('posto de trabalho'));
+      const f = faixa(ws);
+      for (let r = cab.linha + 1; r <= f.r2; r++) {
+        const posto = txt(ws, r, cpp), mun = txt(ws, r, cm); if (!posto || !mun) continue;
+        const nk = normPosto(posto); const l = porChave.get(chave(mun, posto)) || (depara.has(nk) ? porChave.get(chave(mun, depara.get(nk))) : null);
+        if (!l) continue;
+        for (const k of colF) { if (form(ws, r, k.c)) continue;   // coluna calculada no próprio FAT (ex.: Village) segue a fórmula
+          const v = l.v[colC.c]; if (isNum(v) && v !== val(ws, r, k.c)) valores.set(r + ',' + k.c, v); }
+      }
+      if (!valores.size) return null;
+      if (resp.auxta == null && !perguntas.some(q => q.id === 'auxta'))
+        perguntas.push({ id: 'auxta', tipo: 'escolha', texto: `A planilha de custos do TA traz outro valor para a coluna do mês em "${nomeAba}" (CRPA do recesso). Como o SELD fez na Interfort (Demonstrativo 233/2026), o robô usa o valor do TA. Confirme ou mantenha o valor do FAT.`, opcoes: ['atualizar com o TA', 'manter o valor do FAT'], sugestao: 'atualizar com o TA' });
+      if (/^manter/.test(resp.auxta || '')) return null;
+      return { ta: t, valores, colunas: colF.map(k => `"${k.rotulo}"`), rotulo: MESES3[mesF - 1] + String(anoF).slice(2), chave: t.codigo + '|' + mesF + '-' + anoF };
+    }
     const recentes = [...ordAbas];   // mais recente primeiro
     for (const a of recentes.concat(abas.filter(x => x.papel === 'apoio'))) {
       for (const [nomeAba, cols] of Object.entries(a.refs)) {
@@ -1410,17 +1705,21 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         const aux = a.fat.auxiliares[nomeAba];
         if (!aux) { a.mapa.push({ aba: nomeAba, tipo: 'VALOR', destino: '' }); continue; }
         if (aux.ehFat || !a.refsDados.includes(nomeAba) || /notas fiscais|centro de custo|relat[oó]rio|^rap|resumo/i.test(nomeAba)) { a.mapa.push({ aba: nomeAba, tipo: 'VALOR', destino: '' }); continue; }
-        const k = nomeAba + '|' + aux.hash;
+        const sobre = sobrePorPosto(a, nomeAba, aux);
+        const k = nomeAba + '|' + aux.hash + (sobre ? '|' + sobre.chave : '');
         let dest = auxDestino.get(k);
         if (!dest) {
           dest = nomeAba;
-          if (auxPorNome.has(nomeAba)) { dest = `${nomeAba.trim()} ${pad2(a.periodo.ini.m)}-${a.periodo.ini.y}`.slice(0, 31); }
+          if (sobre) { dest = `${nomeAba.trim().replace(/\s+/g, ' ')} ${sobre.ta.codigo} ${sobre.rotulo}`; if (dest.length > 31) dest = `${/crpa|profis|ausente/i.test(nomeAba) ? 'CRPA' : nomeAba.trim().slice(0, 12)} ${sobre.ta.codigo} ${sobre.rotulo}`.slice(0, 31).trim(); }
+          else if (auxPorNome.has(nomeAba)) { dest = `${nomeAba.trim()} ${pad2(a.periodo.ini.m)}-${a.periodo.ini.y}`.slice(0, 31); }
+          let i = 2; while (nomesUsados.has(dest)) dest = (dest.slice(0, 28) + ' ' + i++).trim();
           auxPorNome.set(nomeAba, true);
           auxDestino.set(k, dest);
-          auxCopias.push({ destino: dest, arquivo: a.arquivo, aba: nomeAba });
+          auxCopias.push({ destino: dest, arquivo: a.arquivo, aba: nomeAba, sobre: sobre ? sobre.valores : null, ta: sobre ? sobre.ta.codigo : '' });
           nomesUsados.add(dest);
+          if (sobre) alerta('aviso', 'AUXTA', `Aba "${nomeAba}" (${a.arquivo}): coluna ${sobre.colunas.join(', ')} atualizada com a planilha de custos do ${sobre.ta.codigo} (${sobre.valores.size} valores) na aba "${dest}".`, a.arquivo);
         }
-        a.mapa.push({ aba: nomeAba, tipo: 'AUX', destino: dest });
+        a.mapa.push({ aba: nomeAba, tipo: 'AUX', destino: dest, sobre: sobre ? sobre.valores : null });
       }
     }
     for (const a of abas) {
@@ -1429,6 +1728,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       for (const rc of (a.refsCelula || [])) if (valor.has(rc.aba) && !vistoRef.has(rc.cel + rc.texto) && vistoRef.add(rc.cel + rc.texto))
         a.correcoes.push({ cel: rc.cel, modo: 'REF', de: rc.texto, para: `(${numTxt(r2(rc.valor))})`, motivo: `referência à aba "${rc.aba}", que não vai para a Dif, trocada pelo valor do FAT` });
     }
+    for (const a of abas) { const n = (a.correcoes || []).filter(k => /^SOMASES/.test(k.motivo)).length; if (n && a.papel !== 'ignorar') alerta('aviso', 'FORMULA', `"${a.aba}" (${a.arquivo}): ${n} fórmula(s) com SOMASES sem o critério do posto (somavam todos os postos da localidade). Corrigidas na Dif, com registro no Painel de conferências.`, a.arquivo); }
     const valorLinks = [...new Set(abas.flatMap(a => (a.mapa || []).filter(m => m.tipo === 'VALOR').map(m => m.aba)))];
     if (valorLinks.length) alerta('aviso', 'VALOR', `Fórmulas que citam ${valorLinks.map(x => `"${x}"`).join(', ')} viram valores fixos (essas abas não vão para a Dif).`);
 
@@ -1485,7 +1785,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const avaliar = new Set([a.aba, ...apoios.map(x => x.aba)]);
       const virtuais = {};
       for (const b of [a, ...apoios]) for (const m of (b.mapa || [])) if (['POSTOS', 'BENEF', 'HE'].includes(m.tipo) && m.ta && !Array.isArray(m.ta) && !virtuais[m.aba]) { const v = virtualDe(a.fat, m.aba, m.tipo, m.ta); if (v) virtuais[m.aba] = v; }
-      const ctx = criaContexto(wb, avaliar, virtuais, diag);
+      for (const b of [a, ...apoios]) for (const m of (b.mapa || [])) if (m.tipo === 'AUX' && m.sobre && !virtuais[m.aba]) virtuais[m.aba] = { sobre: m.sobre };
+      const ctx = criaContexto(wb, avaliar, virtuais, diag, trocasDe([a, ...apoios]));
       const cVT = col2num(a.colValorTotal);
       let rep = 0, fat = 0, dif = 0, nErr = 0;
       for (const l of a.linhas) {
@@ -1519,7 +1820,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       layoutPostos, layoutBenef, layoutHE, alertas, perguntas, cobertura, totalFaturado, bloqueado: bloqueios.length > 0, respostas: resp, lembradas,
       previsto: prev, diag, _virtualDe: virtualDe, arquivosFat: fats,
     };
-    resultado.colagem = bloqueios.length ? null : geraColagem(resultado, opcoes);
+    try { resultado.colagem = geraColagem(resultado, opcoes); } catch (e) { resultado.colagem = null; }   // formato antigo (macro); a planilha não depende dele
     return resultado;
   }
 
@@ -1712,6 +2013,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       cacheEJ.set(arquivo, wb); return wb;
     }
 
+    // valores que o Excel não aceita (data inválida, NaN, infinito) saem vazios
+    const valido = x => (x instanceof Date && isNaN(x.getTime())) || (typeof x === 'number' && !isFinite(x)) ? null : x;
     // ---------------- cópia de uma aba
     function copiaAba(src, ws, { colMap = c => c, reescreve = null, resultado = null, linhasDados = null }) {
       const nCols = src.columnCount || 1;
@@ -1732,17 +2035,17 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           let v = cell.value;
           if (v && typeof v === 'object' && (v.formula || v.sharedFormula)) {
             const f = cell.formula;
-            const cache = v.result !== undefined ? v.result : null;
+            const cache = valido(v.result !== undefined ? v.result : null);
             let nf = f && reescreve ? reescreve(f, r, c) : f;
             if (nf == null) { congeladas++; dc.value = cache && typeof cache === 'object' && cache.error ? null : cache; }
             else {
               contFormulas++;
-              let res = resultado ? resultado(r, c) : undefined;
+              let res = resultado ? valido(resultado(r, c)) : undefined; if (res === null) res = undefined;
               if (res === undefined || isErr(res)) res = cache && typeof cache === 'object' ? undefined : cache;
               dc.value = res === undefined || res === null ? { formula: nf } : { formula: nf, result: res };
             }
           } else if (v && typeof v === 'object' && v.error) dc.value = null;
-          else dc.value = v;
+          else dc.value = valido(v);
           if (cell.note) dc.note = cell.note;
         });
       });
@@ -1773,8 +2076,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const avaliar = new Set([a.aba, ...apoiosArq.map(x => x.aba)]);
       const virt = {};
       for (const b of [a, ...apoiosArq]) for (const m of (b.mapa || [])) if (['POSTOS', 'BENEF', 'HE'].includes(m.tipo) && m.ta && !Array.isArray(m.ta) && !virt[m.aba]) { const v = R._virtualDe(a.fat, m.aba, m.tipo, m.ta); if (v) virt[m.aba] = v; }
+      for (const b of [a, ...apoiosArq]) for (const m of (b.mapa || [])) if (m.tipo === 'AUX' && m.sobre && !virt[m.aba]) virt[m.aba] = { sobre: m.sobre };
       const diagX = { funcoes: new Set(), naoLidas: [], circulares: 0, erros: [] };
-      const ctx = a.fat && a.fat.wb ? criaContexto(a.fat.wb, avaliar, virt, diagX) : null;
+      const ctx = a.fat && a.fat.wb ? criaContexto(a.fat.wb, avaliar, virt, diagX, trocasDe([a, ...apoiosArq])) : null;
       const sheetWb = a.fat && a.fat.wb;
       const valorCache = (aba, ref) => { const ws2 = sheetWb && sheetWb.Sheets[aba]; const x = ws2 && ws2[ref.replace(/\$/g, '')]; return x ? x.v : null; };
       let congeladasRef = 0;
@@ -1787,9 +2091,16 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           if (alvo == null || alvo === a.aba) return montaRef(alvo ? qAba(a.destino) : '', mapPonta(ref.a, colMap), ref.b && mapPonta(ref.b, colMap));
           const m = mapa.get(alvo);
           if (!m) { congela = true; return null; }
-          if (m.tipo === 'POSTOS') return montaRef(qAba(m.destino), ref.a, ref.b);
-          if (m.tipo === 'BENEF') { const fc = x => x + desloc; return montaRef(qAba(m.destino), mapPonta(ref.a, fc), ref.b && mapPonta(ref.b, fc)); }
-          if (m.tipo === 'HE') { const fc = x => x + deslocH; return montaRef(qAba(m.destino), mapPonta(ref.a, fc), ref.b && mapPonta(ref.b, fc)); }
+          if (m.tipo === 'POSTOS' || m.tipo === 'BENEF' || m.tipo === 'HE') {
+            // coluna da tabela do FAT → mesma coluna (pelo papel) na aba do TA
+            const layF = a.fat && a.fat.precos[alvo], layG = m.tipo === 'POSTOS' ? lp : m.tipo === 'BENEF' ? lb : lh, des = m.tipo === 'POSTOS' ? 0 : m.tipo === 'BENEF' ? desloc : deslocH;
+            const fc = x => {
+              const k = layF && layF.colunas.find(c => col2num(c.col) === x);
+              const g = k && k.papel && layG && layG.colunas.find(c => c.papel === k.papel);
+              return (g ? col2num(g.col) : x) + des;
+            };
+            return montaRef(qAba(m.destino), mapPonta(ref.a, fc), ref.b && mapPonta(ref.b, fc));
+          }
           if (m.tipo === 'FAT') { const cv2 = insercao.get(m.destino); const fc = cv2 ? (x => x > cv2 ? x + 2 : x) : (x => x); return montaRef(qAba(m.destino), mapPonta(ref.a, fc), ref.b && mapPonta(ref.b, fc)); }
           if (m.tipo === 'AUX') return montaRef(qAba(m.destino), ref.a, ref.b);
           if (m.tipo === 'VALOR') { if (!ref.b) { congeladasRef++; return literal(valorCache(alvo, ref.a)); } congela = true; return null; }
@@ -1968,6 +2279,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const ws = dest.addWorksheet(x.destino);
       const reescreve = f => { let congela = false; const nf = reescreveFormula(f, ref => { if (ref.aba == null || ref.aba === x.aba) return ref.aba ? montaRef(qAba(x.destino), ref.a, ref.b) : null; congela = true; return null; }); return congela ? null : nf; };
       const st = copiaAba(src, ws, { reescreve });
+      if (x.sobre) {
+        for (const [rc, v] of x.sobre) { const [r, c] = rc.split(',').map(Number); const d = ws.getCell(r, c); d.value = v; d.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AMARELO } }; }
+        ws.getCell(1, 6).value = `Coluna do mês atualizada com a planilha de custos do ${x.ta} (células em amarelo).`; ws.getCell(1, 6).font = { italic: true, color: { argb: 'FF7F6000' } };
+      }
       L('Abas auxiliares', `${x.destino} ← ${x.arquivo} · ${x.aba}: ${st.contFormulas} fórmulas, ${st.congeladas} viraram valor fixo`);
     }
 
@@ -2117,7 +2432,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     return mascara(JSON.stringify(obj, null, 1));
   }
 
-  return { VERSAO_ROBO, VERSAO_FORMATO, analisaArquivo, monta, diagnostico, geraPlanilha, reescreveFormula, norm, normPosto, normMun, parseData, fmtData, taDoNome, controle, cpfValido, sugerePosto };
+  return { VERSAO_ROBO, VERSAO_FORMATO, analisaArquivo, monta, montaComSugestoes, diagnostico, geraPlanilha, reescreveFormula, norm, normPosto, normMun, parseData, fmtData, taDoNome, controle, cpfValido, sugerePosto };
 });
 </script>
 <script>
@@ -2162,27 +2477,46 @@ function montaArquivos() {
 function abrir(t) { estado.alvo = t.id; const fi = $('#fileInput'); fi.multiple = t.varios; fi.value = ''; fi.click(); }
 $('#fileInput').addEventListener('change', e => adiciona([...e.target.files], estado.alvo));
 
+// progresso: bytes lidos de todos os arquivos do lote (ler + analisar = 100% do arquivo)
+const prog = { total: 0, feito: 0 };
+function mostraProgresso(atual, fracao) {
+  const pc = prog.total ? Math.min(100, Math.round((prog.feito + (atual ? atual.size * fracao : 0)) / prog.total * 100)) : 0;
+  const box = $('#prog'); box.classList.add('on'); box.classList.toggle('fim', pc >= 100 && !atual);
+  $('#progEnc').style.width = pc + '%'; $('#progPc').textContent = pc + '%'; box.setAttribute('aria-valuenow', String(pc));
+  const lidos = estado.arquivos.filter(a => !a.lendo).length, todos = estado.arquivos.length;
+  $('#progTx').textContent = atual ? `Lendo ${lidos + 1} de ${todos} · ${atual.name}` : `${todos} arquivo(s) lido(s)`;
+}
+const pausa = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
 async function adiciona(files, botao) {
+  files = files.filter(f => !estado.arquivos.some(a => a.nome === f.name && a.tamanho === f.size));
   if (!files.length) return;
   $('#carregando').style.display = 'inline';
-  for (const f of files) {
-    if (estado.arquivos.some(a => a.nome === f.name && a.tamanho === f.size)) continue;
-    if (!TIPOS.find(t => t.id === botao).varios) estado.arquivos = estado.arquivos.filter(a => a.botao !== botao);
-    const item = { nome: f.name, tamanho: f.size, botao, lendo: true };
-    estado.arquivos.push(item); desenhaArquivos();
-    await new Promise(r => setTimeout(r, 20));
+  if (!TIPOS.find(t => t.id === botao).varios) { estado.arquivos = estado.arquivos.filter(a => a.botao !== botao); files = files.slice(-1); }
+  const itens = files.map(f => { const item = { nome: f.name, tamanho: f.size, botao, lendo: true }; estado.arquivos.push(item); return [f, item]; });
+  if (!estado.arquivos.some(a => a.lendo && !itens.some(([, i]) => i === a))) { prog.total = 0; prog.feito = 0; }
+  prog.total += files.reduce((s, f) => s + f.size, 0);
+  desenhaArquivos(); mostraProgresso(files[0], 0); await pausa();
+  for (const [f, item] of itens) {
     const t0 = performance.now();
     try {
-      const info = await DR.analisaArquivo(f.name, new Uint8Array(await f.arrayBuffer()));
+      mostraProgresso(f, 0.05); await pausa();
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      mostraProgresso(f, 0.35); await pausa();
+      const info = await DR.analisaArquivo(f.name, bytes);
       Object.assign(item, info, { lendo: false, botao });
       if (info.wb) Object.defineProperty(item, 'wb', { value: info.wb, configurable: true, writable: true });
       if (info.bytes) Object.defineProperty(item, 'bytes', { value: info.bytes, configurable: true, writable: true });
     } catch (e) { Object.assign(item, { lendo: false, tipo: 'ilegivel', erro: String(e && e.stack || e) }); estado.erros.push(String(e && e.stack || e)); }
     item.ms = Math.round(performance.now() - t0);
-    desenhaArquivos();
+    prog.feito += f.size;
+    desenhaArquivos(); mostraProgresso(null, 0); await pausa();
   }
   $('#carregando').style.display = 'none';
+  $('#progTx').textContent = 'Conferindo e calculando…'; await pausa();
   carregaMemoria(); recalcula();
+  mostraProgresso(null, 0);
+  const lidos = estado.arquivos.filter(a => !a.lendo), ruins = lidos.filter(a => a.tipo === 'ilegivel' || a.tipo === 'desconhecido').length;
+  $('#progTx').textContent = `${lidos.length} arquivo(s) lido(s)${ruins ? ` · ${ruins} não reconhecido(s)` : ' · todos reconhecidos'} · ${(lidos.reduce((s, a) => s + (a.ms || 0), 0) / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s`;
 }
 
 function rotulo(a) {
@@ -2228,7 +2562,7 @@ function recalcula() {
   estado.gerado = false;
   if (!vs.length) { estado.resultado = null; desenha(); return; }
   const t0 = performance.now();
-  try { estado.resultado = DR.monta(vs, { respostas: estado.respostas }); }
+  try { estado.resultado = DR.montaComSugestoes(vs, { respostas: estado.respostas }); }
   catch (e) { estado.erros.push(String(e && e.stack || e)); estado.resultado = { alertas: [{ nivel: 'erro', codigo: 'ROBO', msg: 'Erro interno do robô. Baixe o Relatório de diagnóstico e envie para correção.' }], perguntas: [], bloqueado: true, abas: [], apoio: [], tas: [] }; }
   estado.tempos.montagem_ms = Math.round(performance.now() - t0);
   for (const a of estado.arquivos.filter(a => !a.lendo && TIPO_BOTAO[a.tipo] && TIPO_BOTAO[a.tipo] !== a.botao)) estado.resultado.alertas.unshift({ nivel: 'aviso', codigo: 'BOTAO', msg: `"${a.nome}" está no botão errado e não foi usado. Use "Mover" na lista de arquivos.` });
@@ -2245,14 +2579,14 @@ function desenha() {
   // etapas
   const temArq = estado.arquivos.some(a => valido(a) && a.tipo === 'fat') && estado.arquivos.some(a => valido(a) && a.tipo === 'custos');
   const erros = R ? R.alertas.filter(a => a.nivel === 'erro') : [];
-  const perg = R ? R.perguntas.filter((p, i, s) => s.findIndex(q => q.id === p.id) === i) : [];
+  const perg = R ? R.perguntas.concat(R.provisorias || []).filter((p, i, s) => s.findIndex(q => q.id === p.id) === i) : [];
   const idsPerg = new Set(['SEMPRECO', 'SEMFAT', 'TASEMDATA', 'MESDUP']);
   const errosSemPerg = erros.filter(a => !idsPerg.has(a.codigo));
   const et = [
     ['Arquivos', temArq ? 'ok' : 'atual'],
     ['Conferências', !temArq ? '' : errosSemPerg.length ? 'pend' : 'ok'],
     ['Perguntas', !temArq ? '' : perg.length ? 'pend' : 'ok'],
-    ['Planilha', estado.gerado ? 'ok' : (R && !R.bloqueado && R.colagem) ? 'atual' : ''],
+    ['Planilha', estado.gerado ? 'ok' : (R && R.abas && R.abas.length) ? 'atual' : ''],
   ];
   $('#etapas').innerHTML = '';
   et.forEach(([n, s], i) => $('#etapas').append(el('div', { class: 'etapa ' + s }, el('i', {}, s === 'ok' ? '✓' : s === 'pend' ? '!' : String(i + 1)), n)));
@@ -2262,24 +2596,30 @@ function desenha() {
   desenhaAvisos(R);
   // rodapé
   const st = $('#status'); st.innerHTML = '';
-  const pode = R && !R.bloqueado && R.colagem;
+  const pode = R && R.abas && R.abas.length > 0;
+  const nPend = errosSemPerg.length + perg.length;
   if (!R) st.append('Carregue os faturamentos, as planilhas de custos e a Liquidação.');
-  else if (!pode) st.append(el('b', { class: 'err' }, `${erros.length} pendência(s)`), ' — responda as perguntas e resolva os itens em vermelho para liberar a planilha.');
+  else if (!pode) st.append(el('b', { class: 'err' }, 'Nenhuma aba de faturamento para montar.'), ' Confira os arquivos dos botões Faturamentos e Planilhas de custos.');
   else if (estado.gerado) st.append(el('b', { class: 'ok' }, 'Dif Repac baixada.'), ' Abra o arquivo e confira a aba Painel de conferências.');
+  else if (nPend) st.append(el('b', { class: 'warn' }, `${nPend} ponto(s) para conferir.`), ` A planilha pode ser baixada assim mesmo: os avisos vão junto, no Painel de conferências. Diferença prevista R$ ${fmt(R.previsto && R.previsto.dif)}.`);
   else st.append(el('b', { class: 'ok' }, 'Pronto.'), ` ${R.abas.length} abas · diferença prevista R$ ${fmt(R.previsto && R.previsto.dif)} · clique em "Baixar Dif Repac".`);
   $('#btnGerar').disabled = !pode || estado.gerando;
+  $('#btnGerar').textContent = pode && nPend && !estado.gerado ? 'Baixar com avisos (.xlsx)' : 'Baixar Dif Repac (.xlsx)';
+  $('#btnGerar').classList.toggle('alerta', !!(pode && nPend));
 }
 
 function desenhaPendencias(R, errosSemPerg, perg) {
   const b = $('#blocoPend'); b.innerHTML = '';
   if (!R || (!errosSemPerg.length && !perg.length)) return;
-  const card = el('div', { class: 'card pend' }, el('h3', {}, `Pendências (${errosSemPerg.length + perg.length})`));
+  const card = el('div', { class: 'card pend' }, el('h3', {}, `Para conferir (${errosSemPerg.length + perg.length})`),
+    el('p', { class: 'sub' }, 'Nada aqui impede o download. Onde há sugestão, o robô já calculou com ela; confirme ou troque.'));
   if (errosSemPerg.length) card.append(el('ul', { class: 'lista-err' }, errosSemPerg.map(a => el('li', {}, a.msg))));
-  for (const p of perg) card.append(pergunta(p));
-  b.append(el('div', { class: 'sec' }, 'O que falta resolver', el('span', { class: 'lin' })), card);
+  for (const p of perg.filter(x => !x.provisoria)) card.append(pergunta(p));
+  for (const p of perg.filter(x => x.provisoria)) card.append(pergunta(p));
+  b.append(el('div', { class: 'sec' }, 'O que conferir', el('span', { class: 'lin' })), card);
 }
 function pergunta(p) {
-  const box = el('div', { class: 'perg' }, el('div', {}, p.texto));
+  const box = el('div', { class: 'perg' + (p.provisoria ? ' prov' : '') }, el('div', {}, p.provisoria ? el('span', { class: 'selo' }, 'usando a sugestão') : el('span', { class: 'selo v' }, 'sem resposta'), p.texto));
   const responde = v => { estado.respostas[p.id] = v; salvaMemoria(); recalcula(); };
   if (p.tipo === 'depara') {
     const sel = el('select', {}, el('option', { value: '' }, '— escolha o posto do TA —'));
@@ -2291,7 +2631,7 @@ function pergunta(p) {
     box.append(el('div', { class: 'acoes' }, 'Início', i1, 'Fim', i2, el('span', { class: 'sug' }, 'fim vazio = em diante'), el('button', { class: 'bt', onclick: () => i1.value && responde(br(i1.value) + '|' + br(i2.value)) }, 'Confirmar')));
   } else if (p.tipo === 'escolha') {
     const nome = 'r' + Math.random().toString(36).slice(2);
-    box.append(...p.opcoes.map(o => el('label', {}, el('input', { type: 'radio', name: nome, value: o }), ' ' + o.replace('|', ' · '))), el('div', { class: 'acoes' }, el('button', { class: 'bt', onclick: () => { const x = box.querySelector('input:checked'); x && responde(x.value); } }, 'Confirmar')));
+    box.append(...p.opcoes.map(o => { const i = el('input', { type: 'radio', name: nome, value: o }); if (o === p.sugestao) i.checked = true; return el('label', {}, i, ' ' + o.replace('|', ' · ')); }), el('div', { class: 'acoes' }, el('button', { class: 'bt', onclick: () => { const x = box.querySelector('input:checked'); x && responde(x.value); } }, 'Confirmar')));
   }
   return box;
 }
@@ -2305,7 +2645,7 @@ function desenhaKpis(R) {
     card('', 'Faturado', R && R.abas && R.abas.length ? fmt(R.totalFaturado) : '—', R && R.abas ? `${R.abas.length} abas de FAT` : ''),
     card('', 'Repactuado (previsto)', P ? fmt(P.repactuado) : '—', P && !P.completo ? 'há linhas sem cálculo' : 'com os preços dos TAs'),
     card('dif', 'Diferença a faturar (prevista)', P ? fmt(P.dif) : '—', P ? `Capital ${fmt(P.capital)} · Interior ${fmt(P.interior)}` : ''),
-    card(nErr ? 'err' : R ? 'ok' : '', 'Pendências', R ? String(nErr) : '—', R ? `${nAv} aviso(s)` : ''));
+    card(nErr ? 'err' : R ? 'ok' : '', 'Para conferir', R ? String(nErr + (R.perguntas || []).length + (R.provisorias || []).length) : '—', R ? `${nAv} aviso(s) · ${R.alertas.filter(a => AJUSTES.has(a.codigo)).length} ajuste(s) automático(s)` : ''));
 }
 
 function desenhaMeses(R) {
@@ -2349,18 +2689,20 @@ function desenhaMeses(R) {
   }
 }
 
+const AJUSTES = new Set(['TAMISTO', 'RETIF', 'AUXTA', 'FORMULA', 'LAYOUT', 'TAIGUAL', 'PERPARCIAL', 'APOIO', 'VALOR', 'SEMPER', 'RAP', 'FORA']);
 function desenhaAvisos(R) {
   const box = $('#avisos'); box.innerHTML = '';
   const lista = R ? R.alertas.filter(a => a.nivel !== 'erro') : [];
   if (!lista.length) { box.append(el('div', { class: 'vazio' }, 'Nenhum aviso.')); return; }
   const cpfs = lista.filter(a => a.codigo === 'CPF');
-  for (const a of lista.filter(a => a.codigo !== 'CPF')) box.append(el('div', { class: 'av aviso' }, el('span', { class: 'ic' }, '⚠'), el('div', {}, a.msg, el('span', { class: 'cd' }, a.codigo))));
+  const grupo = (titulo, itens, ic, cls) => { if (!itens.length) return; box.append(el('div', { class: 'gr' }, titulo + ` (${itens.length})`)); for (const a of itens) box.append(el('div', { class: 'av ' + cls }, el('span', { class: 'ic' }, ic), el('div', {}, a.msg, el('span', { class: 'cd' }, a.codigo)))); };
+  grupo('O que o robô ajustou sozinho', lista.filter(a => AJUSTES.has(a.codigo)), '⚙', 'ajuste');
+  grupo('Conferências', lista.filter(a => !AJUSTES.has(a.codigo) && a.codigo !== 'CPF'), '⚠', 'aviso');
   if (cpfs.length) { const d = el('details', {}, el('summary', {}, 'ver os CPFs')); cpfs.forEach(x => d.append(el('div', {}, x.msg))); box.append(el('div', { class: 'av aviso' }, el('span', { class: 'ic' }, '⚠'), el('div', {}, `${cpfs.length} CPF(s) com dígito verificador inválido (só aviso).`, d))); }
 }
 
 // ------------------------------------------------ colagem, download e diagnóstico
 const nomeBase = () => { const c = estado.resultado && estado.resultado.contrato; return c && c.inicio ? `${String(c.contrato || 'contrato').replace(/[^\w.-]+/g, '-')} ${DR.fmtData(c.inicio).replace(/\//g, '-')} a ${DR.fmtData(c.fim).replace(/\//g, '-')}` : 'sem contrato'; };
-function geraTexto() { const R = DR.monta(estado.arquivos.filter(valido), { respostas: estado.respostas }); estado.resultado = R; return R.colagem; }
 async function salva(nome, txt) {
   try { if (window.claude && window.claude.use) { const d = await window.claude.use('downloads'); if (d) { await d.save({ filename: nome, data: txt }); return true; } } } catch (e) { if (e && e.code === 'declined') return false; }
   const b = new Blob([txt], { type: 'text/plain;charset=utf-8' }); const a = el('a', { href: URL.createObjectURL(b), download: nome }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); return true;
@@ -2372,8 +2714,8 @@ async function copia(txt) {
 }
 $('#btnGerar').addEventListener('click', async () => {
   if (estado.gerando) return;
-  const R = DR.monta(estado.arquivos.filter(valido), { respostas: estado.respostas }); estado.resultado = R;
-  if (R.bloqueado) return desenha();
+  const R = DR.montaComSugestoes(estado.arquivos.filter(valido), { respostas: estado.respostas }); estado.resultado = R;
+  if (!R.abas || !R.abas.length) return desenha();
   estado.gerando = true; $('#btnGerar').disabled = true;
   const st = $('#status'); const msg = t => { st.innerHTML = ''; st.append(el('b', {}, 'Gerando a planilha… '), t); };
   const t0 = performance.now();
