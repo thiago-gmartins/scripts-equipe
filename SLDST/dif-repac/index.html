@@ -4,88 +4,156 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dif Repac – robô</title>
+<meta name="claude:search" content="Painel que lê planilhas de faturamento, planilhas de custos de termos aditivos e a planilha de liquidação, confere períodos e postos, prevê a diferença de repactuação por mês e gera um texto de colagem para montar a planilha no Excel. Tem indicadores, tabela e barras por mês, pendências e relatório de diagnóstico.">
 <style>
-:root{--fg:#1f2328;--mut:#656d76;--bd:#d0d7de;--bg:#f6f8fa;--ok:#1a7f37;--err:#cf222e;--warn:#9a6700;--acc:#0969da;--card:#fff}
-*{box-sizing:border-box}
+/* VOICE sóbria, de painel de controle interno · IDEA mesa de conferência: indicadores no topo, meses abaixo
+   PICTURE barras da diferença por mês · COLOUR azul-marinho + azul de destaque; verde/âmbar/vermelho só para situação
+   TYPE Segoe UI / system · LAYOUT cabeçalho escuro, etapas, indicadores, grade mês×gráfico, rodapé fixo com ações */
+:root{--navy:#14284b;--navy2:#1e3a66;--acc:#2563eb;--acc-bg:#eaf1ff;--bg:#f3f5f9;--card:#fff;--fg:#1b2333;--mut:#5d6b82;--bd:#dde3ec;--ok:#15803d;--ok-bg:#e8f6ee;--warn:#b45309;--warn-bg:#fff5e6;--err:#b91c1c;--err-bg:#fdecec}
+*{box-sizing:border-box;min-width:0}
 body{margin:0;font:14px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif;color:var(--fg);background:var(--bg)}
-header{background:#fff;border-bottom:1px solid var(--bd);padding:12px 24px;display:flex;align-items:center;gap:16px}
-header h1{font-size:18px;margin:0;font-weight:600}
-header .ver{color:var(--mut);font-size:12px}
-header .ctr{margin-left:auto;color:var(--mut);font-size:13px;text-align:right}
-#novaVersao{display:none;background:#fff8c5;border-bottom:1px solid #d4a72c;padding:8px 24px;font-size:13px}
-main{max-width:1180px;margin:0 auto;padding:20px 24px 60px}
-h2{font-size:15px;margin:24px 0 8px;font-weight:600}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:12px 14px}
-.card.drop{outline:2px dashed var(--acc);outline-offset:-4px}
-.card .top{display:flex;align-items:center;gap:8px}
-.card .top b{font-size:14px}
-.card .top .opt{color:var(--mut);font-weight:400}
-.card .top button{margin-left:auto}
-.card .dica{color:var(--mut);font-size:12px;margin-top:4px}
-ul.arqs{list-style:none;margin:8px 0 0;padding:0;font-size:12.5px}
-ul.arqs li{display:flex;gap:6px;align-items:flex-start;padding:4px 0;border-top:1px solid #eaeef2}
-ul.arqs li .n{flex:1;min-width:0}
-ul.arqs li .n .nm{word-break:break-all}
-ul.arqs li .n .rec{color:var(--mut)}
-ul.arqs li .n .rec.err{color:var(--err)}
-ul.arqs li .x{border:0;background:none;color:var(--mut);cursor:pointer;font-size:14px;padding:0 4px}
-ul.arqs li .x:hover{color:var(--err)}
-button{font:inherit;font-size:13px;border:1px solid var(--bd);background:#f6f8fa;border-radius:6px;padding:4px 12px;cursor:pointer}
-button:hover{background:#eef1f4}
-button.pri{background:#1f883d;border-color:#1a7f37;color:#fff;font-weight:600;padding:8px 18px}
-button.pri:disabled{background:#94d3a2;border-color:#94d3a2;cursor:not-allowed}
-button.mini{font-size:12px;padding:1px 8px}
-table{border-collapse:collapse;width:100%;background:#fff;font-size:12.5px}
-th,td{border:1px solid var(--bd);padding:4px 8px;text-align:left;vertical-align:top}
-th{background:#f6f8fa;font-weight:600}
-td.ok{color:var(--ok)} td.no{color:var(--err)}
-.meses{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
-.mes{font-size:12px;border:1px solid var(--bd);border-radius:6px;padding:2px 8px;background:#fff}
-.mes.ok{border-color:#4ac26b;color:var(--ok)} .mes.no{border-color:#ff8182;color:var(--err)}
-.alertas{display:flex;flex-direction:column;gap:6px}
-.al{background:#fff;border:1px solid var(--bd);border-left:4px solid var(--warn);border-radius:6px;padding:6px 10px;font-size:13px}
-.al.erro{border-left-color:var(--err)}
-.al.info{border-left-color:var(--acc)}
-.al .cod{color:var(--mut);font-size:11px;margin-left:6px}
-.al details{margin-top:4px;color:var(--mut);font-size:12px}
-.perg{background:#fff;border:1px solid var(--bd);border-left:4px solid var(--acc);border-radius:6px;padding:10px 12px;font-size:13px;display:flex;flex-direction:column;gap:6px}
-.perg .acoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-select,input[type=text],input[type=date]{font:inherit;font-size:13px;padding:3px 6px;border:1px solid var(--bd);border-radius:6px;max-width:100%}
-.rodape{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--bd);padding:12px 24px;display:flex;align-items:center;gap:16px;margin-top:24px}
-.rodape .st{flex:1;font-size:13px}
-.rodape .st b.err{color:var(--err)} .rodape .st b.ok{color:var(--ok)}
-.vazio{color:var(--mut);font-size:13px}
-#carregando{display:none;color:var(--acc);font-size:13px}
-.res{font-size:13px;color:var(--mut)}
+button{font:inherit;cursor:pointer;border-radius:8px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
-<header>
-  <h1>Dif Repac</h1><span class="ver" id="ver"></span>
-  <span id="carregando">lendo arquivos…</span>
-  <div class="ctr" id="ctr"></div>
+<style>
+.top{background:var(--navy);color:#fff;padding:14px 28px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.top .marca{font-size:19px;font-weight:600;letter-spacing:.2px}
+.top .marca small{font-weight:400;opacity:.65;font-size:12px;margin-left:8px}
+.top .ctr{margin-left:auto;text-align:right;font-size:13px;opacity:.92}
+.top .ctr b{display:block;font-size:14px}
+.top .acoes{display:flex;gap:8px}
+.bt-claro{background:transparent;border:1px solid rgba(255,255,255,.35);color:#fff;padding:6px 12px;font-size:12.5px}
+.bt-claro:hover{background:rgba(255,255,255,.1)}
+#novaVersao{display:none;background:#fff7e0;border-bottom:1px solid #f0d58a;padding:8px 28px;font-size:13px}
+main{max-width:1280px;margin:0 auto;padding:18px 28px 110px}
+.etapas{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.etapa{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--bd);border-radius:999px;padding:5px 14px 5px 6px;font-size:13px;color:var(--mut)}
+.etapa i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:12px;background:#e6ebf2;color:var(--mut);font-weight:600}
+.etapa.ok{color:var(--ok);border-color:#bfe3cc}.etapa.ok i{background:var(--ok);color:#fff}
+.etapa.atual{color:var(--acc);border-color:#bcd0fb}.etapa.atual i{background:var(--acc);color:#fff}
+.etapa.pend{color:var(--err);border-color:#f3c2c2}.etapa.pend i{background:var(--err);color:#fff}
+.sec{font-size:13px;font-weight:600;color:var(--navy2);text-transform:none;margin:22px 0 10px;display:flex;align-items:center;gap:10px}
+.sec .lin{flex:1;height:1px;background:var(--bd)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px}
+</style>
+<header class="top">
+  <div class="marca">Dif Repac<small id="ver"></small></div>
+  <div class="ctr" id="ctr"><b>Diferença de repactuação</b>Carregue os arquivos do contrato</div>
+  <div class="acoes"><button class="bt-claro" id="btnDiag" title="Baixa um arquivo com tudo o que o robô leu e decidiu (CPFs e nomes mascarados)">Relatório de diagnóstico</button></div>
 </header>
 <div id="novaVersao"></div>
 <main>
-  <div class="grid" id="cards"></div>
+<div class="etapas" id="etapas"></div>
 
-  <h2>Cobertura dos períodos</h2>
-  <div id="cobertura" class="vazio">Carregue os arquivos para ver a cobertura.</div>
+<style>
+.arqs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.arq{padding:12px 14px;position:relative;transition:box-shadow .15s}
+.arq.drop{box-shadow:0 0 0 2px var(--acc)}
+.arq .t{display:flex;align-items:center;gap:8px}
+.arq .t b{font-size:13.5px}
+.arq .t .opt{color:var(--mut);font-size:12px;font-weight:400}
+.arq .qt{margin-left:auto;font-size:12px;padding:1px 8px;border-radius:999px;background:#e6ebf2;color:var(--mut)}
+.arq .qt.ok{background:var(--ok-bg);color:var(--ok)}.arq .qt.err{background:var(--err-bg);color:var(--err)}
+.arq .res{color:var(--mut);font-size:12px;margin:4px 0 8px;min-height:18px}
+.arq .lin2{display:flex;gap:6px;align-items:center}
+.bt{border:1px solid var(--bd);background:#fff;color:var(--fg);padding:5px 12px;font-size:13px}
+.bt:hover{background:#f4f6fa}
+.bt.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600;padding:9px 20px;font-size:14px}
+.bt.pri:hover{background:#1d4fd7}
+.bt:disabled{opacity:.45;cursor:not-allowed}
+.bt.mini{font-size:12px;padding:2px 8px}
+.arq details{font-size:12px;margin-top:6px}
+.arq details summary{cursor:pointer;color:var(--acc)}
+.arq ul{list-style:none;margin:6px 0 0;padding:0;max-height:220px;overflow:auto}
+.arq li{display:flex;gap:6px;padding:4px 0;border-top:1px solid #eef1f6}
+.arq li .n{flex:1}.arq li .nm{word-break:break-word}.arq li .rc{color:var(--mut)}.arq li .rc.err{color:var(--err)}
+.arq li .x{border:0;background:none;color:var(--mut);padding:0 4px;font-size:13px}.arq li .x:hover{color:var(--err)}
+#carregando{display:none;font-size:12.5px;color:var(--acc);margin-left:8px}
+</style>
+<div class="sec">Arquivos<span id="carregando">lendo…</span><span class="lin"></span></div>
+<div class="arqs" id="arqs"></div>
 
-  <h2 id="hPerg" style="display:none">Perguntas</h2>
-  <div class="alertas" id="perguntas"></div>
+<style>
+.pend{border-left:4px solid var(--err);padding:12px 16px;margin-top:4px}
+.pend h3{margin:0 0 8px;font-size:14px;color:var(--err)}
+.perg{border-top:1px solid #eef1f6;padding:10px 0;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.perg:first-of-type{border-top:0}
+.perg .acoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.perg .sug{color:var(--mut);font-size:12px}
+select,input[type=date]{font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--bd);border-radius:8px;max-width:100%;background:#fff}
+.lista-err{margin:0;padding-left:18px;font-size:13px}.lista-err li{margin:3px 0}
+</style>
+<div id="blocoPend"></div>
 
-  <h2>Alertas</h2>
-  <div class="alertas" id="alertas"><div class="vazio">Nenhum alerta.</div></div>
+<style>
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.kpi{padding:14px 16px}
+.kpi .l{color:var(--mut);font-size:12.5px}
+.kpi .v{font-size:clamp(20px,2.2vw,26px);font-weight:600;margin-top:2px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.kpi .s{color:var(--mut);font-size:12px;margin-top:2px}
+.kpi.dif{background:var(--navy);border-color:var(--navy);color:#fff}
+.kpi.dif .l,.kpi.dif .s{color:#c8d4ea}
+.kpi.ok .v{color:var(--ok)}.kpi.err .v{color:var(--err)}
+</style>
+<div class="sec">Resumo<span class="lin"></span></div>
+<div class="kpis" id="kpis"></div>
 
-  <h2>Abas que vão para a Dif Repac</h2>
-  <div id="abas" class="vazio">—</div>
+<style>
+.grade{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px}
+.pad{padding:14px 16px}
+.pad h4{margin:0 0 10px;font-size:13.5px;color:var(--navy2)}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th{text-align:left;color:var(--mut);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--bd);white-space:nowrap}
+td{padding:6px 8px;border-bottom:1px solid #eef1f6;vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.mes{cursor:pointer}tr.mes:hover td{background:#f7f9fc}
+tr.sub td{color:var(--mut);font-size:12px;background:#fafbfd}
+tr.tot td{font-weight:600;border-top:2px solid var(--bd);border-bottom:0}
+.ta{display:inline-block;font-size:11px;padding:1px 7px;border-radius:5px;background:#e9eef6;color:var(--navy2);margin:1px 2px 1px 0;white-space:nowrap}
+.neg{color:var(--err)}
+.barras .b{display:grid;grid-template-columns:52px minmax(0,1fr) 84px;align-items:center;gap:8px;margin:5px 0;font-size:12px}
+.barras .trilho{height:12px;background:#eef2f8;border-radius:4px;overflow:hidden}
+.barras .enc{height:100%;background:var(--acc);border-radius:4px}
+.barras .enc.neg{background:var(--err)}
+.barras .v{text-align:right;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cob{margin-top:14px}
+.cob .r{display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:8px;font-size:12px;padding:5px 0;border-top:1px solid #eef1f6;align-items:center}
+.cob .ok{color:var(--ok)}.cob .no{color:var(--err)}
+.vazio{color:var(--mut);font-size:13px;padding:18px;text-align:center}
+@media(max-width:900px){.arqs,.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.grade{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.arqs,.kpis{grid-template-columns:minmax(0,1fr)}main{padding:14px 14px 120px}.top{padding:12px 14px}}
+</style>
+<div class="sec">Por mês<span class="lin"></span></div>
+<div class="grade">
+  <div class="card pad"><h4>Faturado, repactuado previsto e diferença</h4><div id="tabMeses"><div class="vazio">Os meses aparecem quando os FATs e as planilhas de custos forem lidos.</div></div></div>
+  <div class="card pad"><h4>Diferença a faturar por mês</h4><div class="barras" id="barras"><div class="vazio">—</div></div>
+    <div class="cob" id="cob"></div></div>
+</div>
+
+<style>
+.avisos{padding:6px 16px}
+.av{display:flex;gap:10px;padding:8px 0;border-top:1px solid #eef1f6;font-size:13px}
+.av:first-child{border-top:0}
+.av .ic{width:18px;flex:none;text-align:center}
+.av.aviso .ic{color:var(--warn)}.av.erro .ic{color:var(--err)}
+.av .cd{color:var(--mut);font-size:11px;margin-left:6px}
+.av details{color:var(--mut);font-size:12px}
+</style>
+<div class="sec">Avisos<span class="lin"></span></div>
+<div class="card avisos" id="avisos"><div class="vazio">Nenhum aviso.</div></div>
 </main>
-<div class="rodape">
+
+<style>
+.rod{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--bd);box-shadow:0 -4px 16px rgba(20,40,75,.06);padding:12px 28px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.rod .st{flex:1;font-size:13.5px;min-width:240px}
+.rod .st b.ok{color:var(--ok)}.rod .st b.err{color:var(--err)}
+</style>
+<div class="rod">
   <div class="st" id="status">Carregue os faturamentos, as planilhas de custos e a Liquidação.</div>
-  <button id="btnTxt" disabled>Baixar .txt</button>
-  <button class="pri" id="btnGerar" disabled>Gerar colagem</button>
+  <button class="bt" id="btnTxt" disabled>Baixar .txt</button>
+  <button class="bt pri" id="btnGerar" disabled>Copiar colagem</button>
 </div>
 <input type="file" id="fileInput" multiple accept=".xlsx,.xlsm,.xls" style="display:none">
 
@@ -119,7 +187,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   else root.DR = factory(root.XLSX, null);
 })(typeof self !== 'undefined' ? self : this, function (XLSX, nodeCrypto) {
   'use strict';
-  const VERSAO_ROBO = '1.0.0';
+  const VERSAO_ROBO = '1.1.0';
   const VERSAO_FORMATO = '1.0';
 
   // ------------------------------------------------------------------ utilidades
@@ -229,7 +297,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       else if (tipo === 'dif') Object.assign(info, leDifAnterior(bytes));
       else {
         const fat = leFAT(nome, bytes);
-        if (fat.abasFat.length) Object.assign(info, fat);
+        if (fat.abasFat.length) { const wb = fat.wb; delete fat.wb; Object.assign(info, fat); Object.defineProperty(info, 'wb', { value: wb, enumerable: false, configurable: true, writable: true }); }
         else info.tipo = 'desconhecido';
       }
     } catch (e) { info.tipo = 'ilegivel'; info.erro = String(e.stack || e); }
@@ -430,6 +498,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     // cabeçalho do contrato
     const a0 = out.abasFat[0];
     if (a0) Object.assign(out, a0.topo);
+    out.wb = wb;
     return out;
   }
 
@@ -602,6 +671,344 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     };
   }
 
+  // ==================================================================================
+  // Avaliador de fórmulas do Excel (o suficiente para as fórmulas dos FATs da SEGEST)
+  // ==================================================================================
+  const ERR = e => ({ e });
+  const isErr = v => v != null && typeof v === 'object' && 'e' in v;
+  const isRange = v => v != null && typeof v === 'object' && v.rng;
+  const isArr = v => Array.isArray(v);
+
+  function tokeniza(f) {
+    const t = []; let i = 0; const n = f.length;
+    const push = (tipo, v) => t.push({ tipo, v });
+    while (i < n) {
+      const ch = f[i];
+      if (ch === ' ' || ch === '\n' || ch === '\r' || ch === '\t') { i++; continue; }
+      if (ch === '"') { let j = i + 1, s = ''; while (j < n) { if (f[j] === '"') { if (f[j + 1] === '"') { s += '"'; j += 2; continue; } break; } s += f[j++]; } push('str', s); i = j + 1; continue; }
+      // referência com aba entre aspas simples
+      if (ch === "'") { let j = i + 1, s = ''; while (j < n) { if (f[j] === "'") { if (f[j + 1] === "'") { s += "'"; j += 2; continue; } break; } s += f[j++]; } i = j + 1; if (f[i] === '!') { i++; const m = f.slice(i).match(/^\$?[A-Z]{1,3}\$?\d*(?::\$?[A-Z]{1,3}\$?\d*)?|^\$?\d+:\$?\d+/i); if (m) { push('ref', { aba: s, a: m[0] }); i += m[0].length; continue; } } push('erro', s); continue; }
+      if (/[0-9.]/.test(ch)) { const m = f.slice(i).match(/^\d*\.?\d+(?:[eE][+-]?\d+)?|^\d+\./); if (m) { push('num', parseFloat(m[0])); i += m[0].length; continue; } }
+      if (ch === '#') { const m = f.slice(i).match(/^#(?:REF!|N\/A|VALUE!|DIV\/0!|NAME\?|NUM!|NULL!)/i); if (m) { push('errlit', m[0].toUpperCase()); i += m[0].length; continue; } }
+      const two = f.slice(i, i + 2);
+      if (two === '<>' || two === '<=' || two === '>=') { push('op', two); i += 2; continue; }
+      if ('+-*/^&=<>%'.includes(ch)) { push('op', ch); i++; continue; }
+      if (ch === '(' || ch === ')' || ch === ',' || ch === ';') { push(ch === ';' ? ',' : ch, ch); i++; continue; }
+      if (ch === '{') { const j = f.indexOf('}', i); push('arrlit', f.slice(i + 1, j)); i = j + 1; continue; }
+      // nome: função, referência (com ou sem aba), booleano
+      const m = f.slice(i).match(/^[A-Za-z_À-ɏ][\w.À-ɏ]*/);
+      if (m) {
+        const w = m[0]; let j = i + w.length;
+        if (f[j] === '!') {                       // Aba!A1
+          const r = f.slice(j + 1).match(/^\$?[A-Z]{1,3}\$?\d*(?::\$?[A-Z]{1,3}\$?\d*)?|^\$?\d+:\$?\d+/i);
+          if (r) { push('ref', { aba: w, a: r[0] }); i = j + 1 + r[0].length; continue; }
+        }
+        if (f[j] === '(') { push('fn', w.toUpperCase().replace(/^_XLFN\./, '')); i = j; continue; }
+        const rr = f.slice(i).match(/^\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?|^\$?[A-Z]{1,3}:\$?[A-Z]{1,3}/i);
+        if (rr && !/^(TRUE|FALSE)$/i.test(w)) { push('ref', { aba: null, a: rr[0] }); i += rr[0].length; continue; }
+        if (/^(TRUE|FALSE)$/i.test(w)) { push('bool', w.toUpperCase() === 'TRUE'); i = j; continue; }
+        push('nome', w); i = j; continue;
+      }
+      if (ch === '$') { const rr = f.slice(i).match(/^\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?|^\$[A-Z]{1,3}:\$?[A-Z]{1,3}/i); if (rr) { push('ref', { aba: null, a: rr[0] }); i += rr[0].length; continue; } }
+      push('desconhecido', ch); i++;
+    }
+    return t;
+  }
+
+  // análise sintática (precedência do Excel)
+  function analisa(f) {
+    const t = tokeniza(f.replace(/^=/, '')); let p = 0;
+    const olha = () => t[p], anda = () => t[p++];
+    const espera = tipo => { const x = anda(); if (!x || x.tipo !== tipo) throw new Error('esperava ' + tipo); return x; };
+    function comparacao() { let a = concat(); while (olha() && olha().tipo === 'op' && ['=', '<>', '<', '>', '<=', '>='].includes(olha().v)) { const o = anda().v; a = { op: o, a, b: concat() }; } return a; }
+    function concat() { let a = soma(); while (olha() && olha().tipo === 'op' && olha().v === '&') { anda(); a = { op: '&', a, b: soma() }; } return a; }
+    function soma() { let a = mult(); while (olha() && olha().tipo === 'op' && (olha().v === '+' || olha().v === '-')) { const o = anda().v; a = { op: o, a, b: mult() }; } return a; }
+    function mult() { let a = pot(); while (olha() && olha().tipo === 'op' && (olha().v === '*' || olha().v === '/')) { const o = anda().v; a = { op: o, a, b: pot() }; } return a; }
+    function pot() { let a = unario(); while (olha() && olha().tipo === 'op' && olha().v === '^') { anda(); a = { op: '^', a, b: unario() }; } return a; }
+    function unario() { if (olha() && olha().tipo === 'op' && (olha().v === '-' || olha().v === '+')) { const o = anda().v; const x = unario(); return o === '-' ? { op: 'neg', a: x } : x; } return pct(); }
+    function pct() { let a = prim(); while (olha() && olha().tipo === 'op' && olha().v === '%') { anda(); a = { op: '%', a }; } return a; }
+    function prim() {
+      const x = anda();
+      if (!x) throw new Error('fórmula incompleta');
+      if (x.tipo === 'num') return { k: x.v };
+      if (x.tipo === 'str') return { k: x.v };
+      if (x.tipo === 'bool') return { k: x.v };
+      if (x.tipo === 'errlit') return { k: ERR(x.v) };
+      if (x.tipo === 'ref') return { ref: x.v };
+      if (x.tipo === 'arrlit') return { k: x.v.split(';').map(l => l.split(',').map(v => /^".*"$/.test(v) ? v.slice(1, -1) : isNaN(+v) ? v : +v)) };
+      if (x.tipo === '(') { const e = comparacao(); espera(')'); return e; }
+      if (x.tipo === 'fn') {
+        espera('('); const args = [];
+        if (olha() && olha().tipo === ')') { anda(); return { fn: x.v, args }; }
+        while (true) {
+          if (olha() && (olha().tipo === ',' || olha().tipo === ')')) args.push({ k: null }); else args.push(comparacao());
+          const s = anda(); if (s.tipo === ')') break; if (s.tipo !== ',') throw new Error('esperava , ou )');
+        }
+        return { fn: x.v, args };
+      }
+      if (x.tipo === 'nome') return { nome: x.v };
+      throw new Error('símbolo inesperado ' + JSON.stringify(x));
+    }
+    const ast = comparacao();
+    if (p < t.length) throw new Error('sobrou ' + JSON.stringify(t[p]));
+    return ast;
+  }
+
+  const ARRED = (x, d) => { const m = Math.pow(10, d); const y = Math.abs(x) * m; const r = Math.round(parseFloat(y.toPrecision(15))); return Math.sign(x) * r / m; };
+  const ehVazio = v => v === null || v === undefined || v === '';
+  function aNum(v) {
+    if (isErr(v)) return v;
+    if (typeof v === 'number') return v;
+    if (typeof v === 'boolean') return v ? 1 : 0;
+    if (ehVazio(v)) return 0;
+    const s = String(v).trim().replace(/^R\$\s*/, '');
+    if (/^-?\d+(\.\d+)?(e[+-]?\d+)?%?$/i.test(s)) return s.endsWith('%') ? parseFloat(s) / 100 : parseFloat(s);
+    return ERR('#VALUE!');
+  }
+  const aTxt = v => ehVazio(v) ? '' : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : String(v);
+  const aBool = v => { if (isErr(v)) return v; if (typeof v === 'boolean') return v; if (typeof v === 'number') return v !== 0; if (ehVazio(v)) return false; const s = String(v).toUpperCase(); if (s === 'TRUE' || s === 'VERDADEIRO') return true; if (s === 'FALSE' || s === 'FALSO') return false; return ERR('#VALUE!'); };
+  function compara(a, b) {      // -1,0,1 como o Excel (texto sem distinguir maiúsculas)
+    if (ehVazio(a)) a = typeof b === 'string' ? '' : typeof b === 'boolean' ? false : 0;
+    if (ehVazio(b)) b = typeof a === 'string' ? '' : typeof a === 'boolean' ? false : 0;
+    const ord = v => typeof v === 'number' ? 0 : typeof v === 'string' ? 1 : 2;
+    if (ord(a) !== ord(b)) return ord(a) < ord(b) ? -1 : 1;
+    if (typeof a === 'string') { a = a.toLowerCase(); b = b.toLowerCase(); }
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+  function curinga(padrao) {
+    let re = '';
+    for (let i = 0; i < padrao.length; i++) {
+      const c = padrao[i];
+      if (c === '~' && i + 1 < padrao.length) { re += padrao[++i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); continue; }
+      re += c === '*' ? '.*' : c === '?' ? '.' : c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+    return new RegExp('^' + re + '$', 'i');
+  }
+  function criterio(c) {           // SOMASES/CONT.SES
+    if (typeof c === 'number' || typeof c === 'boolean') return v => !ehVazio(v) && compara(v, c) === 0;
+    const s = aTxt(c);
+    const m = s.match(/^(<=|>=|<>|<|>|=)?(.*)$/);
+    const op = m[1] || '=', val = m[2];
+    const n = val !== '' && !isNaN(+val) ? +val : null;
+    if (op === '=' || op === '<>') {
+      let teste;
+      if (val === '') teste = v => ehVazio(v);
+      else if (n != null) teste = v => (typeof v === 'number' && v === n) || (typeof v === 'string' && v.trim() !== '' && +v === n);
+      else if (/[*?]/.test(val)) { const re = curinga(val); teste = v => typeof v === 'string' && re.test(v); }
+      else teste = v => typeof v === 'string' && v.toLowerCase() === val.toLowerCase();
+      return op === '=' ? teste : v => !teste(v);
+    }
+    if (n != null) return v => typeof v === 'number' && (op === '<' ? v < n : op === '>' ? v > n : op === '<=' ? v <= n : v >= n);
+    return v => typeof v === 'string' && (op === '<' ? compara(v, val) < 0 : op === '>' ? compara(v, val) > 0 : op === '<=' ? compara(v, val) <= 0 : compara(v, val) >= 0);
+  }
+
+  // contexto: ctx.cel(aba, r, c) -> valor; ctx.dim(aba) -> {r2, c2}; ctx.aba atual
+  function avalia(ast, ctx, aba) {
+    const ev = n => avalia(n, ctx, aba);
+    if ('k' in ast) return ast.k;
+    if (ast.ref) return faixaRef(ast.ref, ctx, aba);
+    if (ast.nome) return ERR('#NAME?');
+    if (ast.op) {
+      if (ast.op === 'neg') return mapa1(ev(ast.a), ctx, x => { const v = aNum(x); return isErr(v) ? v : -v; });
+      if (ast.op === '%') return mapa1(ev(ast.a), ctx, x => { const v = aNum(x); return isErr(v) ? v : v / 100; });
+      const a = ev(ast.a), b = ev(ast.b);
+      return mapa2(a, b, ctx, (x, y) => {
+        if (isErr(x)) return x; if (isErr(y)) return y;
+        switch (ast.op) {
+          case '&': return aTxt(x) + aTxt(y);
+          case '=': return compara(x, y) === 0; case '<>': return compara(x, y) !== 0;
+          case '<': return compara(x, y) < 0; case '>': return compara(x, y) > 0;
+          case '<=': return compara(x, y) <= 0; case '>=': return compara(x, y) >= 0;
+        }
+        const p = aNum(x), q = aNum(y); if (isErr(p)) return p; if (isErr(q)) return q;
+        switch (ast.op) { case '+': return p + q; case '-': return p - q; case '*': return p * q; case '/': return q === 0 ? ERR('#DIV/0!') : p / q; case '^': return Math.pow(p, q); }
+      });
+    }
+    if (ast.fn) return chama(ast.fn, ast.args, ctx, aba);
+    return ERR('#VALUE!');
+  }
+  function faixaRef(ref, ctx, aba) {
+    const nome = ref.aba || aba;
+    let a = ref.a.replace(/\$/g, '').toUpperCase();
+    let [p1, p2] = a.split(':'); if (!p2) p2 = p1;
+    const dec = s => { const m = s.match(/^([A-Z]*)(\d*)$/); return { c: m[1] ? col2num(m[1]) : null, r: m[2] ? +m[2] : null }; };
+    const x = dec(p1), y = dec(p2);
+    const d = ctx.dim(nome);
+    if (!d) return ERR('#REF!');
+    const r1 = x.r == null ? 1 : x.r, r2 = y.r == null ? d.r2 : y.r, c1 = x.c == null ? 1 : x.c, c2 = y.c == null ? d.c2 : y.c;
+    return { rng: true, aba: nome, r1, c1, r2: Math.max(r1, r2), c2: Math.max(c1, c2), unica: r1 === r2 && c1 === c2 && x.r != null };
+  }
+  const valorDe = (v, ctx) => isRange(v) ? (v.unica ? ctx.cel(v.aba, v.r1, v.c1) : grade(v, ctx)) : v;
+  function grade(v, ctx) {
+    if (isArr(v)) return v;
+    if (!isRange(v)) return [[v]];
+    const out = [];
+    for (let r = v.r1; r <= v.r2; r++) { const l = []; for (let c = v.c1; c <= v.c2; c++) l.push(ctx.cel(v.aba, r, c)); out.push(l); }
+    return out;
+  }
+  function escalar(v, ctx) { v = valorDe(v, ctx); return isArr(v) ? v[0][0] : v; }
+  function mapa1(v, ctx, f) { v = valorDe(v, ctx); return isArr(v) ? v.map(l => l.map(f)) : f(v); }
+  function mapa2(a, b, ctx, f) {
+    a = valorDe(a, ctx); b = valorDe(b, ctx);
+    if (!isArr(a) && !isArr(b)) return f(a, b);
+    const A = isArr(a) ? a : [[a]], Bv = isArr(b) ? b : [[b]];
+    const R = Math.max(A.length, Bv.length), C = Math.max(A[0].length, Bv[0].length);
+    const g = (M, r, c) => M[M.length === 1 ? 0 : r] !== undefined ? M[M.length === 1 ? 0 : r][M[0].length === 1 ? 0 : c] : ERR('#N/A');
+    const out = []; for (let r = 0; r < R; r++) { const l = []; for (let c = 0; c < C; c++) l.push(f(g(A, r, c), g(Bv, r, c))); out.push(l); }
+    return out;
+  }
+  const plano = (v, ctx) => { const x = isRange(v) ? grade(v, ctx) : (isArr(v) ? v : [[v]]); return [].concat(...x); };
+  function celsDe(v, ctx) {   // iterador sobre uma faixa (sem materializar se for grande)
+    if (isRange(v)) { const out = []; for (let r = v.r1; r <= v.r2; r++) for (let c = v.c1; c <= v.c2; c++) out.push([r, c]); return out; }
+    return null;
+  }
+
+  function chama(fn, args, ctx, aba) {
+    const ev = n => avalia(n, ctx, aba);
+    const S = n => escalar(ev(n), ctx);
+    const N = n => aNum(S(n));
+    switch (fn) {
+      case 'IF': { const c = aBool(S(args[0])); if (isErr(c)) return c; return c ? (args[1] ? ev(args[1]) : true) : (args[2] ? ev(args[2]) : false); }
+      case 'IFERROR': { const v = ev(args[0]); const x = valorDe(v, ctx); if (isArr(x)) return x.map(l => l.map(y => isErr(y) ? escalar(ev(args[1]), ctx) : y)); return isErr(x) ? ev(args[1]) : v; }
+      case 'ISERROR': return mapa1(ev(args[0]), ctx, x => isErr(x));
+      case 'ISBLANK': return ehVazio(S(args[0]));
+      case 'ISNUMBER': return typeof S(args[0]) === 'number';
+      case 'AND': { let r = true; for (const a of args) for (const x of plano(ev(a), ctx)) { if (ehVazio(x)) continue; const b = aBool(x); if (isErr(b)) return b; r = r && b; } return r; }
+      case 'OR': { let r = false; for (const a of args) for (const x of plano(ev(a), ctx)) { if (ehVazio(x)) continue; const b = aBool(x); if (isErr(b)) return b; r = r || b; } return r; }
+      case 'NOT': { const b = aBool(S(args[0])); return isErr(b) ? b : !b; }
+      case 'TRUE': return true; case 'FALSE': return false;
+      case 'ROUND': case 'ROUNDUP': case 'ROUNDDOWN': {
+        const d = args[1] ? N(args[1]) : 0; if (isErr(d)) return d;
+        return mapa1(ev(args[0]), ctx, x => { const v = aNum(x); if (isErr(v)) return v; if (fn === 'ROUND') return ARRED(v, d); const m = Math.pow(10, d); const y = parseFloat((Math.abs(v) * m).toPrecision(15)); return Math.sign(v) * (fn === 'ROUNDUP' ? Math.ceil(y) : Math.floor(y)) / m; });
+      }
+      case 'INT': return mapa1(ev(args[0]), ctx, x => { const v = aNum(x); return isErr(v) ? v : Math.floor(v); });
+      case 'TRUNC': return mapa1(ev(args[0]), ctx, x => { const v = aNum(x); return isErr(v) ? v : Math.trunc(v); });
+      case 'ABS': return mapa1(ev(args[0]), ctx, x => { const v = aNum(x); return isErr(v) ? v : Math.abs(v); });
+      case 'N': { const v = S(args[0]); return typeof v === 'number' ? v : typeof v === 'boolean' ? (v ? 1 : 0) : isErr(v) ? v : 0; }
+      case 'VALUE': return aNum(S(args[0]));
+      case 'SUM': case 'MAX': case 'MIN': case 'COUNT': case 'COUNTA': case 'AVERAGE': {
+        const nums = []; let cA = 0;
+        for (const a of args) {
+          const v = ev(a);
+          if (isRange(v) || isArr(valorDe(v, ctx))) { for (const x of plano(v, ctx)) { if (isErr(x)) return x; if (!ehVazio(x)) cA++; if (typeof x === 'number') nums.push(x); } }
+          else { const x = valorDe(v, ctx); if (isErr(x)) return x; if (!ehVazio(x)) cA++; const n = aNum(x); if (isErr(n)) return n; nums.push(n); }
+        }
+        if (fn === 'SUM') return nums.reduce((s, x) => s + x, 0);
+        if (fn === 'MAX') return nums.length ? Math.max(...nums) : 0;
+        if (fn === 'MIN') return nums.length ? Math.min(...nums) : 0;
+        if (fn === 'COUNT') return nums.length; if (fn === 'COUNTA') return cA;
+        return nums.length ? nums.reduce((s, x) => s + x, 0) / nums.length : ERR('#DIV/0!');
+      }
+      case 'SUMIFS': case 'COUNTIFS': case 'SUMIF': case 'COUNTIF': case 'AVERAGEIFS': {
+        let soma, pares;
+        if (fn === 'SUMIF') { soma = args[2] ? ev(args[2]) : ev(args[0]); pares = [[ev(args[0]), args[1]]]; }
+        else if (fn === 'COUNTIF') { soma = null; pares = [[ev(args[0]), args[1]]]; }
+        else if (fn === 'COUNTIFS') { soma = null; pares = []; for (let i = 0; i < args.length; i += 2) pares.push([ev(args[i]), args[i + 1]]); }
+        else { soma = ev(args[0]); pares = []; for (let i = 1; i < args.length; i += 2) pares.push([ev(args[i]), args[i + 1]]); }
+        // critérios podem ser matriz (SOMARPRODUTO(SOMASES(...; faixa)))
+        const crits = pares.map(([f, c]) => [f, valorDe(ev(c), ctx)]);
+        const temMatriz = crits.some(([, c]) => isArr(c));
+        const um = cs => {
+          const testes = cs.map(([f, c]) => [f, criterio(isErr(c) ? '' : c)]);
+          const base = isRange(soma) ? soma : isRange(testes[0][0]) ? testes[0][0] : null;
+          if (!base) return 0;
+          const linhas = base.r2 - base.r1 + 1, cols = base.c2 - base.c1 + 1;
+          let tot = 0, cont = 0;
+          const lim = ctx.dim(base.aba) ? Math.min(linhas, ctx.dim(base.aba).r2 - base.r1 + 1) : linhas;
+          for (let i = 0; i < lim; i++) for (let j = 0; j < cols; j++) {
+            let ok = true;
+            for (const [f, t] of testes) { if (!isRange(f)) { ok = false; break; } if (!t(ctx.cel(f.aba, f.r1 + i, f.c1 + j))) { ok = false; break; } }
+            if (!ok) continue;
+            cont++;
+            if (soma) { const v = ctx.cel(soma.aba, soma.r1 + i, soma.c1 + j); if (typeof v === 'number') tot += v; }
+          }
+          return fn.startsWith('COUNT') ? cont : fn === 'AVERAGEIFS' ? (cont ? tot / cont : ERR('#DIV/0!')) : tot;
+        };
+        if (!temMatriz) return um(crits);
+        const M = crits.find(([, c]) => isArr(c))[1];
+        return M.map((l, r) => l.map((_, c) => um(crits.map(([f, x]) => [f, isArr(x) ? x[r][c] : x]))));
+      }
+      case 'SUMPRODUCT': {
+        const gs = args.map(a => { const v = valorDe(ev(a), ctx); return isArr(v) ? v : [[v]]; });
+        let tot = 0;
+        for (let r = 0; r < gs[0].length; r++) for (let c = 0; c < gs[0][0].length; c++) {
+          let p = 1; for (const g of gs) { const x = g[r] && g[r][c]; if (isErr(x)) return x; p *= typeof x === 'number' ? x : typeof x === 'boolean' ? (x ? 1 : 0) : 0; }
+          tot += p;
+        }
+        return tot;
+      }
+      case 'INDEX': {
+        const v = ev(args[0]); const r = args[1] ? N(args[1]) : 0, c = args[2] ? N(args[2]) : 0;
+        if (isErr(r)) return r; if (isErr(c)) return c;
+        if (isRange(v)) { const rr = v.r1 + (r ? r - 1 : 0), cc = v.c1 + (c ? c - 1 : 0); if (rr > v.r2 || cc > v.c2) return ERR('#REF!'); return ctx.cel(v.aba, rr, cc); }
+        const g = grade(valorDe(v, ctx), ctx); const x = g[(r || 1) - 1]; return x ? x[(c || 1) - 1] : ERR('#REF!');
+      }
+      case 'MATCH': {
+        const alvo = S(args[0]); const lista = plano(ev(args[1]), ctx); const tipo = args[2] ? N(args[2]) : 1;
+        if (tipo === 0) {
+          const t = typeof alvo === 'string' && /[*?]/.test(alvo) ? (re => v => typeof v === 'string' && re.test(v))(curinga(alvo)) : v => !ehVazio(v) && compara(v, alvo) === 0;
+          const i = lista.findIndex(t); return i < 0 ? ERR('#N/A') : i + 1;
+        }
+        let pos = -1; for (let i = 0; i < lista.length; i++) { if (ehVazio(lista[i])) continue; const k = compara(lista[i], alvo); if (tipo === 1 ? k <= 0 : k >= 0) pos = i; else break; }
+        return pos < 0 ? ERR('#N/A') : pos + 1;
+      }
+      case 'VLOOKUP': case 'HLOOKUP': {
+        const alvo = S(args[0]); const g = grade(valorDe(ev(args[1]), ctx), ctx); const k = N(args[2]); const aprox = args[3] ? aBool(S(args[3])) : true;
+        const linhas = fn === 'VLOOKUP' ? g : g[0].map((_, c) => g.map(l => l[c]));
+        let achou = -1;
+        if (!aprox) achou = linhas.findIndex(l => typeof alvo === 'string' && /[*?]/.test(alvo) ? curinga(alvo).test(aTxt(l[0])) : !ehVazio(l[0]) && compara(l[0], alvo) === 0);
+        else for (let i = 0; i < linhas.length; i++) { if (ehVazio(linhas[i][0])) continue; if (compara(linhas[i][0], alvo) <= 0) achou = i; else break; }
+        if (achou < 0) return ERR('#N/A');
+        const v = linhas[achou][k - 1]; return v === undefined ? ERR('#REF!') : v;
+      }
+      case 'LEFT': { const s = aTxt(S(args[0])); const n = args[1] ? N(args[1]) : 1; return s.slice(0, n); }
+      case 'RIGHT': { const s = aTxt(S(args[0])); const n = args[1] ? N(args[1]) : 1; return n ? s.slice(-n) : ''; }
+      case 'MID': { const s = aTxt(S(args[0])); return s.substr(N(args[1]) - 1, N(args[2])); }
+      case 'LEN': return aTxt(S(args[0])).length;
+      case 'FIND': case 'SEARCH': { const a = aTxt(S(args[0])), s = aTxt(S(args[1])); const ini = args[2] ? N(args[2]) - 1 : 0; const i = fn === 'FIND' ? s.indexOf(a, ini) : s.toLowerCase().indexOf(a.toLowerCase(), ini); return i < 0 ? ERR('#VALUE!') : i + 1; }
+      case 'UPPER': return aTxt(S(args[0])).toUpperCase();
+      case 'LOWER': return aTxt(S(args[0])).toLowerCase();
+      case 'TRIM': return aTxt(S(args[0])).replace(/\s+/g, ' ').trim();
+      case 'CONCATENATE': case 'CONCAT': return args.map(a => aTxt(S(a))).join('');
+      case 'CHOOSE': { const i = N(args[0]); return args[i] ? ev(args[i]) : ERR('#VALUE!'); }
+      case 'DAY': case 'MONTH': case 'YEAR': { const v = N(args[0]); if (isErr(v)) return v; const d = serialToYMD(v); return fn === 'DAY' ? d.d : fn === 'MONTH' ? d.m : d.y; }
+      case 'DATE': return ymdToSerial({ y: N(args[0]), m: N(args[1]), d: N(args[2]) });
+      case 'EOMONTH': { const d = serialToYMD(N(args[0])); const k = N(args[1]); const m0 = d.y * 12 + (d.m - 1) + k; const y = Math.floor(m0 / 12), m = m0 % 12 + 1; return ymdToSerial({ y, m, d: diasDoMes(y, m) }); }
+      case 'DAYS360': { const a = serialToYMD(N(args[0])), b = serialToYMD(N(args[1])); const d1 = Math.min(a.d, 30), d2 = (b.d === 31 && d1 === 30) ? 30 : b.d; return (b.y - a.y) * 360 + (b.m - a.m) * 30 + (d2 - d1); }
+      default: ctx.naoSuportada && ctx.naoSuportada(fn); return ERR('#NAME?');
+    }
+  }
+
+  // Previsão do valor repactuado: avalia as fórmulas da aba do FAT com as tabelas dos TAs
+  function criaContexto(wb, avaliar, virtuais, diag) {
+    const memo = new Map(), cacheAst = new Map(), pilha = new Set();
+    const ctx = {
+      naoSuportada: fn => diag.funcoes.add(fn),
+      dim(aba) {
+        if (virtuais[aba]) return { r2: virtuais[aba].r2, c2: virtuais[aba].c2 };
+        const ws = wb.Sheets[aba]; if (!ws) return null; const f = faixa(ws); return { r2: f.r2, c2: f.c2 };
+      },
+      cel(aba, r, c) {
+        if (virtuais[aba]) { const l = virtuais[aba].linhas.get(r); const v = l ? l[c] : undefined; return v === undefined ? null : v; }
+        const ws = wb.Sheets[aba]; if (!ws) return ERR('#REF!');
+        const x = ws[XLSX.utils.encode_cell({ r: r - 1, c: c - 1 })];
+        if (!x) return null;
+        if (!avaliar.has(aba) || !x.f) return x.t === 'e' ? ERR(x.w || '#N/A') : (x.v === undefined ? null : x.v);
+        const k = aba + '!' + r + ',' + c;
+        if (memo.has(k)) return memo.get(k);
+        if (pilha.has(k)) { diag.circulares++; return x.v; }
+        pilha.add(k);
+        let ast = cacheAst.get(x.f);
+        if (!ast) { try { ast = analisa(x.f); } catch (e) { diag.naoLidas.push(`${aba}!${num2col(c)}${r}: ${x.f}`); ast = { k: x.v }; } cacheAst.set(x.f, ast); }
+        let v = avalia(ast, ctx, aba);
+        v = escalar(v, ctx);
+        pilha.delete(k); memo.set(k, v);
+        return v;
+      },
+    };
+    return ctx;
+  }
+
   // ------------------------------------------------------------------ montagem do modelo
   // arquivos: lista de resultados de analisaArquivo; opcoes: {inicio, fim, respostas:{}, decisoes:[]}
   function monta(arquivos, opcoes = {}) {
@@ -691,7 +1098,9 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 
     // ---------- abas de FAT
     let abas = [];
-    for (const f of fats) for (const a of f.abasFat) abas.push(Object.assign({ arquivo: f.nome, tamanho: f.tamanho, sha1: f.sha1, fat: f }, a));
+    // cópia por montagem: correções e blocos não podem acumular entre uma resposta e outra
+    for (const f of fats) for (const a of f.abasFat) abas.push(Object.assign({ arquivo: f.nome, tamanho: f.tamanho, sha1: f.sha1, fat: f }, a,
+      { correcoes: (a.correcoes || []).map(x => Object.assign({}, x)), blocos: (a.blocos || []).map(x => Object.assign({}, x)) }));
     for (const a of abas) if (!a.periodo) { a.papel = 'ignorar'; alerta('aviso', 'SEMPER', `Aba "${a.aba}" (${a.arquivo}) sem "Período Referência" legível (${a.topo.periodoTexto || 'vazio'}): não vira aba da Dif; onde outra aba a cita, fica o valor do FAT.`, a.arquivo); }
     abas = abas.filter(a => a.periodo);
     // dependências: aba de faturamento citada por outra aba do mesmo arquivo (ex.: "Correção - Fat. Capital-fev.")
@@ -1011,6 +1420,51 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     if (!fats.length) alerta('erro', 'SEMFAT0', 'Carregue os faturamentos da SEGEST.');
     if (!tas.length) alerta('erro', 'SEMCUSTO', 'Carregue as planilhas de custos dos TAs.');
 
+    // ---------- diferença prevista: as fórmulas do próprio FAT, com as tabelas dos TAs no lugar das da SEGEST
+    const diag = { funcoes: new Set(), naoLidas: [], circulares: 0, erros: [], ms: 0 };
+    const t0 = Date.now();
+    const virtualDe = (fat, nomeAba, tipo, ta) => {
+      const lay = fat.precos[nomeAba]; const tab = tabelaTA.get(ta); if (!lay || !tab) return null;
+      const lin = tipo === 'POSTOS' ? tab.postos : tipo === 'BENEF' ? tab.benef : tab.he;
+      const linhas = new Map(); let r = lay.linhaCab + 2, c2 = 0;
+      for (const x of lin) {
+        const o = {};
+        for (const k of lay.colunas) { if (!k.papel) continue; const cc = col2num(k.col); c2 = Math.max(c2, cc); const v = x[k.papel]; o[cc] = v === undefined ? null : v; }
+        linhas.set(r++, o);
+      }
+      return { linhas, r2: r, c2: Math.max(c2, 30) };
+    };
+    for (const a of abas) {
+      a.previsto = null;
+      const wb = a.fat && a.fat.wb; if (!wb) continue;
+      const apoios = abas.filter(x => x.arquivo === a.arquivo && x.papel === 'apoio' && x !== a);
+      const avaliar = new Set([a.aba, ...apoios.map(x => x.aba)]);
+      const virtuais = {};
+      for (const b of [a, ...apoios]) for (const m of (b.mapa || [])) if (['POSTOS', 'BENEF', 'HE'].includes(m.tipo) && m.ta && !Array.isArray(m.ta) && !virtuais[m.aba]) { const v = virtualDe(a.fat, m.aba, m.tipo, m.ta); if (v) virtuais[m.aba] = v; }
+      const ctx = criaContexto(wb, avaliar, virtuais, diag);
+      const cVT = col2num(a.colValorTotal);
+      let rep = 0, fat = 0, dif = 0, nErr = 0;
+      for (const l of a.linhas) {
+        if (l.faturado == null) continue;
+        let v;
+        try { v = ctx.cel(a.aba, l.r, cVT); } catch (e) { v = ERR('#ERRO'); diag.erros.push(`${a.aba} (${a.arquivo}) linha ${l.r}: ${e.message}`); }
+        if (typeof v !== 'number') { nErr++; if (diag.erros.length < 60) diag.erros.push(`${a.aba} (${a.arquivo}) linha ${l.r}: resultado ${isErr(v) ? v.e : JSON.stringify(v)}`); continue; }
+        l.previsto = v;
+        rep += v; fat += r2(l.faturado); dif += v - r2(l.faturado);
+      }
+      a.previsto = { repactuado: r2(rep), faturado: r2(fat), dif: r2(dif), erros: nErr };
+      if (nErr && a.papel === 'faturado') alerta('aviso', 'PREVISTO', `${a.destino || a.aba}: ${nErr} linha(s) sem valor previsto (fórmula que o robô não conseguiu calcular). A macro calcula no Excel; confira o Painel de conferências.`, a.arquivo);
+    }
+    diag.ms = Date.now() - t0;
+    if (diag.funcoes.size) alerta('aviso', 'FUNCAO', `Funções do FAT que o robô ainda não calcula: ${[...diag.funcoes].join(', ')}. O previsto pode ficar diferente do Excel.`);
+    const prev = { dif: 0, capital: 0, interior: 0, repactuado: 0, completo: true };
+    for (const a of abas.filter(x => x.papel === 'faturado')) {
+      if (!a.previsto) { prev.completo = false; continue; }
+      if (a.previsto.erros) prev.completo = false;
+      prev.dif += a.previsto.dif; prev.repactuado += a.previsto.repactuado;
+      if (a.abrangencia === 'Capital') prev.capital += a.previsto.dif; else prev.interior += a.previsto.dif;
+    }
+    for (const k of ['dif', 'capital', 'interior', 'repactuado']) prev[k] = r2(prev[k]);
     const totalFaturado = r2(ordAbas.reduce((s, a) => s + a.somaFaturado, 0));
     const bloqueios = alertas.filter(a => a.nivel === 'erro');
     const resultado = {
@@ -1019,6 +1473,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         abrangencia: [...new Set(ordAbas.map(a => a.abrangencia))].sort().join(' + ') },
       tas, abas: ordAbas, apoio: abas.filter(a => a.papel === 'apoio'), passes, auxCopias, tabelaTA, tipoServ, depara: deparaLista,
       layoutPostos, layoutBenef, layoutHE, alertas, perguntas, cobertura, totalFaturado, bloqueado: bloqueios.length > 0, respostas: resp, lembradas,
+      previsto: prev, diag,
     };
     resultado.colagem = bloqueios.length ? null : geraColagem(resultado, opcoes);
     return resultado;
@@ -1054,6 +1509,10 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     linha('contrato', c.contrato); linha('empresa', c.empresa); linha('cnpj', c.cnpj); linha('contratacao', c.contratacao); linha('proad', c.proad);
     linha('inicio', iso(c.inicio)); linha('fim', iso(c.fim)); linha('abrangencia', c.abrangencia); linha('arquivo', nomeArq);
     linha('total_faturado', numTxt(R.totalFaturado));
+    linha('previsto_repactuado', R.previsto && R.previsto.completo ? numTxt(R.previsto.repactuado) : '');
+    linha('previsto_dif', R.previsto && R.previsto.completo ? numTxt(R.previsto.dif) : '');
+    linha('previsto_dif_capital', R.previsto && R.previsto.completo ? numTxt(R.previsto.capital) : '');
+    linha('previsto_dif_interior', R.previsto && R.previsto.completo ? numTxt(R.previsto.interior) : '');
     linha('[CONFIG]');
     const cfg = Object.assign({ regra_imr: 'proporcional', vt_12x36: 'nao aplicar', correcoes: 'separadas', hora_extra: 'planilha de custos', desconto_novo: 'entra com aviso', formula_fora_padrao: 'corrigir com aviso', quadro_tipo: 'os dois', recorte_tipo: 'Capital e Interior' }, opcoes.config || {});
     for (const [k, v] of Object.entries(cfg)) linha(k, v);
@@ -1089,7 +1548,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     for (const d of R.depara) linha(d.fat, d.ta, d.origem);
     linha('[TIPOSERVICO]', 'posto', 'classificacao', 'codigo_reinf');
     for (const v of R.tipoServ.values()) linha(v.posto, v.cls, v.reinf);
-    linha('[FAT]', 'id', 'mes', 'rotulo', 'papel', 'passe', 'arquivo', 'tamanho', 'sha1', 'aba_fat', 'aba_dif', 'abrangencia', 'linha_cab', 'primeira', 'ultima', 'linha_total', 'col_valor_total', 'col_posto', 'col_localidade', 'col_cpf', 'col_nome', 'soma_faturado', 'aba_pai');
+    linha('[FAT]', 'id', 'mes', 'rotulo', 'papel', 'passe', 'arquivo', 'tamanho', 'sha1', 'aba_fat', 'aba_dif', 'abrangencia', 'linha_cab', 'primeira', 'ultima', 'linha_total', 'col_valor_total', 'col_posto', 'col_localidade', 'col_cpf', 'col_nome', 'soma_faturado', 'aba_pai', 'previsto_repactuado', 'previsto_dif');
     let id = 0;
     const todas = [];
     for (const p of R.passes) for (const a of p.abas) { a.passe = p.id; }
@@ -1097,7 +1556,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       a.id = ++id; todas.push(a);
       const rot = `${pad2(a.periodo.ini.m)}/${a.periodo.ini.y}` + (a.periodo.ini.d !== 1 || a.periodo.fim.d < 28 ? ` (${a.periodo.ini.d} a ${a.periodo.fim.d})` : '');
       linha(a.id, mesChave(a.periodo.ini), rot, a.papel, a.passe, a.arquivo, a.tamanho, a.sha1, a.aba, a.destino, a.abrangencia, a.linhaCab, a.primeira, a.ultima, a.linhaTotal || '',
-        a.colValorTotal, a.colPosto, a.colLocalidade, a.colCPF, a.colNome, numTxt(a.somaFaturado), a.dependeDe ? a.dependeDe.destino : '');
+        a.colValorTotal, a.colPosto, a.colLocalidade, a.colCPF, a.colNome, numTxt(a.somaFaturado), a.dependeDe ? a.dependeDe.destino : '',
+        a.previsto && !a.previsto.erros ? numTxt(a.previsto.repactuado) : '', a.previsto && !a.previsto.erros && a.papel === 'faturado' ? numTxt(a.previsto.dif) : '');
     }
     linha('[MAPA]', 'fat_id', 'aba_no_fat', 'tipo', 'destino');
     for (const a of todas) for (const m of a.mapa) linha(a.id, m.aba, m.tipo, m.destino);
@@ -1127,41 +1587,102 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     return acc;
   }
 
-  return { VERSAO_ROBO, VERSAO_FORMATO, analisaArquivo, monta, norm, normPosto, normMun, parseData, fmtData, taDoNome, controle, cpfValido, sugerePosto };
+
+  // ------------------------------------------------------------------ relatório de diagnóstico (CPF e nomes mascarados)
+  function diagnostico(arquivos, R, extra = {}) {
+    const nomes = new Set();
+    for (const a of arquivos) for (const x of (a.abasFat || [])) for (const l of x.linhas || []) if (l.nome) nomes.add(l.nome.trim());
+    const iniciais = n => n.split(/\s+/).filter(Boolean).map(p => p[0]).join('.') + '.';
+    const mascara = txt => {
+      let t = txt.replace(/\b\d{3}\.?\d{3}\.?\d{3}-?(\d{2})\b/g, '***.***.***-$1').replace(/\b\d{9}(\d{2})\b/g, '*********$1');
+      for (const n of [...nomes].sort((a, b) => b.length - a.length)) if (n.length > 5) t = t.split(n).join(iniciais(n));
+      return t;
+    };
+    const arq = arquivos.map(a => {
+      const o = { nome: a.nome, tamanho: a.tamanho, sha1: a.sha1, tipo: a.tipo, botao: a.botao, leitura_ms: a.ms, erro: a.erro, avisos: a.avisos, abas_no_arquivo: a.abas };
+      if (a.tipo === 'fat') {
+        o.contrato = a.contrato; o.cnpj = a.cnpj;
+        o.abas_de_faturamento = (a.abasFat || []).map(x => ({
+          aba: x.aba, periodo: x.periodo ? `${fmtData(x.periodo.ini)} a ${fmtData(x.periodo.fim)}` : null, periodo_texto: x.topo && x.topo.periodoTexto,
+          abrangencia: x.abrangencia, rap: x.ehRAP, linha_cabecalho: x.linhaCab, primeira: x.primeira, ultima: x.ultima, linha_total: x.linhaTotal,
+          colunas: { cpf: x.colCPF, nome: x.colNome, posto: x.colPosto, localidade: x.colLocalidade, tipo: x.colTipo, valor_total: x.colValorTotal },
+          blocos: x.blocos.map(b => ({ dias: `${b.d1}-${b.d2}`, rotulo: b.rotulo, col_dias: b.colDias, col_valor: b.colValor, colunas: `${b.colIni}:${b.colFim}`, abas_citadas: b.abas })),
+          abas_citadas: x.refs, abas_citadas_nas_linhas: x.refsDados, linhas_com_pessoa: x.linhas.length, soma_faturado: x.somaFaturado,
+          correcoes: x.correcoes.length,
+        }));
+        o.tabelas_de_preco = Object.fromEntries(Object.entries(a.precos || {}).map(([k, v]) => [k, { tipo: v.tipo, linha_cabecalho: v.linhaCab, colunas: v.colunas.map(c => `${c.col}=${c.papel || '?'} (${c.rotulo})`), linhas: v.linhas.length, termo: v.termo }]));
+        o.abas_auxiliares = Object.keys(a.auxiliares || {});
+        o.nomes_definidos = (a.nomesDefinidos || []).length;
+      }
+      if (a.tipo === 'custos') Object.assign(o, { ta: a.ta && { codigo: a.ta.codigo, inicio: fmtData(a.ta.inicio), fim: a.ta.fim ? fmtData(a.ta.fim) : 'em diante', descricao: a.ta.descricao },
+        aba_beneficios: a.abaBeneficios, colunas_beneficios: a.colunasBeneficios, postos: a.postos.length, linhas_beneficios: a.beneficios.length, linhas_hora_extra: a.horaExtra.length,
+        postos_lidos: a.postos.map(p => `${p.mun} | ${p.posto} | ${p.valor}`) });
+      if (a.tipo === 'liquidacao') Object.assign(o, { contrato: a.contrato, tas: a.tas.map(t => `${t.nome}: ${fmtData(t.inicio)} a ${t.fim ? fmtData(t.fim) : 'em diante'}`), postos: a.postos.length, codigos_reinf: a.reinf.length });
+      if (a.tipo === 'dif') Object.assign(o, { decisoes: a.decisoes.length, depara: a.depara.length });
+      return o;
+    });
+    const res = R ? {
+      contrato: R.contrato && { ...R.contrato, inicio: fmtData(R.contrato.inicio), fim: fmtData(R.contrato.fim) },
+      bloqueado: R.bloqueado, total_faturado: R.totalFaturado, previsto: R.previsto,
+      tas: (R.tas || []).map(t => ({ codigo: t.codigo, aba: t.aba, inicio: fmtData(t.inicio), fim: t.fim ? fmtData(t.fim) : 'em diante', origem_periodo: t.origemPeriodo, arquivo: t.arquivo, confere_liquidacao: t.confereLiq })),
+      abas: (R.abas || []).concat(R.apoio || []).map(a => ({ destino: a.destino, origem: `${a.arquivo} | ${a.aba}`, papel: a.papel, passe: a.passe,
+        blocos: a.blocos.map(b => `${b.d1}-${b.d2}: ${b.ta && !Array.isArray(b.ta) ? b.ta.codigo : Array.isArray(b.ta) ? b.ta.map(x => x.codigo).join('+') : '?'}`),
+        mapa: (a.mapa || []).map(m => `${m.aba} -> ${m.tipo}${m.destino ? ': ' + m.destino : ''}`), previsto: a.previsto, faturado: a.somaFaturado,
+        correcoes: a.correcoes.map(c => `${c.cel} ${c.modo}: ${c.de} -> ${c.para} (${c.motivo})`),
+        linhas: a.linhas.map(l => [l.r, l.localidade, l.posto, l.faturado, l.previsto == null ? null : Math.round(l.previsto * 100) / 100]) })),
+      passes: (R.passes || []).map(p => ({ passe: p.id, arquivo: p.arquivo, abas: p.abas.map(a => a.aba) })),
+      abas_auxiliares_copiadas: R.auxCopias, depara: R.depara, alertas: R.alertas, perguntas_pendentes: (R.perguntas || []).map(p => ({ id: p.id, texto: p.texto, sugestao: p.sugestao })),
+      respostas: R.respostas,
+      calculo: R.diag ? { ms: R.diag.ms, funcoes_nao_suportadas: [...R.diag.funcoes], formulas_nao_lidas: R.diag.naoLidas.slice(0, 50), referencias_circulares: R.diag.circulares, erros: R.diag.erros.slice(0, 100) } : null,
+    } : null;
+    const obj = { relatorio: 'Diagnóstico do robô Dif Repac', robo: VERSAO_ROBO, formato: VERSAO_FORMATO, gerado: new Date().toISOString(), navegador: extra.navegador || '', observacao: 'CPFs e nomes mascarados.',
+      erros_da_pagina: extra.erros || [], tempos: extra.tempos || {}, arquivos: arq, resultado: res };
+    return mascara(JSON.stringify(obj, null, 1));
+  }
+
+  return { VERSAO_ROBO, VERSAO_FORMATO, analisaArquivo, monta, diagnostico, norm, normPosto, normMun, parseData, fmtData, taDoNome, controle, cpfValido, sugerePosto };
 });
 </script>
 <script>
+{
 'use strict';
 const URL_VERSAO = 'https://thiago-gmartins.github.io/scripts-equipe/SLDST/dif-repac/versao.json';
 const TIPOS = [
-  { id: 'fat', nome: 'Faturamentos SEGEST', varios: true, dica: 'Os FAT de cada mês do período (planilhas de faturamento da SEGEST).' },
-  { id: 'custos', nome: 'Planilhas de custos (TA)', varios: true, dica: 'Uma planilha de custos por TA (.xlsm com a aba Totalizadora).' },
-  { id: 'liquidacao', nome: 'Liquidação', varios: false, dica: 'A Liquidação do contrato (aba 0- Cadastro dos Postos). Opcional, mas confere os preços e dá os períodos oficiais.' },
-  { id: 'dif', nome: 'Dif anterior', opt: true, varios: false, dica: 'A última Dif Repac deste contrato montada pela macro: reaproveita as respostas já dadas.' },
+  { id: 'fat', nome: 'Faturamentos SEGEST', varios: true, dica: 'FATs de cada mês do período' },
+  { id: 'custos', nome: 'Planilhas de custos', varios: true, dica: 'Uma por TA (aba Totalizadora)' },
+  { id: 'liquidacao', nome: 'Liquidação', varios: false, dica: 'Confere preços e períodos' },
+  { id: 'dif', nome: 'Dif anterior', opt: true, varios: false, dica: 'Reaproveita respostas já dadas' },
 ];
-const estado = { arquivos: [], respostas: {}, resultado: null, alvo: null };
-document.getElementById('ver').textContent = 'robô ' + DR.VERSAO_ROBO + ' · colagem ' + DR.VERSAO_FORMATO;
+const TIPO_BOTAO = { fat: 'fat', custos: 'custos', liquidacao: 'liquidacao', dif: 'dif' };
+const estado = { arquivos: [], respostas: {}, resultado: null, alvo: null, gerado: false, erros: [], tempos: {} };
+window.addEventListener('error', e => estado.erros.push(String(e.message) + (e.error && e.error.stack ? '\n' + e.error.stack : '')));
+window.addEventListener('unhandledrejection', e => estado.erros.push('promessa: ' + String(e.reason && (e.reason.stack || e.reason))));
+document.getElementById('ver').textContent = 'robô ' + DR.VERSAO_ROBO;
 
 const $ = s => document.querySelector(s);
-const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v != null) e.setAttribute(k, v); } for (const k of kids) e.append(k instanceof Node ? k : document.createTextNode(k == null ? '' : String(k))); return e; };
-const fmt = v => (Math.round(v * 100) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v != null) e.setAttribute(k, v); } for (const k of kids.flat()) if (k != null && k !== false) e.append(k instanceof Node ? k : document.createTextNode(String(k))); return e; };
+const fmt = v => v == null ? '—' : (Math.round(v * 100) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtK = v => (Math.abs(v) >= 1000 ? (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : fmt(v));
 const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB';
+const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const valido = a => !a.lendo && TIPO_BOTAO[a.tipo] === a.botao;
 
-// ---------------- cartões de carga
-function montaCards() {
-  const g = $('#cards'); g.innerHTML = '';
+// ------------------------------------------------ arquivos
+function montaArquivos() {
+  const g = $('#arqs'); g.innerHTML = '';
   for (const t of TIPOS) {
-    const ul = el('ul', { class: 'arqs', id: 'lista-' + t.id });
-    const card = el('div', { class: 'card', id: 'card-' + t.id },
-      el('div', { class: 'top' }, el('b', {}, t.nome, t.opt ? el('span', { class: 'opt' }, ' (opcional)') : ''),
-        el('button', { onclick: () => { estado.alvo = t.id; const fi = $('#fileInput'); fi.multiple = t.varios; fi.value = ''; fi.click(); } }, 'Selecionar…')),
-      el('div', { class: 'dica' }, t.dica + ' Pode arrastar os arquivos para cá.'), ul);
+    const card = el('div', { class: 'card arq', id: 'card-' + t.id },
+      el('div', { class: 't' }, el('b', {}, t.nome), t.opt ? el('span', { class: 'opt' }, 'opcional') : null, el('span', { class: 'qt', id: 'qt-' + t.id }, '0')),
+      el('div', { class: 'res', id: 'res-' + t.id }, t.dica),
+      el('div', { class: 'lin2' }, el('button', { class: 'bt mini', onclick: () => abrir(t) }, '+ Adicionar'), el('span', { class: 'opt', style: 'font-size:11.5px;color:var(--mut)' }, 'ou arraste aqui')),
+      el('details', { id: 'det-' + t.id }, el('summary', {}, 'ver arquivos'), el('ul', { id: 'lista-' + t.id })));
     card.addEventListener('dragover', e => { e.preventDefault(); card.classList.add('drop'); });
     card.addEventListener('dragleave', () => card.classList.remove('drop'));
     card.addEventListener('drop', e => { e.preventDefault(); card.classList.remove('drop'); adiciona([...e.dataTransfer.files], t.id); });
     g.append(card);
   }
 }
+function abrir(t) { estado.alvo = t.id; const fi = $('#fileInput'); fi.multiple = t.varios; fi.value = ''; fi.click(); }
 $('#fileInput').addEventListener('change', e => adiciona([...e.target.files], estado.alvo));
 
 async function adiciona(files, botao) {
@@ -1169,153 +1690,203 @@ async function adiciona(files, botao) {
   $('#carregando').style.display = 'inline';
   for (const f of files) {
     if (estado.arquivos.some(a => a.nome === f.name && a.tamanho === f.size)) continue;
-    const item = { nome: f.name, tamanho: f.size, botao, lendo: true };
     if (!TIPOS.find(t => t.id === botao).varios) estado.arquivos = estado.arquivos.filter(a => a.botao !== botao);
-    estado.arquivos.push(item);
-    desenhaListas();
-    await new Promise(r => setTimeout(r, 30));
+    const item = { nome: f.name, tamanho: f.size, botao, lendo: true };
+    estado.arquivos.push(item); desenhaArquivos();
+    await new Promise(r => setTimeout(r, 20));
+    const t0 = performance.now();
     try {
-      const buf = new Uint8Array(await f.arrayBuffer());
-      const info = await DR.analisaArquivo(f.name, buf);
+      const info = await DR.analisaArquivo(f.name, new Uint8Array(await f.arrayBuffer()));
       Object.assign(item, info, { lendo: false, botao });
-    } catch (e) { Object.assign(item, { lendo: false, tipo: 'ilegivel', erro: String(e) }); }
-    desenhaListas();
+      if (info.wb) Object.defineProperty(item, 'wb', { value: info.wb, configurable: true, writable: true });
+    } catch (e) { Object.assign(item, { lendo: false, tipo: 'ilegivel', erro: String(e && e.stack || e) }); estado.erros.push(String(e && e.stack || e)); }
+    item.ms = Math.round(performance.now() - t0);
+    desenhaArquivos();
   }
   $('#carregando').style.display = 'none';
-  carregaMemoria();
-  recalcula();
+  carregaMemoria(); recalcula();
 }
 
-function rotuloArquivo(a) {
+function rotulo(a) {
   if (a.lendo) return 'lendo…';
-  if (a.tipo === 'fat') {
-    const abas = (a.abasFat || []).map(x => { const p = x.periodo; return p ? `${x.aba}: ${DR.fmtData(p.ini)} a ${DR.fmtData(p.fim)}` + (x.blocos && x.blocos.length > 1 ? ` (${x.blocos.length} períodos)` : '') : x.aba; });
-    return `FAT · ${abas.join(' · ')}`;
-  }
-  if (a.tipo === 'custos') {
-    const t = a.ta; return `${t ? t.codigo : 'TA ?'}${t && t.inicio ? ' · ' + DR.fmtData(t.inicio) + (t.fim ? ' a ' + DR.fmtData(t.fim) : ' em diante') : ' · sem data no nome'} · ${a.postos.length} postos, ${a.beneficios.length} linhas de benefícios${a.horaExtra.length ? ', ' + a.horaExtra.length + ' de hora extra' : ''}`;
-  }
-  if (a.tipo === 'liquidacao') return `Liquidação · ${a.contrato ? 'contrato ' + a.contrato + ' · ' : ''}${a.tas.length} TAs no Cadastro dos Postos`;
-  if (a.tipo === 'dif') return `Dif anterior · ${a.decisoes.length} decisões e ${a.depara.length} de-para lembrados`;
-  if (a.tipo === 'ilegivel') return 'não consegui ler o arquivo' + (a.erro ? ': ' + a.erro.split('\n')[0] : '');
-  return 'não reconhecido (não é FAT, planilha de custos, Liquidação nem Dif Repac)';
+  if (a.tipo === 'fat') return (a.abasFat || []).map(x => x.periodo ? `${x.aba}: ${DR.fmtData(x.periodo.ini)} a ${DR.fmtData(x.periodo.fim)}` : x.aba).join(' · ');
+  if (a.tipo === 'custos') { const t = a.ta; return `${t ? t.codigo : 'TA ?'}${t && t.inicio ? ' · ' + DR.fmtData(t.inicio) + (t.fim ? ' a ' + DR.fmtData(t.fim) : ' em diante') : ' · sem data no nome'} · ${a.postos.length} postos`; }
+  if (a.tipo === 'liquidacao') return `${a.tas.length} TAs no Cadastro dos Postos`;
+  if (a.tipo === 'dif') return `${a.decisoes.length} decisões e ${a.depara.length} de-para lembrados`;
+  if (a.tipo === 'ilegivel') return 'não consegui ler o arquivo';
+  return 'não reconhecido';
 }
-const TIPO_BOTAO = { fat: 'fat', custos: 'custos', liquidacao: 'liquidacao', dif: 'dif' };
-function desenhaListas() {
+function desenhaArquivos() {
   for (const t of TIPOS) {
+    const meus = estado.arquivos.filter(x => x.botao === t.id);
     const ul = $('#lista-' + t.id); ul.innerHTML = '';
-    for (const a of estado.arquivos.filter(x => x.botao === t.id)) {
-      const errado = !a.lendo && TIPO_BOTAO[a.tipo] && TIPO_BOTAO[a.tipo] !== t.id;
-      const rec = el('div', { class: 'rec' + ((a.tipo === 'ilegivel' || a.tipo === 'desconhecido' || errado) ? ' err' : '') }, rotuloArquivo(a));
-      const n = el('div', { class: 'n' }, el('div', { class: 'nm' }, a.nome, el('span', { class: 'rec' }, ' · ' + kb(a.tamanho))), rec);
-      if (errado) n.append(el('button', { class: 'mini', onclick: () => { a.botao = TIPO_BOTAO[a.tipo]; desenhaListas(); recalcula(); } }, 'Mover para ' + TIPOS.find(x => x.id === TIPO_BOTAO[a.tipo]).nome));
-      ul.append(el('li', {}, n, el('button', { class: 'x', title: 'Tirar', onclick: () => { estado.arquivos = estado.arquivos.filter(x => x !== a); desenhaListas(); recalcula(); } }, '✖')));
+    let ruins = 0;
+    for (const a of meus) {
+      const errado = !a.lendo && (TIPO_BOTAO[a.tipo] !== t.id);
+      if (errado) ruins++;
+      const n = el('div', { class: 'n' }, el('div', { class: 'nm' }, a.nome, el('span', { class: 'rc' }, ' · ' + kb(a.tamanho))), el('div', { class: 'rc' + (errado ? ' err' : '') }, errado && TIPO_BOTAO[a.tipo] ? 'é ' + TIPOS.find(x => x.id === TIPO_BOTAO[a.tipo]).nome : rotulo(a)));
+      if (errado && TIPO_BOTAO[a.tipo]) n.append(el('button', { class: 'bt mini', onclick: () => { a.botao = TIPO_BOTAO[a.tipo]; desenhaArquivos(); recalcula(); } }, 'Mover'));
+      ul.append(el('li', {}, n, el('button', { class: 'x', title: 'Tirar', onclick: () => { estado.arquivos = estado.arquivos.filter(x => x !== a); desenhaArquivos(); recalcula(); } }, '✕')));
     }
-    if (!ul.children.length) ul.append(el('li', { class: 'vazio' }, 'nenhum arquivo'));
+    if (!meus.length) ul.append(el('li', { class: 'rc' }, 'nenhum arquivo'));
+    const qt = $('#qt-' + t.id); qt.textContent = String(meus.length); qt.className = 'qt' + (ruins ? ' err' : meus.length && !meus.some(x => x.lendo) ? ' ok' : '');
+    const res = $('#res-' + t.id);
+    if (!meus.length) res.textContent = t.dica;
+    else if (t.id === 'fat') { const abas = meus.filter(valido).flatMap(a => a.abasFat || []).filter(x => x.periodo); const ord = [...abas].sort((a, b) => (a.periodo.ini.y * 12 + a.periodo.ini.m) - (b.periodo.ini.y * 12 + b.periodo.ini.m)); const ms = [...new Set(ord.map(x => `${MESES[x.periodo.ini.m - 1]}/${String(x.periodo.ini.y).slice(2)}`))].reverse(); res.textContent = abas.length ? `${ms.length} meses · ${ms[ms.length - 1] || ''} a ${ms[0] || ''}`.replace(/ a $/, '') : 'lendo…'; }
+    else if (t.id === 'custos') res.textContent = meus.filter(valido).map(a => a.ta ? a.ta.codigo : '?').sort((a, b) => a.localeCompare(b, 'pt', { numeric: true })).join(' · ') || 'lendo…';
+    else res.textContent = meus.map(rotulo).join(' · ');
+    if (ruins) res.textContent += ` · ${ruins} no botão errado`;
   }
 }
 
-// ---------------- memória local das respostas (por CNPJ)
+// ------------------------------------------------ memória local das respostas
 function chaveMemoria() { const f = estado.arquivos.find(a => a.tipo === 'fat' && a.cnpj); return f ? 'difrepac:' + String(f.cnpj).replace(/\D/g, '') : null; }
 function carregaMemoria() { try { const k = chaveMemoria(); if (!k) return; const m = JSON.parse(localStorage.getItem(k) || '{}'); for (const [a, b] of Object.entries(m)) if (estado.respostas[a] == null) estado.respostas[a] = b; } catch (e) {} }
 function salvaMemoria() { try { const k = chaveMemoria(); if (k) localStorage.setItem(k, JSON.stringify(estado.respostas)); } catch (e) {} }
 
-// ---------------- cálculo e tela
+// ------------------------------------------------ cálculo
 function recalcula() {
-  const validos = estado.arquivos.filter(a => !a.lendo && TIPO_BOTAO[a.tipo] === a.botao);
-  const ignorados = estado.arquivos.filter(a => !a.lendo && TIPO_BOTAO[a.tipo] !== a.botao);
-  if (!validos.length) { estado.resultado = null; desenha(); return; }
-  let R;
-  try { R = DR.monta(validos, { respostas: estado.respostas }); }
-  catch (e) { R = { alertas: [{ nivel: 'erro', codigo: 'ROBO', msg: 'Erro do robô: ' + (e.stack || e) }], perguntas: [], bloqueado: true, cobertura: null, abas: [], apoio: [] }; }
-  for (const a of ignorados) if (TIPO_BOTAO[a.tipo]) R.alertas.unshift({ nivel: 'aviso', codigo: 'BOTAO', msg: `"${a.nome}" está no botão errado e não foi usado. Use "Mover".` });
-  estado.resultado = R; desenha();
+  const vs = estado.arquivos.filter(valido);
+  estado.gerado = false;
+  if (!vs.length) { estado.resultado = null; desenha(); return; }
+  const t0 = performance.now();
+  try { estado.resultado = DR.monta(vs, { respostas: estado.respostas }); }
+  catch (e) { estado.erros.push(String(e && e.stack || e)); estado.resultado = { alertas: [{ nivel: 'erro', codigo: 'ROBO', msg: 'Erro interno do robô. Baixe o Relatório de diagnóstico e envie para correção.' }], perguntas: [], bloqueado: true, abas: [], apoio: [], tas: [] }; }
+  estado.tempos.montagem_ms = Math.round(performance.now() - t0);
+  for (const a of estado.arquivos.filter(a => !a.lendo && TIPO_BOTAO[a.tipo] && TIPO_BOTAO[a.tipo] !== a.botao)) estado.resultado.alertas.unshift({ nivel: 'aviso', codigo: 'BOTAO', msg: `"${a.nome}" está no botão errado e não foi usado. Use "Mover" na lista de arquivos.` });
+  desenha();
 }
 
+// ------------------------------------------------ tela
 function desenha() {
   const R = estado.resultado;
-  // contrato
+  // cabeçalho
+  const c = R && R.contrato;
   $('#ctr').innerHTML = '';
-  if (R && R.contrato) $('#ctr').append(el('div', {}, el('b', {}, R.contrato.empresa || ''), el('br'), `Contrato ${R.contrato.contrato || '?'} · ${R.contrato.inicio ? DR.fmtData(R.contrato.inicio) + ' a ' + DR.fmtData(R.contrato.fim) : ''}`));
-  // cobertura
-  const cob = $('#cobertura');
-  if (!R || !R.cobertura) { cob.className = 'vazio'; cob.textContent = 'Carregue os arquivos para ver a cobertura.'; }
-  else {
-    cob.className = ''; cob.innerHTML = '';
-    const tb = el('table', {}, el('tr', {}, el('th', {}, 'TA'), el('th', {}, 'Período'), el('th', {}, 'Planilha de custos'), el('th', {}, 'FATs no período'), el('th', {}, 'Aba na Dif')));
-    for (const t of R.cobertura.tas) tb.append(el('tr', {}, el('td', {}, t.codigo), el('td', {}, t.fim ? `${t.inicio} a ${t.fim}` : `a partir de ${t.inicio}`),
-      el('td', { class: t.custos ? 'ok' : 'no' }, t.custos ? '✔ ' + t.custos : '✖ falta'), el('td', { class: t.fats.length ? 'ok' : '' }, t.fats.length ? '✔ ' + t.fats.join(', ') : '—'), el('td', {}, t.aba || '')));
-    cob.append(tb);
-    const meses = el('div', { class: 'meses' });
-    const comFat = new Set(R.abas.map(a => `${a.periodo.ini.y}-${String(a.periodo.ini.m).padStart(2, '0')}`));
-    for (const m of R.cobertura.meses) { const ok = comFat.has(m) && !R.alertas.some(x => x.codigo === 'SEMFAT' && x.msg.includes(m.slice(5) + '/' + m.slice(0, 4))); meses.append(el('span', { class: 'mes ' + (ok ? 'ok' : 'no') }, (ok ? '✔ ' : '✖ ') + m.slice(5) + '/' + m.slice(0, 4))); }
-    cob.append(meses);
-  }
-  // perguntas
-  const pg = $('#perguntas'); pg.innerHTML = '';
-  const perguntas = R ? R.perguntas.filter((p, i, s) => s.findIndex(q => q.id === p.id) === i) : [];
-  $('#hPerg').style.display = perguntas.length ? '' : 'none';
-  for (const p of perguntas) pg.append(desenhaPergunta(p));
-  // alertas
-  const al = $('#alertas'); al.innerHTML = '';
-  if (!R || !R.alertas.length) al.append(el('div', { class: 'vazio' }, 'Nenhum alerta.'));
-  else {
-    const ord = [...R.alertas].sort((a, b) => (a.nivel === 'erro' ? 0 : 1) - (b.nivel === 'erro' ? 0 : 1));
-    const cpfs = ord.filter(a => a.codigo === 'CPF');
-    for (const a of ord.filter(a => a.codigo !== 'CPF')) al.append(el('div', { class: 'al ' + a.nivel }, (a.nivel === 'erro' ? '✖ ' : '⚠ ') + a.msg, el('span', { class: 'cod' }, a.codigo)));
-    if (cpfs.length) { const d = el('details', {}, el('summary', {}, 'ver os CPFs')); cpfs.forEach(c => d.append(el('div', {}, c.msg))); al.append(el('div', { class: 'al' }, `⚠ ${cpfs.length} CPF(s) com dígito verificador inválido (só aviso).`, d)); }
-  }
-  // abas
-  const ab = $('#abas');
-  if (!R || !R.abas || !R.abas.length) { ab.className = 'vazio'; ab.textContent = '—'; }
-  else {
-    ab.className = ''; ab.innerHTML = '';
-    const tb = el('table', {}, el('tr', {}, el('th', {}, 'Aba na Dif'), el('th', {}, 'Origem (arquivo · aba)'), el('th', {}, 'Linhas'), el('th', {}, 'TA por período'), el('th', {}, 'Faturado')));
-    for (const a of R.abas.concat(R.apoio || [])) tb.append(el('tr', {}, el('td', {}, a.destino + (a.papel === 'apoio' ? ' (apoio)' : '')), el('td', {}, `${a.arquivo} · ${a.aba}`),
-      el('td', {}, `${a.primeira} a ${a.ultima}`), el('td', {}, a.blocos.map(b => `${b.d1}–${b.d2}: ${b.ta && !Array.isArray(b.ta) ? b.ta.codigo : '?'}`).join(' · ')), el('td', { style: 'text-align:right' }, a.papel === 'apoio' ? '—' : fmt(a.somaFaturado))));
-    ab.append(tb);
-    ab.append(el('div', { class: 'res' }, `Total faturado nas abas: R$ ${fmt(R.totalFaturado)}`));
-  }
+  $('#ctr').append(el('b', {}, c && c.empresa ? c.empresa : 'Diferença de repactuação'), c && c.inicio ? `Contrato ${c.contrato} · ${DR.fmtData(c.inicio)} a ${DR.fmtData(c.fim)}` : 'Carregue os arquivos do contrato');
+  // etapas
+  const temArq = estado.arquivos.some(a => valido(a) && a.tipo === 'fat') && estado.arquivos.some(a => valido(a) && a.tipo === 'custos');
+  const erros = R ? R.alertas.filter(a => a.nivel === 'erro') : [];
+  const perg = R ? R.perguntas.filter((p, i, s) => s.findIndex(q => q.id === p.id) === i) : [];
+  const idsPerg = new Set(['SEMPRECO', 'SEMFAT', 'TASEMDATA', 'MESDUP']);
+  const errosSemPerg = erros.filter(a => !idsPerg.has(a.codigo));
+  const et = [
+    ['Arquivos', temArq ? 'ok' : 'atual'],
+    ['Conferências', !temArq ? '' : errosSemPerg.length ? 'pend' : 'ok'],
+    ['Perguntas', !temArq ? '' : perg.length ? 'pend' : 'ok'],
+    ['Colagem', estado.gerado ? 'ok' : (R && !R.bloqueado && R.colagem) ? 'atual' : ''],
+  ];
+  $('#etapas').innerHTML = '';
+  et.forEach(([n, s], i) => $('#etapas').append(el('div', { class: 'etapa ' + s }, el('i', {}, s === 'ok' ? '✓' : s === 'pend' ? '!' : String(i + 1)), n)));
+  desenhaPendencias(R, errosSemPerg, perg);
+  desenhaKpis(R);
+  desenhaMeses(R);
+  desenhaAvisos(R);
   // rodapé
   const st = $('#status'); st.innerHTML = '';
-  const nErr = R ? R.alertas.filter(a => a.nivel === 'erro').length : 0;
   const pode = R && !R.bloqueado && R.colagem;
   if (!R) st.append('Carregue os faturamentos, as planilhas de custos e a Liquidação.');
-  else if (!pode) st.append(el('b', { class: 'err' }, `${nErr} pendência(s)`), ' — resolva os alertas em vermelho e as perguntas para liberar a colagem.');
-  else st.append(el('b', { class: 'ok' }, 'Pronto.'), ` ${R.abas.length} abas, ${R.tas.length} TAs, R$ ${fmt(R.totalFaturado)} faturados. Gere a colagem e use no Modelo Dif Repac.xlsm.`);
+  else if (!pode) st.append(el('b', { class: 'err' }, `${erros.length} pendência(s)`), ' — responda as perguntas e resolva os itens em vermelho para liberar a colagem.');
+  else if (estado.gerado) st.append(el('b', { class: 'ok' }, 'Colagem copiada.'), ' Abra o Modelo Dif Repac.xlsm e clique em "Montar Dif Repac".');
+  else st.append(el('b', { class: 'ok' }, 'Pronto para montar.'), ` ${R.abas.length} abas · diferença prevista R$ ${fmt(R.previsto && R.previsto.dif)}`);
   $('#btnGerar').disabled = !pode; $('#btnTxt').disabled = !pode;
 }
 
-function desenhaPergunta(p) {
+function desenhaPendencias(R, errosSemPerg, perg) {
+  const b = $('#blocoPend'); b.innerHTML = '';
+  if (!R || (!errosSemPerg.length && !perg.length)) return;
+  const card = el('div', { class: 'card pend' }, el('h3', {}, `Pendências (${errosSemPerg.length + perg.length})`));
+  if (errosSemPerg.length) card.append(el('ul', { class: 'lista-err' }, errosSemPerg.map(a => el('li', {}, a.msg))));
+  for (const p of perg) card.append(pergunta(p));
+  b.append(el('div', { class: 'sec' }, 'O que falta resolver', el('span', { class: 'lin' })), card);
+}
+function pergunta(p) {
   const box = el('div', { class: 'perg' }, el('div', {}, p.texto));
   const responde = v => { estado.respostas[p.id] = v; salvaMemoria(); recalcula(); };
   if (p.tipo === 'depara') {
     const sel = el('select', {}, el('option', { value: '' }, '— escolha o posto do TA —'));
     for (const o of p.opcoes) { const op = el('option', { value: o }, o); if (o === p.sugestao) op.selected = true; sel.append(op); }
-    box.append(el('div', { class: 'acoes' }, sel, el('button', { onclick: () => sel.value && responde(sel.value) }, 'Confirmar'),
-      p.sugestao ? el('span', { class: 'res' }, 'sugestão: ' + p.sugestao) : ''));
-  } else if (p.tipo === 'confirma') {
-    box.append(el('div', { class: 'acoes' }, el('button', { onclick: () => responde(p.opcoes[0]) }, 'Confirmar: mês sem faturamento')));
-  } else if (p.tipo === 'periodo') {
-    const i1 = el('input', { type: 'date' }), i2 = el('input', { type: 'date' });
-    const br = v => v ? v.split('-').reverse().join('/') : '';
-    box.append(el('div', { class: 'acoes' }, 'Início ', i1, ' Fim ', i2, el('span', { class: 'res' }, '(fim vazio = em diante)'),
-      el('button', { onclick: () => i1.value && responde(br(i1.value) + '|' + br(i2.value)) }, 'Confirmar')));
+    box.append(el('div', { class: 'acoes' }, sel, el('button', { class: 'bt', onclick: () => sel.value && responde(sel.value) }, 'Confirmar'), p.sugestao ? el('span', { class: 'sug' }, 'sugestão do robô: ' + p.sugestao) : null));
+  } else if (p.tipo === 'confirma') box.append(el('div', { class: 'acoes' }, el('button', { class: 'bt', onclick: () => responde(p.opcoes[0]) }, 'Confirmar: mês sem faturamento')));
+  else if (p.tipo === 'periodo') {
+    const i1 = el('input', { type: 'date' }), i2 = el('input', { type: 'date' }); const br = v => v ? v.split('-').reverse().join('/') : '';
+    box.append(el('div', { class: 'acoes' }, 'Início', i1, 'Fim', i2, el('span', { class: 'sug' }, 'fim vazio = em diante'), el('button', { class: 'bt', onclick: () => i1.value && responde(br(i1.value) + '|' + br(i2.value)) }, 'Confirmar')));
   } else if (p.tipo === 'escolha') {
     const nome = 'r' + Math.random().toString(36).slice(2);
-    const opts = p.opcoes.map(o => el('label', {}, el('input', { type: 'radio', name: nome, value: o }), ' ' + o.replace('|', ' · ')));
-    box.append(...opts.map(o => el('div', {}, o)), el('div', { class: 'acoes' }, el('button', { onclick: () => { const c = box.querySelector('input:checked'); c && responde(c.value); } }, 'Confirmar')));
+    box.append(...p.opcoes.map(o => el('label', {}, el('input', { type: 'radio', name: nome, value: o }), ' ' + o.replace('|', ' · '))), el('div', { class: 'acoes' }, el('button', { class: 'bt', onclick: () => { const x = box.querySelector('input:checked'); x && responde(x.value); } }, 'Confirmar')));
   }
   return box;
 }
 
-// ---------------- colagem
-function nomeTxt() {
-  const R = estado.resultado; const c = R.contrato;
-  return `DIFREPAC ${String(c.contrato || 'contrato').replace(/[^\w.-]+/g, '-')} ${DR.fmtData(c.inicio).replace(/\//g, '-')} a ${DR.fmtData(c.fim).replace(/\//g, '-')}.txt`;
+function desenhaKpis(R) {
+  const k = $('#kpis'); k.innerHTML = '';
+  const P = R && R.previsto;
+  const nAv = R ? R.alertas.filter(a => a.nivel !== 'erro').length : 0, nErr = R ? R.alertas.filter(a => a.nivel === 'erro').length : 0;
+  const card = (cls, l, v, s) => el('div', { class: 'card kpi ' + cls }, el('div', { class: 'l' }, l), el('div', { class: 'v' }, v), s ? el('div', { class: 's' }, s) : null);
+  k.append(
+    card('', 'Faturado', R && R.abas && R.abas.length ? fmt(R.totalFaturado) : '—', R && R.abas ? `${R.abas.length} abas de FAT` : ''),
+    card('', 'Repactuado (previsto)', P ? fmt(P.repactuado) : '—', P && !P.completo ? 'há linhas sem cálculo' : 'com os preços dos TAs'),
+    card('dif', 'Diferença a faturar (prevista)', P ? fmt(P.dif) : '—', P ? `Capital ${fmt(P.capital)} · Interior ${fmt(P.interior)}` : ''),
+    card(nErr ? 'err' : R ? 'ok' : '', 'Pendências', R ? String(nErr) : '—', R ? `${nAv} aviso(s)` : ''));
 }
-function geraTexto() { const R = DR.monta(estado.arquivos.filter(a => !a.lendo && TIPO_BOTAO[a.tipo] === a.botao), { respostas: estado.respostas }); estado.resultado = R; return R.colagem; }
-function baixa(txt) { const b = new Blob([txt], { type: 'text/plain;charset=utf-8' }); const a = el('a', { href: URL.createObjectURL(b), download: nomeTxt() }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
+
+function desenhaMeses(R) {
+  const tab = $('#tabMeses'), bar = $('#barras'), cob = $('#cob');
+  if (!R || !R.abas || !R.abas.length) { tab.innerHTML = '<div class="vazio">Os meses aparecem quando os FATs e as planilhas de custos forem lidos.</div>'; bar.innerHTML = '<div class="vazio">—</div>'; cob.innerHTML = ''; return; }
+  // agrupa por mês
+  const meses = new Map();
+  for (const a of R.abas) {
+    const k = `${a.periodo.ini.y}-${String(a.periodo.ini.m).padStart(2, '0')}`;
+    const m = meses.get(k) || { k, y: a.periodo.ini.y, m: a.periodo.ini.m, abas: [], fat: 0, rep: 0, dif: 0, tas: new Set(), incompleto: false };
+    m.abas.push(a); m.fat += a.somaFaturado;
+    if (a.previsto) { m.rep += a.previsto.repactuado; m.dif += a.previsto.dif; if (a.previsto.erros) m.incompleto = true; } else m.incompleto = true;
+    a.blocos.forEach(b => b.ta && !Array.isArray(b.ta) && m.tas.add(b.ta.codigo.replace('º TA ', 'º TA ')));
+    meses.set(k, m);
+  }
+  const lista = [...meses.values()].sort((a, b) => b.k.localeCompare(a.k));
+  const t = el('table', {}, el('tr', {}, el('th', {}, 'Mês'), el('th', {}, 'TA'), el('th', { class: 'n' }, 'Faturado'), el('th', { class: 'n' }, 'Repactuado'), el('th', { class: 'n' }, 'Diferença')));
+  for (const m of lista) {
+    const linha = el('tr', { class: 'mes', title: 'Clique para ver as abas do mês' }, el('td', {}, `${String(m.m).padStart(2, '0')}/${m.y}`), el('td', {}, [...m.tas].map(x => el('span', { class: 'ta' }, x))),
+      el('td', { class: 'n' }, fmt(m.fat)), el('td', { class: 'n' }, m.incompleto ? '—' : fmt(m.rep)), el('td', { class: 'n' + (m.dif < 0 ? ' neg' : '') }, m.incompleto ? '—' : fmt(m.dif)));
+    const subs = m.abas.concat(R.apoio.filter(x => x.dependeDe && m.abas.includes(x.dependeDe))).map(a => el('tr', { class: 'sub', style: 'display:none' },
+      el('td', {}, ''), el('td', {}, a.destino + (a.papel === 'apoio' ? ' (apoio)' : '')), el('td', { class: 'n' }, a.papel === 'apoio' ? '—' : fmt(a.somaFaturado)),
+      el('td', { class: 'n' }, a.previsto ? fmt(a.previsto.repactuado) : '—'), el('td', { class: 'n' }, a.papel === 'apoio' ? 'na aba do mês' : a.previsto ? fmt(a.previsto.dif) : '—')));
+    linha.addEventListener('click', () => subs.forEach(s => s.style.display = s.style.display === 'none' ? '' : 'none'));
+    t.append(linha, ...subs);
+  }
+  const P = R.previsto || {};
+  t.append(el('tr', { class: 'tot' }, el('td', {}, 'Total'), el('td', {}, ''), el('td', { class: 'n' }, fmt(R.totalFaturado)), el('td', { class: 'n' }, fmt(P.repactuado)), el('td', { class: 'n' }, fmt(P.dif))));
+  tab.innerHTML = ''; tab.append(el('div', { style: 'overflow-x:auto' }, t));
+  // barras
+  const max = Math.max(1, ...lista.map(m => Math.abs(m.dif)));
+  bar.innerHTML = '';
+  for (const m of lista) bar.append(el('div', { class: 'b' }, el('span', {}, `${MESES[m.m - 1]}/${String(m.y).slice(2)}`),
+    el('div', { class: 'trilho' }, el('div', { class: 'enc' + (m.dif < 0 ? ' neg' : ''), style: `width:${Math.max(0.6, Math.abs(m.dif) / max * 100).toFixed(1)}%` })), el('span', { class: 'v' }, m.incompleto ? '—' : fmtK(m.dif))));
+  // cobertura dos TAs
+  cob.innerHTML = '';
+  if (R.cobertura) {
+    cob.append(el('h4', {}, 'TAs e períodos'));
+    for (const x of R.cobertura.tas) cob.append(el('div', { class: 'r' }, el('span', { class: 'ta' }, x.codigo), el('span', {}, x.fim ? `${x.inicio} a ${x.fim}` : `a partir de ${x.inicio}`),
+      el('span', { class: x.custos ? 'ok' : 'no' }, x.custos ? (x.fats.length ? '✓ custos · ' + x.fats.length + ' mês(es)' : '✓ custos') : '✕ falta a planilha de custos')));
+  }
+}
+
+function desenhaAvisos(R) {
+  const box = $('#avisos'); box.innerHTML = '';
+  const lista = R ? R.alertas.filter(a => a.nivel !== 'erro') : [];
+  if (!lista.length) { box.append(el('div', { class: 'vazio' }, 'Nenhum aviso.')); return; }
+  const cpfs = lista.filter(a => a.codigo === 'CPF');
+  for (const a of lista.filter(a => a.codigo !== 'CPF')) box.append(el('div', { class: 'av aviso' }, el('span', { class: 'ic' }, '⚠'), el('div', {}, a.msg, el('span', { class: 'cd' }, a.codigo))));
+  if (cpfs.length) { const d = el('details', {}, el('summary', {}, 'ver os CPFs')); cpfs.forEach(x => d.append(el('div', {}, x.msg))); box.append(el('div', { class: 'av aviso' }, el('span', { class: 'ic' }, '⚠'), el('div', {}, `${cpfs.length} CPF(s) com dígito verificador inválido (só aviso).`, d))); }
+}
+
+// ------------------------------------------------ colagem, download e diagnóstico
+const nomeBase = () => { const c = estado.resultado && estado.resultado.contrato; return c && c.inicio ? `${String(c.contrato || 'contrato').replace(/[^\w.-]+/g, '-')} ${DR.fmtData(c.inicio).replace(/\//g, '-')} a ${DR.fmtData(c.fim).replace(/\//g, '-')}` : 'sem contrato'; };
+function geraTexto() { const R = DR.monta(estado.arquivos.filter(valido), { respostas: estado.respostas }); estado.resultado = R; return R.colagem; }
+async function salva(nome, txt) {
+  try { if (window.claude && window.claude.use) { const d = await window.claude.use('downloads'); if (d) { await d.save({ filename: nome, data: txt }); return true; } } } catch (e) { if (e && e.code === 'declined') return false; }
+  const b = new Blob([txt], { type: 'text/plain;charset=utf-8' }); const a = el('a', { href: URL.createObjectURL(b), download: nome }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); return true;
+}
 async function copia(txt) {
   try { await navigator.clipboard.writeText(txt); return true; } catch (e) {}
   const ta = el('textarea', { style: 'position:fixed;left:-9999px' }); ta.value = txt; document.body.append(ta); ta.select();
@@ -1323,18 +1894,25 @@ async function copia(txt) {
 }
 $('#btnGerar').addEventListener('click', async () => {
   const txt = geraTexto(); if (!txt) return desenha();
-  const ok = await copia(txt); baixa(txt);
-  $('#status').innerHTML = ''; $('#status').append(el('b', { class: 'ok' }, ok ? 'Colagem copiada e baixada.' : 'Colagem baixada (não consegui copiar).'),
-    ' Abra o Modelo Dif Repac.xlsm e clique em "Montar Dif Repac". A macro lê a colagem copiada ou, se não achar, pede o .txt baixado.');
+  const ok = await copia(txt);
+  estado.gerado = ok; desenha();
+  if (!ok) { $('#status').innerHTML = ''; $('#status').append(el('b', { class: 'err' }, 'Não consegui copiar.'), ' Use "Baixar .txt"; a macro pede o arquivo se não achar a colagem copiada.'); }
 });
-$('#btnTxt').addEventListener('click', () => { const txt = geraTexto(); if (txt) baixa(txt); });
+$('#btnTxt').addEventListener('click', async () => { const txt = geraTexto(); if (txt) { await salva(`DIFREPAC ${nomeBase()}.txt`, txt); estado.gerado = true; desenha(); } });
+$('#btnDiag').addEventListener('click', async () => {
+  let txt;
+  try { txt = DR.diagnostico(estado.arquivos.filter(a => !a.lendo), estado.resultado, { navegador: navigator.userAgent, erros: estado.erros, tempos: estado.tempos }); }
+  catch (e) { txt = JSON.stringify({ relatorio: 'Diagnóstico do robô Dif Repac', robo: DR.VERSAO_ROBO, falha_ao_gerar: String(e && e.stack || e), erros_da_pagina: estado.erros }, null, 1); }
+  await salva(`Diagnostico Dif Repac ${nomeBase()}.json`, txt);
+});
 
-// ---------------- versão nova (só avisa; a página no GitHub já é sempre a mais nova)
-(async () => { try { const r = await fetch(URL_VERSAO, { cache: 'no-store' }); if (!r.ok) return; const v = await r.json();
+(async () => { try { if (location.protocol === 'https:' && !/thiago-gmartins\.github\.io/.test(location.host)) return; const r = await fetch(URL_VERSAO, { cache: 'no-store' }); if (!r.ok) return; const v = await r.json();
   const cmp = (a, b) => a.split('.').map(Number).reduce((s, x, i) => s || x - (b.split('.').map(Number)[i] || 0), 0);
-  if (v.robo && cmp(v.robo, DR.VERSAO_ROBO) > 0) { const d = $('#novaVersao'); d.style.display = 'block'; d.append('Há uma versão mais nova do robô (' + v.robo + '). ', el('a', { href: v.url || URL_VERSAO.replace('versao.json', '') }, 'Abrir a versão nova')); } } catch (e) {} })();
+  if (v.robo && cmp(v.robo, DR.VERSAO_ROBO) > 0) { const d = $('#novaVersao'); d.style.display = 'block'; d.append('Há uma versão mais nova do robô (' + v.robo + '). ', el('a', { href: v.url }, 'Abrir a versão nova')); } } catch (e) {} })();
 
-montaCards(); desenhaListas(); desenha();
+window.__estado = estado;
+montaArquivos(); desenhaArquivos(); desenha();
+}
 </script>
 </body>
 </html>
