@@ -130,6 +130,7 @@ tr.sub td{color:var(--mut);font-size:12px;background:#fafbfd}
 tr.tot td{font-weight:600;border-top:2px solid var(--bd);border-bottom:0}
 .ta{display:inline-block;font-size:11px;padding:1px 7px;border-radius:5px;background:#e9eef6;color:var(--navy2);margin:1px 2px 1px 0;white-space:nowrap}
 .neg{color:var(--err)}
+td.igual{color:var(--ok)}td.difere{color:var(--warn);font-weight:600}
 .barras .b{display:grid;grid-template-columns:52px minmax(0,1fr) 84px;align-items:center;gap:8px;margin:5px 0;font-size:12px}
 .barras .trilho{height:12px;background:#eef2f8;border-radius:4px;overflow:hidden}
 .barras .enc{height:100%;background:var(--acc);border-radius:4px}
@@ -252,7 +253,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   else root.DR = factory(root.XLSX, null);
 })(typeof self !== 'undefined' ? self : this, function (XLSX, nodeCrypto) {
   'use strict';
-  const VERSAO_ROBO = '1.3.2';
+  const VERSAO_ROBO = '1.3.4';
   const VERSAO_FORMATO = '1.0';
 
   // ------------------------------------------------------------------ utilidades
@@ -428,7 +429,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       else if (tipo === 'dif') Object.assign(info, leDifAnterior(bytes, z));
       else {
         const fat = leFAT(nome, bytes);
-        if (fat.abasFat.length) { const wb = fat.wb; delete fat.wb; Object.assign(info, fat); Object.defineProperty(info, 'wb', { value: wb, enumerable: false, configurable: true, writable: true }); Object.defineProperty(info, 'bytes', { value: bytes, enumerable: false, configurable: true, writable: true }); }
+        const ref = referenciaDeDif(fat.wb);
+        if (ref.length) Object.assign(info, { tipo: 'dif', decisoes: [], depara: [], config: {}, referencia: ref, referenciaTotal: r2(ref.reduce((t, x) => t + x.dif, 0)) });
+        else if (fat.abasFat.length) { const wb = fat.wb; delete fat.wb; Object.assign(info, fat); Object.defineProperty(info, 'wb', { value: wb, enumerable: false, configurable: true, writable: true }); Object.defineProperty(info, 'bytes', { value: bytes, enumerable: false, configurable: true, writable: true }); }
         else info.tipo = 'desconhecido';
       }
     } catch (e) { info.tipo = 'ilegivel'; info.erro = String(e.stack || e); }
@@ -557,6 +560,31 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       linhas.push({ mun, posto, v });
     }
     return { aba: nome, cols, linhas };
+  }
+
+  // Dif Repac já feita (ex.: a validada pelo SELD): soma da coluna "Diferença a faturar" de cada aba de mês
+  function referenciaDeDif(wb) {
+    const out = [];
+    if (!wb) return out;
+    for (const aba of wb.SheetNames) {
+      const ws = wb.Sheets[aba]; if (!ws || !ws['!ref']) continue;
+      const cab = achaLinha(ws, c => c.includes('cpf') && c.includes('diferenca a faturar'), 15, 80);
+      if (!cab) continue;
+      const cd = cab.cells.indexOf('diferenca a faturar') + 1, cc = cab.cells.indexOf('cpf') + 1;
+      let per = null;
+      for (let r = 1; r < cab.linha; r++) for (let c = 1; c <= 4; c++) if (norm(txt(ws, r, c)).startsWith('periodo referencia')) per = lePeriodo(txt(ws, r, c + 1)) || per;
+      if (!per) continue;
+      const f = faixa(ws); let soma = 0, n = 0;
+      for (let r = cab.linha + 1; r <= f.r2; r++) {
+        const v = val(ws, r, cd); if (!isNum(v) || !txt(ws, r, cc + 1)) continue;
+        if (norm(txt(ws, r, 1)).startsWith('total')) break;
+        soma += v; n++;
+      }
+      const nAba = norm(aba);
+      const abr = /interior|\bint\b|int\.?$/.test(nAba) ? 'Interior' : /capital|\bcap\b/.test(nAba) ? 'Capital' : '';
+      out.push({ aba, mes: mesChave(per.ini), d1: per.ini.d, abrangencia: abr, dif: r2(soma), linhas: n });
+    }
+    return out;
   }
 
   // ------------------------------------------------------------------ Liquidação
@@ -763,10 +791,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       else if (h.startsWith('qnt postos') || h.startsWith('qtd postos')) papel = 'qtdPostos';
       else if (h.startsWith('qnt empegados') || h.startsWith('qnt empregados') || h.startsWith('qtd empregados')) papel = 'qtdEmp';
       else if (h.startsWith('valor total')) papel = 'valorTotal';
+      else if (/cesta/.test(s || h) && /dia/.test(s)) papel = 'cesd';      // cesta antes do VA: "Valor dos Benefícios VA/Cesta" agrupa os dois
+      else if (/cesta/.test(s || h)) papel = 'cesm';
       else if (/vale.?transporte|^vt/.test(g) && /dia/.test(s)) papel = 'vtd';
       else if (/vale.?transporte|^vt/.test(g) && /mensal/.test(s)) papel = 'vtm';
-      else if (/vale.?alimenta|^va/.test(g) && /dia/.test(s)) papel = 'vad';
-      else if (/vale.?alimenta|^va/.test(g) && /mensal/.test(s)) papel = 'vam';
+      else if (/vale.?alimenta|^va|total va /.test(g + ' ' + s) && /dia/.test(s)) papel = 'vad';
+      else if (/vale.?alimenta|^va|total va /.test(g + ' ' + s) && /mensal/.test(s)) papel = 'vam';
       else if (/cesta/.test(h + ' ' + s) && /dia/.test(s)) papel = 'cesd';
       else if (/cesta/.test(h + ' ' + s)) papel = 'cesm';
       else if (/hora/.test(h + ' ' + s)) papel = 'hora';
@@ -1833,6 +1863,25 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         rep += v; fat += r2(l.faturado); dif += v - r2(l.faturado);
       }
       a.previsto = { repactuado: r2(rep), faturado: r2(fat), dif: r2(dif), erros: nErr };
+      // desconto que era zero no FAT e passou a ter valor com o TA (ex.: cesta básica nova glosada por dia de feriado)
+      if (a.papel === 'faturado') {
+        const colsBen = new Set();
+        for (const m of (a.mapa || [])) if (m.tipo === 'BENEF' || m.tipo === 'HE') for (const c of (a.refs[m.aba] || [])) colsBen.add(col2num(c));
+        const wsA = wb.Sheets[a.aba];
+        for (const c of colsBen) {
+          if (c >= cVT) continue;
+          let n = 0, soma = 0;
+          for (const l of a.linhas) {
+            const x = cel(wsA, l.r, c); const antes = x && typeof x.v === 'number' ? x.v : 0;
+            let v; try { v = ctx.cel(a.aba, l.r, c); } catch (e) { v = null; }
+            if (antes === 0 && typeof v === 'number' && Math.abs(v) > 0.004) { n++; soma += v; }
+          }
+          if (n) {
+            const rot = [a.linhaCab, a.linhaCab + 1, a.linhaCab + 2].map(r => txt(wsA, r, c)).filter(Boolean).join(' – ') || num2col(c);
+            alerta('aviso', 'DESCNOVO', `${a.destino || a.aba}: a coluna ${num2col(c)} ("${rot}") era zero no FAT e, com os preços do TA, passa a descontar R$ ${r2(soma).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} em ${n} linha(s). Confira se esse desconto vale (a fórmula do FAT foi mantida).`, a.arquivo);
+          }
+        }
+      }
       if (nErr && a.papel === 'faturado') alerta('aviso', 'PREVISTO', `${a.destino || a.aba}: ${nErr} linha(s) sem valor previsto (fórmula que o robô não conseguiu calcular). A macro calcula no Excel; confira o Painel de conferências.`, a.arquivo);
     }
     diag.ms = Date.now() - t0;
@@ -1846,13 +1895,33 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     }
     for (const k of ['dif', 'capital', 'interior', 'repactuado']) prev[k] = r2(prev[k]);
     const totalFaturado = r2(ordAbas.reduce((s, a) => s + a.somaFaturado, 0));
+    // comparação com uma Dif já feita (validada) carregada no botão "Dif anterior"
+    const refDif = difs.find(d => d.referencia && d.referencia.length);
+    let comparacao = null;
+    if (refDif) {
+      const usadas = new Set(); const linhasC = [];
+      for (const a of ordAbas) {
+        const k = mesChave(a.periodo.ini);
+        let cand = refDif.referencia.filter(x => !usadas.has(x) && x.mes === k && x.d1 === a.periodo.ini.d);
+        if (cand.length > 1) cand = cand.filter(x => !x.abrangencia || x.abrangencia === a.abrangencia);
+        if (cand.length > 1) cand = cand.filter(x => x.abrangencia === a.abrangencia);
+        const x = cand[0]; if (x) usadas.add(x);
+        a.referencia = x ? x.dif : null;
+        linhasC.push({ destino: a.destino, robo: a.previsto ? a.previsto.dif : null, referencia: x ? x.dif : null, abaRef: x ? x.aba : '' });
+      }
+      const sobras = refDif.referencia.filter(x => !usadas.has(x));
+      const iguais = linhasC.filter(l => l.robo != null && l.referencia != null && Math.abs(l.robo - l.referencia) < 0.005).length;
+      comparacao = { arquivo: refDif.nome, total: refDif.referenciaTotal, linhas: linhasC, sobras };
+      const dif = linhasC.filter(l => !(l.robo != null && l.referencia != null && Math.abs(l.robo - l.referencia) < 0.005));
+      alerta('aviso', 'COMPARA', `Comparação com "${refDif.nome}": total da Dif carregada R$ ${refDif.referenciaTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}, robô R$ ${prev.dif.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}. ${iguais} de ${linhasC.length} abas iguais${dif.length ? '; diferentes: ' + dif.map(l => `${l.destino} (robô ${l.robo} × ${l.referencia == null ? 'sem aba' : l.referencia})`).join(', ') : ''}${sobras.length ? `. Abas da Dif carregada sem par: ${sobras.map(x => x.aba).join(', ')}` : ''}.`, refDif.nome);
+    }
     const bloqueios = alertas.filter(a => a.nivel === 'erro');
     const resultado = {
       contrato: { contrato: contratoTxt || topo.contrato || '', empresa: topo.empresa || '', cnpj: topo.cnpj || '', contratacao: topo.contratacao || '',
         proad: (custos.find(c => c.proad) || {}).proad || '', inicio: iniDif, fim: fimDif,
         abrangencia: [...new Set(ordAbas.map(a => a.abrangencia))].sort().join(' + ') },
       tas, abas: ordAbas, apoio: abas.filter(a => a.papel === 'apoio'), passes, auxCopias, tabelaTA, tipoServ, depara: deparaLista,
-      layoutPostos, layoutBenef, layoutHE, alertas, perguntas, cobertura, totalFaturado, bloqueado: bloqueios.length > 0, respostas: resp, lembradas,
+      layoutPostos, layoutBenef, layoutHE, alertas, perguntas, cobertura, totalFaturado, comparacao, bloqueado: bloqueios.length > 0, respostas: resp, lembradas,
       previsto: prev, diag, _virtualDe: virtualDe, arquivosFat: fats,
     };
     try { resultado.colagem = geraColagem(resultado, opcoes); } catch (e) { resultado.colagem = null; }   // formato antigo (macro); a planilha não depende dele
@@ -2478,7 +2547,7 @@ const TIPOS = [
   { id: 'fat', nome: 'Faturamentos SEGEST', varios: true, dica: 'FATs de cada mês do período' },
   { id: 'custos', nome: 'Planilhas de custos', varios: true, dica: 'Uma por TA (aba Totalizadora)' },
   { id: 'liquidacao', nome: 'Liquidação', varios: false, dica: 'Confere preços e períodos' },
-  { id: 'dif', nome: 'Dif anterior', opt: true, varios: false, dica: 'Reaproveita respostas já dadas' },
+  { id: 'dif', nome: 'Dif anterior ou validada', opt: true, varios: false, dica: 'Reaproveita respostas e compara aba por aba' },
 ];
 const TIPO_BOTAO = { fat: 'fat', custos: 'custos', liquidacao: 'liquidacao', dif: 'dif' };
 const estado = { arquivos: [], respostas: {}, resultado: null, alvo: null, gerado: false, erros: [], tempos: {} };
@@ -2541,6 +2610,8 @@ async function adiciona(files, botao) {
       mostraProgresso(botao, f, 0.35); await pausa();
       const info = await DR.analisaArquivo(f.name, bytes);
       Object.assign(item, info, { lendo: false, botao });
+      // arquivo no botão errado: o robô reconhece o tipo e muda sozinho de quadro
+      if (TIPO_BOTAO[info.tipo] && TIPO_BOTAO[info.tipo] !== botao && (TIPOS.find(t => t.id === TIPO_BOTAO[info.tipo]).varios || !estado.arquivos.some(a => a !== item && a.botao === TIPO_BOTAO[info.tipo]))) { item.movidoDe = botao; item.botao = TIPO_BOTAO[info.tipo]; }
       if (info.wb) Object.defineProperty(item, 'wb', { value: info.wb, configurable: true, writable: true });
       if (info.bytes) Object.defineProperty(item, 'bytes', { value: info.bytes, configurable: true, writable: true });
     } catch (e) { Object.assign(item, { lendo: false, tipo: 'ilegivel', erro: String(e && e.stack || e) }); estado.erros.push(String(e && e.stack || e)); }
@@ -2551,8 +2622,8 @@ async function adiciona(files, botao) {
   $('#carregando').style.display = 'none';
   carregaMemoria(); recalcula();
   pr.ativo = false;
-  const meus = itens.map(([, i]) => i), ruins = meus.filter(a => a.tipo === 'ilegivel' || a.tipo === 'desconhecido' || TIPO_BOTAO[a.tipo] !== botao).length;
-  mostraProgresso(botao, null, 0, `${pr.qtd} lido(s) em ${(pr.ms / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s${ruins ? ` · ${ruins} com problema` : ' · todos reconhecidos'}`);
+  const meus = itens.map(([, i]) => i), ruins = meus.filter(a => a.tipo === 'ilegivel' || a.tipo === 'desconhecido' || TIPO_BOTAO[a.tipo] !== a.botao).length, movidos = meus.filter(a => a.movidoDe).length;
+  mostraProgresso(botao, null, 0, `${pr.qtd} lido(s) em ${(pr.ms / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s${ruins ? ` · ${ruins} com problema` : ' · todos reconhecidos'}${movidos ? ` · ${movidos} levado(s) ao quadro certo` : ''}`);
   if (ruins) $('#pb-' + botao).classList.remove('fim');
 }
 
@@ -2561,6 +2632,7 @@ function rotulo(a) {
   if (a.tipo === 'fat') return (a.abasFat || []).map(x => x.periodo ? `${x.aba}: ${DR.fmtData(x.periodo.ini)} a ${DR.fmtData(x.periodo.fim)}` : x.aba).join(' · ');
   if (a.tipo === 'custos') { const t = a.ta; return `${t ? t.codigo : 'TA ?'}${t && t.inicio ? ' · ' + DR.fmtData(t.inicio) + (t.fim ? ' a ' + DR.fmtData(t.fim) : ' em diante') : ' · sem data no nome'} · ${a.postos.length} postos`; }
   if (a.tipo === 'liquidacao') return `${a.tas.length} TAs no Cadastro dos Postos`;
+  if (a.tipo === 'dif' && a.referencia && a.referencia.length) return `Dif para comparar: ${a.referencia.length} abas · R$ ${fmt(a.referenciaTotal)}`;
   if (a.tipo === 'dif') return `${a.decisoes.length} decisões e ${a.depara.length} de-para lembrados`;
   if (a.tipo === 'ilegivel') return 'não consegui ler o arquivo';
   return 'não reconhecido';
@@ -2602,6 +2674,7 @@ function recalcula() {
   try { estado.resultado = DR.montaComSugestoes(vs, { respostas: estado.respostas }); }
   catch (e) { estado.erros.push(String(e && e.stack || e)); estado.resultado = { alertas: [{ nivel: 'erro', codigo: 'ROBO', msg: 'Erro interno do robô. Baixe o Relatório de diagnóstico e envie para correção.' }], perguntas: [], bloqueado: true, abas: [], apoio: [], tas: [] }; }
   estado.tempos.montagem_ms = Math.round(performance.now() - t0);
+  for (const a of estado.arquivos.filter(a => a.movidoDe)) estado.resultado.alertas.unshift({ nivel: 'aviso', codigo: 'MOVIDO', msg: `"${a.nome}" foi colocado em "${TIPOS.find(t => t.id === a.movidoDe).nome}", mas é ${TIPOS.find(t => t.id === a.botao).nome}. O robô passou o arquivo para o quadro certo.` });
   for (const a of estado.arquivos.filter(a => !a.lendo && TIPO_BOTAO[a.tipo] && TIPO_BOTAO[a.tipo] !== a.botao)) estado.resultado.alertas.unshift({ nivel: 'aviso', codigo: 'BOTAO', msg: `"${a.nome}" está no botão errado e não foi usado. Use "Mover" na lista de arquivos.` });
   desenha();
 }
@@ -2708,25 +2781,29 @@ function desenhaMeses(R) {
   const meses = new Map();
   for (const a of R.abas) {
     const k = `${a.periodo.ini.y}-${String(a.periodo.ini.m).padStart(2, '0')}`;
-    const m = meses.get(k) || { k, y: a.periodo.ini.y, m: a.periodo.ini.m, abas: [], fat: 0, rep: 0, dif: 0, tas: new Set(), incompleto: false };
+    const m = meses.get(k) || { k, y: a.periodo.ini.y, m: a.periodo.ini.m, abas: [], fat: 0, rep: 0, dif: 0, ref: 0, semRef: false, tas: new Set(), incompleto: false };
     m.abas.push(a); m.fat += a.somaFaturado;
+    if (a.referencia == null) m.semRef = true; else m.ref += a.referencia;
     if (a.previsto) { m.rep += a.previsto.repactuado; m.dif += a.previsto.dif; if (a.previsto.erros) m.incompleto = true; } else m.incompleto = true;
     a.blocos.forEach(b => b.ta && !Array.isArray(b.ta) && m.tas.add(b.ta.codigo.replace('º TA ', 'º TA ')));
     meses.set(k, m);
   }
   const lista = [...meses.values()].sort((a, b) => b.k.localeCompare(a.k));
-  const t = el('table', {}, el('tr', {}, el('th', {}, 'Mês'), el('th', {}, 'TA'), el('th', { class: 'n' }, 'Faturado'), el('th', { class: 'n' }, 'Repactuado'), el('th', { class: 'n' }, 'Diferença')));
+  const cmp = !!R.comparacao;
+  const celRef = (ref, semRef, dif, inc) => { if (!cmp) return null; if (semRef) return el('td', { class: 'n', title: 'sem aba correspondente na Dif carregada' }, '—'); const ok = !inc && Math.abs(ref - dif) < 0.005; return el('td', { class: 'n ' + (ok ? 'igual' : 'difere'), title: ok ? 'igual ao robô' : `robô − carregada = ${fmt(dif - ref)}` }, fmt(ref), ' ', ok ? '✓' : '≠'); };
+  const t = el('table', {}, el('tr', {}, el('th', {}, 'Mês'), el('th', {}, 'TA'), el('th', { class: 'n' }, 'Faturado'), el('th', { class: 'n' }, 'Repactuado'), el('th', { class: 'n' }, 'Diferença'), cmp ? el('th', { class: 'n', title: R.comparacao.arquivo }, 'Dif carregada') : null));
   for (const m of lista) {
     const linha = el('tr', { class: 'mes', title: 'Clique para ver as abas do mês' }, el('td', {}, `${String(m.m).padStart(2, '0')}/${m.y}`), el('td', {}, [...m.tas].map(x => el('span', { class: 'ta' }, x))),
-      el('td', { class: 'n' }, fmt(m.fat)), el('td', { class: 'n' }, m.incompleto ? '—' : fmt(m.rep)), el('td', { class: 'n' + (m.dif < 0 ? ' neg' : '') }, m.incompleto ? '—' : fmt(m.dif)));
+      el('td', { class: 'n' }, fmt(m.fat)), el('td', { class: 'n' }, m.incompleto ? '—' : fmt(m.rep)), el('td', { class: 'n' + (m.dif < 0 ? ' neg' : '') }, m.incompleto ? '—' : fmt(m.dif)), celRef(m.ref, m.semRef, m.dif, m.incompleto));
     const subs = m.abas.concat(R.apoio.filter(x => x.dependeDe && m.abas.includes(x.dependeDe))).map(a => el('tr', { class: 'sub', style: 'display:none' },
       el('td', {}, ''), el('td', {}, a.destino + (a.papel === 'apoio' ? ' (apoio)' : '')), el('td', { class: 'n' }, a.papel === 'apoio' ? '—' : fmt(a.somaFaturado)),
-      el('td', { class: 'n' }, a.previsto ? fmt(a.previsto.repactuado) : '—'), el('td', { class: 'n' }, a.papel === 'apoio' ? 'na aba do mês' : a.previsto ? fmt(a.previsto.dif) : '—')));
+      el('td', { class: 'n' }, a.previsto ? fmt(a.previsto.repactuado) : '—'), el('td', { class: 'n' }, a.papel === 'apoio' ? 'na aba do mês' : a.previsto ? fmt(a.previsto.dif) : '—'),
+      a.papel === 'apoio' ? (cmp ? el('td', {}, '') : null) : celRef(a.referencia || 0, a.referencia == null, a.previsto ? a.previsto.dif : 0, !a.previsto)));
     linha.addEventListener('click', () => subs.forEach(s => s.style.display = s.style.display === 'none' ? '' : 'none'));
     t.append(linha, ...subs);
   }
   const P = R.previsto || {};
-  t.append(el('tr', { class: 'tot' }, el('td', {}, 'Total'), el('td', {}, ''), el('td', { class: 'n' }, fmt(R.totalFaturado)), el('td', { class: 'n' }, fmt(P.repactuado)), el('td', { class: 'n' }, fmt(P.dif))));
+  t.append(el('tr', { class: 'tot' }, el('td', {}, 'Total'), el('td', {}, ''), el('td', { class: 'n' }, fmt(R.totalFaturado)), el('td', { class: 'n' }, fmt(P.repactuado)), el('td', { class: 'n' }, fmt(P.dif)), cmp ? celRef(R.comparacao.total, false, P.dif, false) : null));
   tab.innerHTML = ''; tab.append(el('div', { style: 'overflow-x:auto' }, t));
   // barras
   const max = Math.max(1, ...lista.map(m => Math.abs(m.dif)));
@@ -2742,7 +2819,7 @@ function desenhaMeses(R) {
   }
 }
 
-const AJUSTES = new Set(['TAMISTO', 'RETIF', 'AUXTA', 'FORMULA', 'LAYOUT', 'TAIGUAL', 'PERPARCIAL', 'APOIO', 'VALOR', 'SEMPER', 'RAP', 'FORA']);
+const AJUSTES = new Set(['MOVIDO', 'TAMISTO', 'RETIF', 'AUXTA', 'FORMULA', 'LAYOUT', 'TAIGUAL', 'PERPARCIAL', 'APOIO', 'VALOR', 'SEMPER', 'RAP', 'FORA']);
 function desenhaAvisos(R) {
   const box = $('#avisos'); box.innerHTML = '';
   const lista = R ? R.alertas.filter(a => a.nivel !== 'erro') : [];
