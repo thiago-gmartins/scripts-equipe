@@ -71,16 +71,17 @@ main{max-width:1280px;margin:0 auto;padding:18px 28px 110px}
 .arq li .n{flex:1}.arq li .nm{word-break:break-word}.arq li .rc{color:var(--mut)}.arq li .rc.err{color:var(--err)}
 .arq li .x{border:0;background:none;color:var(--mut);padding:0 4px;font-size:13px}.arq li .x:hover{color:var(--err)}
 #carregando{display:none;font-size:12.5px;color:var(--acc);margin-left:8px}
-.prog{display:none;align-items:center;gap:12px;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px 14px;margin-bottom:10px}
-.prog.on{display:flex}
-.prog .trilho{flex:1;height:10px;background:#eef2f8;border-radius:999px;overflow:hidden}
-.prog .enc{height:100%;width:0;background:linear-gradient(90deg,var(--acc),#4f83f1);border-radius:999px;transition:width .25s}
-.prog .pc{font-weight:600;font-variant-numeric:tabular-nums;min-width:46px;text-align:right;color:var(--navy2)}
-.prog .tx{font-size:12.5px;color:var(--mut);min-width:0;max-width:46%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.prog.fim .enc{background:var(--ok)}.prog.fim .pc{color:var(--ok)}
+.pb{display:none;margin-top:8px}
+.pb.on{display:block}
+.pb .l1{display:flex;align-items:center;gap:8px}
+.pb .trilho{flex:1;height:6px;background:#eef2f8;border-radius:999px;overflow:hidden}
+.pb .enc{height:100%;width:0;background:var(--acc);border-radius:999px;transition:width .25s}
+.pb .pc{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--acc);min-width:34px;text-align:right}
+.pb .tx{font-size:11.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.pb.fim .enc{background:var(--ok)}.pb.fim .pc{color:var(--ok)}
+.arq.lendo{box-shadow:0 0 0 2px var(--acc-bg)}
 </style>
 <div class="sec">Arquivos<span id="carregando">lendo…</span><span class="lin"></span></div>
-<div class="prog" id="prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="pc" id="progPc">0%</span><div class="trilho"><div class="enc" id="progEnc"></div></div><span class="tx" id="progTx"></span></div>
 <div class="arqs" id="arqs"></div>
 
 <style>
@@ -90,6 +91,10 @@ main{max-width:1280px;margin:0 auto;padding:18px 28px 110px}
 .perg.prov{background:#f6f9ff;border-radius:8px;padding:10px 12px;margin:6px 0;border-top:0}
 .selo{display:inline-block;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;background:var(--acc-bg);color:var(--acc);margin-right:6px}
 .selo.v{background:var(--err-bg);color:var(--err)}
+.dec{padding:12px 16px;margin-top:10px;border-left:4px solid var(--acc)}
+.dec h3{margin:0 0 4px;font-size:14px;color:var(--navy2)}.dec .sub{color:var(--mut);font-size:12.5px;margin:0 0 6px}
+.decl{display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid #eef1f6;font-size:13px;flex-wrap:wrap}
+.decl .dk{color:var(--mut);flex:1;min-width:200px}
 .perg{border-top:1px solid #eef1f6;padding:10px 0;display:flex;flex-direction:column;gap:6px;font-size:13px}
 .perg:first-of-type{border-top:0}
 .perg .acoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -247,7 +252,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   else root.DR = factory(root.XLSX, null);
 })(typeof self !== 'undefined' ? self : this, function (XLSX, nodeCrypto) {
   'use strict';
-  const VERSAO_ROBO = '1.3.0';
+  const VERSAO_ROBO = '1.3.2';
   const VERSAO_FORMATO = '1.0';
 
   // ------------------------------------------------------------------ utilidades
@@ -429,6 +434,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     } catch (e) { info.tipo = 'ilegivel'; info.erro = String(e.stack || e); }
     return info;
   }
+
+  // nome válido de aba do Excel (sem \ / ? * [ ] : e com até 31 caracteres)
+  const nomeDeAba = s => String(s).replace(/[\\\/?*\[\]:]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 31).trim();
 
   // ------------------------------------------------------------------ planilha de custos do TA
   function taDoNome(nome) {
@@ -1317,14 +1325,15 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     for (const t of tas) { if (porCod.has(t.codigo)) alerta('erro', 'TADUP', `${t.codigo} carregado em dois arquivos: "${porCod.get(t.codigo).arquivo}" e "${t.arquivo}". Tire um deles.`); porCod.set(t.codigo, t); }
     tas.sort((a, b) => a.inicio && b.inicio ? cmpData(a.inicio, b.inicio) : 0);
     for (const t of tas) {
-      t.aba = `${t.codigo} (${t.inicio ? fmtDataCurta(t.inicio) : '?'}${t.fim ? ' a ' + fmtDataCurta(t.fim) : ''})`;
+      t.aba = `${t.codigo} (${t.inicio ? fmtDataCurta(t.inicio) : 'sem data'}${t.fim ? ' a ' + fmtDataCurta(t.fim) : ''})`;
       if (!t.fim && t.inicio) t.aba = `${t.codigo} (a partir de ${fmtDataCurta(t.inicio)})`;
-      if (t.aba.length > 31) t.aba = t.aba.slice(0, 31);
-      t.nome = `${t.codigo}${t.descricao ? ' - ' + t.descricao : ''} (${t.fim ? fmtData(t.inicio) + ' a ' + fmtData(t.fim) : 'a partir de ' + fmtData(t.inicio)})`;
+      t.aba = nomeDeAba(t.aba);
+      t.nome = `${t.codigo}${t.descricao ? ' - ' + t.descricao : ''} (${!t.inicio ? 'sem data' : t.fim ? fmtData(t.inicio) + ' a ' + fmtData(t.fim) : 'a partir de ' + fmtData(t.inicio)})`;
     }
     // sobreposição
     for (let i = 1; i < tas.length; i++) {
       const a = tas[i - 1], b = tas[i];
+      if (!a.inicio || !b.inicio) continue;
       if (a.fim && b.inicio && cmpData(a.fim, b.inicio) >= 0) alerta('erro', 'TASOBRE', `${a.codigo} e ${b.codigo} têm períodos sobrepostos.`);
       if (!a.fim && b.inicio) alerta('erro', 'TASOBRE', `${a.codigo} não tem data final e ${b.codigo} começa depois dele.`);
     }
@@ -1345,6 +1354,24 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       { correcoes: (a.correcoes || []).map(x => Object.assign({}, x)), blocos: (a.blocos || []).map(x => Object.assign({}, x)) }));
     for (const a of abas) if (!a.periodo) { a.papel = 'ignorar'; alerta('aviso', 'SEMPER', `Aba "${a.aba}" (${a.arquivo}) sem "Período Referência" legível (${a.topo.periodoTexto || 'vazio'}): não vira aba da Dif; onde outra aba a cita, fica o valor do FAT.`, a.arquivo); }
     abas = abas.filter(a => a.periodo);
+    // TA sem data no nome (ex.: "a partir da OS"): só importa se algum posto que só ele tem foi faturado
+    const chv = (loc, posto) => `${normMun(loc)}|${normPosto(posto)}`;
+    for (const t of [...tas]) {
+      if (t.inicio || resp[`periodo:${t.codigo}`]) continue;
+      const outros = new Set(tas.filter(x => x !== t).flatMap(x => x.custos.postos.map(p => chv(p.mun, p.posto))));
+      const novos = new Set(t.custos.postos.map(p => chv(p.mun, p.posto)).filter(k => !outros.has(k)));
+      const usos = abas.filter(a => a.linhas.some(l => novos.has(chv(l.localidade, l.posto)))).sort((x, y) => cmpData(x.periodo.ini, y.periodo.ini));
+      const tira = x => { for (let i = alertas.length - 1; i >= 0; i--) if (alertas[i].codigo === 'TASEMDATA' && alertas[i].msg.startsWith(t.codigo + ':')) alertas.splice(i, 1);
+        for (let i = perguntas.length - 1; i >= 0; i--) if (perguntas[i].id === `periodo:${t.codigo}`) perguntas.splice(i, 1); void x; };
+      if (!usos.length) {
+        tira(); tas.splice(tas.indexOf(t), 1);
+        alerta('aviso', 'TANAOUSADO', `${t.codigo} não traz data no nome e o que ele acrescenta (${t.custos.postos.filter(p => novos.has(chv(p.mun, p.posto))).map(p => `${p.posto} em ${p.mun}`).slice(0, 3).join('; ') || 'nada de novo'}) não aparece em nenhum FAT carregado. Ficou de fora da Dif.`, t.arquivo);
+      } else {
+        const p = perguntas.find(q => q.id === `periodo:${t.codigo}`);
+        const ini = usos[0].periodo.ini;
+        if (p) { p.sugestao = `${pad2(ini.d)}/${pad2(ini.m)}/${ini.y}|`; p.texto = `Período do ${t.codigo}: o nome do arquivo não traz data. Postos dele aparecem a partir do FAT de ${pad2(ini.m)}/${ini.y} ("${usos[0].aba}").`; }
+      }
+    }
     // dependências: aba de faturamento citada por outra aba do mesmo arquivo (ex.: "Correção - Fat. Capital-fev.")
     for (const a of abas) {
       a.dependeDe = null;
@@ -1465,8 +1492,16 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           if (lay.tipo === 'POSTOS') { layoutPostos = layoutPostos || lay; confereLayout(layoutPostos, lay, nomeAba, a); }
           if (lay.tipo === 'BENEF') { layoutBenef = layoutBenef || lay; confereLayout(layoutBenef, lay, nomeAba, a); }
           if (lay.tipo === 'HE') { layoutHE = layoutHE || lay; confereLayout(layoutHE, lay, nomeAba, a); }
-          a.mapa.push({ aba: nomeAba, tipo: lay.tipo, destino: t.aba, ta: t });
+          if (!a.mapa.some(m => m.aba === nomeAba)) a.mapa.push({ aba: nomeAba, tipo: lay.tipo, destino: t.aba, ta: t });
         }
+      }
+      // tabelas numeradas por bloco ("Valor Postos 1TA", "Valor Benefícios 2TA"): a 1ª vai com o 1º bloco, a 2ª com o 2º
+      const bl = a.blocos.filter(b => b.ta && !Array.isArray(b.ta));
+      if (bl.length >= 2) {
+        const num = n => { const m = n.match(/(\d)\s*º?\s*T\.?A\b/i); return m ? +m[1] : null; };
+        const nums = [...new Set(a.mapa.map(m => num(m.aba)).filter(x => x != null))].sort();
+        if (nums.length === bl.length && nums.every((x, i) => x === nums[0] + i))
+          for (const m of a.mapa) { const k = num(m.aba); if (k == null) continue; const tb = bl[k - nums[0]].ta; if (tb !== m.ta) { m.ta = tb; m.destino = tb.aba; } }
       }
     }
     // TA proporcional: bloco de dias com dois ou mais TAs de preços diferentes (ex.: TA novo a partir do dia 14)
@@ -2467,6 +2502,7 @@ function montaArquivos() {
       el('div', { class: 't' }, el('b', {}, t.nome), t.opt ? el('span', { class: 'opt' }, 'opcional') : null, el('span', { class: 'qt', id: 'qt-' + t.id }, '0')),
       el('div', { class: 'res', id: 'res-' + t.id }, t.dica),
       el('div', { class: 'lin2' }, el('button', { class: 'bt mini', onclick: () => abrir(t) }, '+ Adicionar'), el('span', { class: 'opt', style: 'font-size:11.5px;color:var(--mut)' }, 'ou arraste aqui')),
+      el('div', { class: 'pb', id: 'pb-' + t.id, role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100' }, el('div', { class: 'l1' }, el('div', { class: 'trilho' }, el('div', { class: 'enc' })), el('span', { class: 'pc' }, '0%')), el('div', { class: 'tx' })),
       el('details', { id: 'det-' + t.id }, el('summary', {}, 'ver arquivos'), el('ul', { id: 'lista-' + t.id })));
     card.addEventListener('dragover', e => { e.preventDefault(); card.classList.add('drop'); });
     card.addEventListener('dragleave', () => card.classList.remove('drop'));
@@ -2477,14 +2513,15 @@ function montaArquivos() {
 function abrir(t) { estado.alvo = t.id; const fi = $('#fileInput'); fi.multiple = t.varios; fi.value = ''; fi.click(); }
 $('#fileInput').addEventListener('change', e => adiciona([...e.target.files], estado.alvo));
 
-// progresso: bytes lidos de todos os arquivos do lote (ler + analisar = 100% do arquivo)
-const prog = { total: 0, feito: 0 };
-function mostraProgresso(atual, fracao) {
-  const pc = prog.total ? Math.min(100, Math.round((prog.feito + (atual ? atual.size * fracao : 0)) / prog.total * 100)) : 0;
-  const box = $('#prog'); box.classList.add('on'); box.classList.toggle('fim', pc >= 100 && !atual);
-  $('#progEnc').style.width = pc + '%'; $('#progPc').textContent = pc + '%'; box.setAttribute('aria-valuenow', String(pc));
-  const lidos = estado.arquivos.filter(a => !a.lendo).length, todos = estado.arquivos.length;
-  $('#progTx').textContent = atual ? `Lendo ${lidos + 1} de ${todos} · ${atual.name}` : `${todos} arquivo(s) lido(s)`;
+// progresso no próprio quadro do tipo de arquivo: bytes do lote (ler + analisar = 100% do arquivo)
+const progs = {};
+function mostraProgresso(botao, atual, fracao, texto) {
+  const pr = progs[botao]; if (!pr) return;
+  const pc = pr.total ? Math.min(100, Math.round((pr.feito + (atual ? atual.size * fracao : 0)) / pr.total * 100)) : 100;
+  const box = $('#pb-' + botao); box.classList.add('on'); box.classList.toggle('fim', !atual && pc >= 100);
+  $('#card-' + botao).classList.toggle('lendo', !!atual);
+  box.querySelector('.enc').style.width = pc + '%'; box.querySelector('.pc').textContent = pc + '%'; box.setAttribute('aria-valuenow', String(pc));
+  box.querySelector('.tx').textContent = texto || (atual ? `Lendo ${pr.n + 1} de ${pr.qtd} · ${atual.name}` : `${pr.qtd} lido(s)`);
 }
 const pausa = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
 async function adiciona(files, botao) {
@@ -2493,30 +2530,30 @@ async function adiciona(files, botao) {
   $('#carregando').style.display = 'inline';
   if (!TIPOS.find(t => t.id === botao).varios) { estado.arquivos = estado.arquivos.filter(a => a.botao !== botao); files = files.slice(-1); }
   const itens = files.map(f => { const item = { nome: f.name, tamanho: f.size, botao, lendo: true }; estado.arquivos.push(item); return [f, item]; });
-  if (!estado.arquivos.some(a => a.lendo && !itens.some(([, i]) => i === a))) { prog.total = 0; prog.feito = 0; }
-  prog.total += files.reduce((s, f) => s + f.size, 0);
-  desenhaArquivos(); mostraProgresso(files[0], 0); await pausa();
+  const pr = progs[botao] && progs[botao].ativo ? progs[botao] : (progs[botao] = { total: 0, feito: 0, n: 0, qtd: 0, ms: 0, ativo: true });
+  pr.total += files.reduce((s, f) => s + f.size, 0); pr.qtd += files.length;
+  desenhaArquivos(); mostraProgresso(botao, files[0], 0); await pausa();
   for (const [f, item] of itens) {
     const t0 = performance.now();
     try {
-      mostraProgresso(f, 0.05); await pausa();
+      mostraProgresso(botao, f, 0.05); await pausa();
       const bytes = new Uint8Array(await f.arrayBuffer());
-      mostraProgresso(f, 0.35); await pausa();
+      mostraProgresso(botao, f, 0.35); await pausa();
       const info = await DR.analisaArquivo(f.name, bytes);
       Object.assign(item, info, { lendo: false, botao });
       if (info.wb) Object.defineProperty(item, 'wb', { value: info.wb, configurable: true, writable: true });
       if (info.bytes) Object.defineProperty(item, 'bytes', { value: info.bytes, configurable: true, writable: true });
     } catch (e) { Object.assign(item, { lendo: false, tipo: 'ilegivel', erro: String(e && e.stack || e) }); estado.erros.push(String(e && e.stack || e)); }
     item.ms = Math.round(performance.now() - t0);
-    prog.feito += f.size;
-    desenhaArquivos(); mostraProgresso(null, 0); await pausa();
+    pr.feito += f.size; pr.n++; pr.ms += item.ms;
+    desenhaArquivos(); mostraProgresso(botao, itens[pr.n] ? itens[pr.n][0] : null, 0, pr.n < pr.qtd ? null : 'Conferindo e calculando…'); await pausa();
   }
   $('#carregando').style.display = 'none';
-  $('#progTx').textContent = 'Conferindo e calculando…'; await pausa();
   carregaMemoria(); recalcula();
-  mostraProgresso(null, 0);
-  const lidos = estado.arquivos.filter(a => !a.lendo), ruins = lidos.filter(a => a.tipo === 'ilegivel' || a.tipo === 'desconhecido').length;
-  $('#progTx').textContent = `${lidos.length} arquivo(s) lido(s)${ruins ? ` · ${ruins} não reconhecido(s)` : ' · todos reconhecidos'} · ${(lidos.reduce((s, a) => s + (a.ms || 0), 0) / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s`;
+  pr.ativo = false;
+  const meus = itens.map(([, i]) => i), ruins = meus.filter(a => a.tipo === 'ilegivel' || a.tipo === 'desconhecido' || TIPO_BOTAO[a.tipo] !== botao).length;
+  mostraProgresso(botao, null, 0, `${pr.qtd} lido(s) em ${(pr.ms / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s${ruins ? ` · ${ruins} com problema` : ' · todos reconhecidos'}`);
+  if (ruins) $('#pb-' + botao).classList.remove('fim');
 }
 
 function rotulo(a) {
@@ -2608,8 +2645,21 @@ function desenha() {
   $('#btnGerar').classList.toggle('alerta', !!(pode && nPend));
 }
 
+const ROTULO_DEC = { auxta: 'CRPA do recesso', depara: 'De-para de posto', semfat: 'Mês sem faturamento', duplicado: 'Mês em duas abas', periodo: 'Período do TA', papel: 'Papel da aba' };
+function desenhaDecisoes(b) {
+  const ks = Object.keys(estado.respostas); if (!ks.length) return;
+  const card = el('div', { class: 'card dec' }, el('h3', {}, `Decisões já tomadas (${ks.length})`), el('p', { class: 'sub' }, 'Ficam guardadas neste navegador para o mesmo CNPJ. "Mudar" faz o robô perguntar de novo.'));
+  for (const k of ks) {
+    const [tipo, ...resto] = k.split(':');
+    card.append(el('div', { class: 'decl' }, el('span', { class: 'dk' }, (ROTULO_DEC[tipo] || tipo) + (resto.length ? ': ' + resto.join(':').replace('|', ' · ') : '')),
+      el('b', {}, String(estado.respostas[k]).replace('|', ' a ')),
+      el('button', { class: 'bt mini', onclick: () => { delete estado.respostas[k]; salvaMemoria(); recalcula(); } }, 'Mudar')));
+  }
+  b.append(card);
+}
 function desenhaPendencias(R, errosSemPerg, perg) {
   const b = $('#blocoPend'); b.innerHTML = '';
+  if (R && !errosSemPerg.length && !perg.length && Object.keys(estado.respostas).length) { b.append(el('div', { class: 'sec' }, 'Decisões', el('span', { class: 'lin' }))); desenhaDecisoes(b); return; }
   if (!R || (!errosSemPerg.length && !perg.length)) return;
   const card = el('div', { class: 'card pend' }, el('h3', {}, `Para conferir (${errosSemPerg.length + perg.length})`),
     el('p', { class: 'sub' }, 'Nada aqui impede o download. Onde há sugestão, o robô já calculou com ela; confirme ou troque.'));
@@ -2617,6 +2667,7 @@ function desenhaPendencias(R, errosSemPerg, perg) {
   for (const p of perg.filter(x => !x.provisoria)) card.append(pergunta(p));
   for (const p of perg.filter(x => x.provisoria)) card.append(pergunta(p));
   b.append(el('div', { class: 'sec' }, 'O que conferir', el('span', { class: 'lin' })), card);
+  desenhaDecisoes(b);
 }
 function pergunta(p) {
   const box = el('div', { class: 'perg' + (p.provisoria ? ' prov' : '') }, el('div', {}, p.provisoria ? el('span', { class: 'selo' }, 'usando a sugestão') : el('span', { class: 'selo v' }, 'sem resposta'), p.texto));
@@ -2627,7 +2678,9 @@ function pergunta(p) {
     box.append(el('div', { class: 'acoes' }, sel, el('button', { class: 'bt', onclick: () => sel.value && responde(sel.value) }, 'Confirmar'), p.sugestao ? el('span', { class: 'sug' }, 'sugestão do robô: ' + p.sugestao) : null));
   } else if (p.tipo === 'confirma') box.append(el('div', { class: 'acoes' }, el('button', { class: 'bt', onclick: () => responde(p.opcoes[0]) }, 'Confirmar: mês sem faturamento')));
   else if (p.tipo === 'periodo') {
-    const i1 = el('input', { type: 'date' }), i2 = el('input', { type: 'date' }); const br = v => v ? v.split('-').reverse().join('/') : '';
+    const iso = v => { const m = String(v || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+    const [s1, s2] = String(p.sugestao || '').split('|');
+    const i1 = el('input', { type: 'date', value: iso(s1) || null }), i2 = el('input', { type: 'date', value: iso(s2) || null }); const br = v => v ? v.split('-').reverse().join('/') : '';
     box.append(el('div', { class: 'acoes' }, 'Início', i1, 'Fim', i2, el('span', { class: 'sug' }, 'fim vazio = em diante'), el('button', { class: 'bt', onclick: () => i1.value && responde(br(i1.value) + '|' + br(i2.value)) }, 'Confirmar')));
   } else if (p.tipo === 'escolha') {
     const nome = 'r' + Math.random().toString(36).slice(2);
