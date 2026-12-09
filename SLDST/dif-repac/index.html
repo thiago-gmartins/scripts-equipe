@@ -253,7 +253,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   else root.DR = factory(root.XLSX, null);
 })(typeof self !== 'undefined' ? self : this, function (XLSX, nodeCrypto) {
   'use strict';
-  const VERSAO_ROBO = '1.3.4';
+  const VERSAO_ROBO = '1.4.0';
   const VERSAO_FORMATO = '1.0';
 
   // ------------------------------------------------------------------ utilidades
@@ -426,11 +426,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     try {
       if (tipo === 'custos') Object.assign(info, leCustos(nome, bytes, nomes, z));
       else if (tipo === 'liquidacao') Object.assign(info, leLiquidacao(bytes, nomes, z));
-      else if (tipo === 'dif') Object.assign(info, leDifAnterior(bytes, z));
+      else if (tipo === 'dif') Object.assign(info, leDifAnterior(bytes, z, nomes));
       else {
         const fat = leFAT(nome, bytes);
         const ref = referenciaDeDif(fat.wb);
-        if (ref.length) Object.assign(info, { tipo: 'dif', decisoes: [], depara: [], config: {}, referencia: ref, referenciaTotal: r2(ref.reduce((t, x) => t + x.dif, 0)) });
+        if (ref.length) Object.assign(info, { tipo: 'dif', decisoes: [], depara: [], config: {}, referencia: ref, referenciaTotal: r2(ref.reduce((t, x) => t + x.dif, 0)), linhasDif: linhasDaDif(fat.wb) });
         else if (fat.abasFat.length) { const wb = fat.wb; delete fat.wb; Object.assign(info, fat); Object.defineProperty(info, 'wb', { value: wb, enumerable: false, configurable: true, writable: true }); Object.defineProperty(info, 'bytes', { value: bytes, enumerable: false, configurable: true, writable: true }); }
         else info.tipo = 'desconhecido';
       }
@@ -587,6 +587,35 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     return out;
   }
 
+  // linhas das abas de mês de uma Dif já feita (do robô ou à mão): posto, município, período e diferença
+  function linhasDaDif(wb) {
+    const out = [];
+    if (!wb) return out;
+    for (const aba of wb.SheetNames) {
+      const ws = wb.Sheets[aba]; if (!ws || !ws['!ref']) continue;
+      const cab = achaLinha(ws, c => c.some(x => x.startsWith('posto de trabalho')) && c.some(x => x.startsWith('diferenca a faturar')), 15, 80);
+      if (!cab) continue;
+      const ci = t => cab.cells.findIndex(t) + 1;
+      const cp = ci(x => x.startsWith('posto de trabalho')), cl = ci(x => x.startsWith('localidade') || x.startsWith('municipio')), cd = ci(x => x.startsWith('diferenca a faturar'));
+      if (!cp || !cl || !cd) continue;
+      let per = null;
+      for (let r = 1; r < cab.linha; r++) for (let c = 1; c <= 4; c++) if (norm(txt(ws, r, c)).startsWith('periodo referencia')) per = lePeriodo(txt(ws, r, c + 1)) || per;
+      if (!per) continue;
+      const f = faixa(ws), linhas = [];
+      for (let r = cab.linha + 1; r <= f.r2; r++) {
+        if (norm(txt(ws, r, 1)).startsWith('total')) break;
+        const posto = txt(ws, r, cp), loc = txt(ws, r, cl), v = val(ws, r, cd);
+        if (!posto || !loc || norm(posto).startsWith('posto de trabalho')) continue;
+        linhas.push({ r, posto, loc, dif: isNum(v) ? v : 0 });
+      }
+      if (!linhas.length) continue;
+      const nAba = norm(aba);
+      const abr = /interior|\bint\b|int\.?$/.test(nAba) ? 'Interior' : /capital|\bcap\b/.test(nAba) ? 'Capital' : '';
+      out.push({ aba, periodo: per, abrangencia: abr, linhas });
+    }
+    return out;
+  }
+
   // ------------------------------------------------------------------ Liquidação
   function leLiquidacao(bytes, nomes, z) {
     const aCad = nomes.find(n => /^0-\s*cadastro dos postos/i.test(n));
@@ -633,8 +662,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
 
   // ------------------------------------------------------------------ Dif anterior (aba Configuração)
-  function leDifAnterior(bytes, z) {
-    const wb = leAbas(bytes, z, ['Configuração'], {});
+  function leDifAnterior(bytes, z, nomes) {
+    const wb = leAbas(bytes, z, nomes && nomes.length ? nomes : ['Configuração'], {});
     const ws = wb.Sheets['Configuração'];
     const out = { tipo: 'dif', decisoes: [], depara: [], config: {} };
     const f = faixa(ws); let bloco = '';
@@ -647,6 +676,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       else if (bloco === '[DECISOES]') out.decisoes.push({ tipo: a, chave: b, resposta: c, quando: d });
       else if (bloco === '[CONTRATO]' && a === 'contrato') out.contrato = b;
     }
+    try { out.linhasDif = linhasDaDif(wb); } catch (e) { out.linhasDif = []; }
     return out;
   }
 
@@ -885,9 +915,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const cValEmp = allIdx(x => x.startsWith('valor por empregado'));
     const blocos = cDias.map((cd, i) => {
       const ate = i + 1 < cDias.length ? cDias[i + 1] - 1 : (cVT ? cVT - 1 : ultimaCol);
-      let rot = '';
-      for (let rr = L - 1; rr >= Math.max(1, L - 3) && !rot; rr--) for (let c = cd; c >= Math.max(1, cd - 3) && !rot; c--) { const t = txt(ws, rr, c); if (t && !norm(t).startsWith('periodo')) rot = t; }
-      return { colDias: num2col(cd), colIni: num2col(cd), colFim: num2col(ate), colValor: num2col(cValEmp.find(v => v > cd && v <= ate) || 0), rotulo: rot };
+      let rot = '', rotCel = null;
+      for (let rr = L - 1; rr >= Math.max(1, L - 3) && !rot; rr--) for (let c = cd; c >= Math.max(1, cd - 3) && !rot; c--) { const t = txt(ws, rr, c); if (t && !norm(t).startsWith('periodo')) { rot = t; rotCel = { r: rr, c }; } }
+      return { colDias: num2col(cd), colIni: num2col(cd), colFim: num2col(ate), colValor: num2col(cValEmp.find(v => v > cd && v <= ate) || 0), rotulo: rot, rotuloCel: rotCel };
     });
     if (!blocos.length) blocos.push({ colDias: '', colIni: 'A', colFim: num2col(cVT ? cVT - 1 : ultimaCol), colValor: num2col(cValEmp[0] || 0), rotulo: '' });
     const refsObj = Object.fromEntries(Object.entries(refs).map(([k, v]) => [k, [...v].sort((a, b) => col2num(a) - col2num(b))]));
@@ -1796,6 +1826,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     for (const a of abas) { const n = (a.correcoes || []).filter(k => /^SOMASES/.test(k.motivo)).length; if (n && a.papel !== 'ignorar') alerta('aviso', 'FORMULA', `"${a.aba}" (${a.arquivo}): ${n} fórmula(s) com SOMASES sem o critério do posto (somavam todos os postos da localidade). Corrigidas na Dif, com registro no Painel de conferências.`, a.arquivo); }
     const valorLinks = [...new Set(abas.flatMap(a => (a.mapa || []).filter(m => m.tipo === 'VALOR').map(m => m.aba)))];
     if (valorLinks.length) alerta('aviso', 'VALOR', `Fórmulas que citam ${valorLinks.map(x => `"${x}"`).join(', ')} viram valores fixos (essas abas não vão para a Dif).`);
+    const imrs = [...new Set(abas.flatMap(a => (a.mapa || []).filter(m => m.tipo === 'AUX' && ehIMR(m.aba)).map(m => m.aba)))];
+    if (imrs.length) alerta('aviso', 'IMR', `Fator de qualidade (IMR): as fórmulas que liam a aba ${imrs.map(x => `"${x}"`).join(', ')} entram com o valor do FAT (colado), sem a fórmula; a aba IMR vai só com os valores.`);
 
     // passes de cópia: um por arquivo (separa se a mesma tabela de preço precisar de TAs diferentes)
     const passes = [];
@@ -1885,15 +1917,74 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       if (nErr && a.papel === 'faturado') alerta('aviso', 'PREVISTO', `${a.destino || a.aba}: ${nErr} linha(s) sem valor previsto (fórmula que o robô não conseguiu calcular). A macro calcula no Excel; confira o Painel de conferências.`, a.arquivo);
     }
     diag.ms = Date.now() - t0;
+    // ---------- Dif anterior: posto e município já calculados no mesmo período têm a diferença zerada nesta Dif
+    for (const a of abas) for (const l of a.linhas) delete l.retirada;
+    const nDia = (y, m, d) => y * 10000 + m * 100 + d;
+    const diasDe = (ini, fim) => {        // dias comerciais (1 a 30) de ini a fim
+      const s = []; let y = ini.y, m = ini.m, d = Math.min(30, ini.d); const ate = nDia(fim.y, fim.m, Math.min(30, fim.d));
+      for (let i = 0; i < 4000 && nDia(y, m, d) <= ate; i++) { s.push(nDia(y, m, d)); if (d >= 30) { d = 1; if (m === 12) { m = 1; y++; } else m++; } else d++; }
+      return s;
+    };
+    const dataDia = n => `${pad2(n % 100)}/${pad2(Math.floor(n / 100) % 100)}/${Math.floor(n / 10000)}`;
+    const reais = v => r2(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    for (const d of difs.filter(x => x.linhasDif && x.linhasDif.length)) {
+      const cob = new Map();     // posto/município -> [{aba, dif, dias}]
+      for (const t of d.linhasDif) {
+        const soma = new Map();
+        for (const l of t.linhas) { const k = chave(l.loc, l.posto); soma.set(k, (soma.get(k) || 0) + l.dif); }
+        const dias = new Set(diasDe(t.periodo.ini, t.periodo.fim));
+        for (const [k, v] of soma) if (Math.abs(v) >= 0.005) (cob.get(k) || cob.set(k, []).get(k)).push({ aba: t.aba, dif: r2(v), dias });
+      }
+      if (!cob.size) continue;
+      const achados = [];
+      for (const a of ordAbas) {
+        const diasA = diasDe(a.periodo.ini, a.periodo.fim);
+        for (const l of a.linhas) {
+          if (l.previsto == null || l.faturado == null) continue;
+          const nk = normPosto(l.posto);
+          const lst = cob.get(chave(l.localidade, l.posto)) || (depara.has(nk) ? cob.get(chave(l.localidade, depara.get(nk))) : null);
+          if (!lst) continue;
+          const cobertos = new Set(), abasAnt = new Map();
+          for (const x of lst) { let usa = false; for (const dd of diasA) if (x.dias.has(dd)) { cobertos.add(dd); usa = true; } if (usa) abasAnt.set(x.aba, x.dif); }
+          if (cobertos.size) achados.push({ a, l, total: cobertos.size === diasA.length, cobertos, diasA, abasAnt });
+        }
+      }
+      if (!achados.length) continue;
+      const iguais = ordAbas.filter(a => d.linhasDif.some(t => mesChave(t.periodo.ini) === mesChave(a.periodo.ini) && t.periodo.ini.d === a.periodo.ini.d)).length;
+      const nAbas = new Set(achados.map(x => x.a)).size;
+      const modo = pergunta({ id: `difanterior:${d.nome}`, tipo: 'escolha', texto: `A Dif "${d.nome}" já calculou posto e município em períodos que também estão nesta Dif (${nAbas} aba(s)). Ela é a Dif anterior, já paga, ou a mesma Dif, só para comparar?`,
+        opcoes: ['retirar o que já foi calculado', 'só comparar (é a mesma Dif)'], sugestao: iguais >= Math.max(1, ordAbas.length / 2) ? 'só comparar (é a mesma Dif)' : 'retirar o que já foi calculado' });
+      if (!modo || !/^retirar/.test(modo)) continue;
+      const grupos = new Map();
+      for (const x of achados) {
+        const k = `${x.a.destino}|${chave(x.l.localidade, x.l.posto)}`;
+        const g = grupos.get(k) || grupos.set(k, { a: x.a, posto: x.l.posto, loc: x.l.localidade, n: 0, valor: 0, parcial: 0, cobertos: 0, dias: x.diasA.length, abasAnt: new Map() }).get(k);
+        for (const [ab, v] of x.abasAnt) g.abasAnt.set(ab, v);
+        if (x.total && !x.l.retirada) { x.l.retirada = { arquivo: d.nome, abas: [...x.abasAnt.keys()] }; g.n++; g.valor += x.l.previsto - r2(x.l.faturado); }
+        else if (!x.total) { g.parcial++; g.cobertos = Math.max(g.cobertos, x.cobertos.size); g.faixa = [...x.cobertos].sort(); }
+      }
+      for (const g of grupos.values()) {
+        const ant = [...g.abasAnt].map(([ab, v]) => `aba "${ab}", R$ ${reais(v)}`).join('; ');
+        if (g.n) alerta('aviso', 'JAPAGO', `${g.a.destino}: "${g.posto}" (${g.loc}) já foi calculado na Dif anterior "${d.nome}" (${ant}). A diferença foi zerada nesta Dif em ${g.n} linha(s): R$ ${reais(g.valor)} retirados.`, d.nome);
+        if (g.parcial) alerta('aviso', 'JAPAGOPARC', `${g.a.destino}: "${g.posto}" (${g.loc}) aparece na Dif anterior "${d.nome}" (${ant}) só em parte do período (${g.cobertos} de ${g.dias} dias, ${dataDia(g.faixa[0])} a ${dataDia(g.faixa[g.faixa.length - 1])}). Não foi zerado; confira.`, d.nome);
+      }
+    }
+    for (const a of abas) {
+      if (!a.previsto || !a.linhas.some(l => l.retirada)) continue;
+      let dif = 0, ret = 0;
+      for (const l of a.linhas) { if (l.previsto == null || l.faturado == null) continue; if (l.retirada) ret += l.previsto - r2(l.faturado); else dif += l.previsto - r2(l.faturado); }
+      a.previsto.dif = r2(dif); a.previsto.retirado = r2(ret);
+    }
     if (diag.funcoes.size) alerta('aviso', 'FUNCAO', `Funções do FAT que o robô ainda não calcula: ${[...diag.funcoes].join(', ')}. O previsto pode ficar diferente do Excel.`);
     const prev = { dif: 0, capital: 0, interior: 0, repactuado: 0, completo: true };
     for (const a of abas.filter(x => x.papel === 'faturado')) {
       if (!a.previsto) { prev.completo = false; continue; }
       if (a.previsto.erros) prev.completo = false;
-      prev.dif += a.previsto.dif; prev.repactuado += a.previsto.repactuado;
+      prev.dif += a.previsto.dif; prev.repactuado += a.previsto.repactuado; prev.retirado = (prev.retirado || 0) + (a.previsto.retirado || 0);
       if (a.abrangencia === 'Capital') prev.capital += a.previsto.dif; else prev.interior += a.previsto.dif;
     }
     for (const k of ['dif', 'capital', 'interior', 'repactuado']) prev[k] = r2(prev[k]);
+    if (prev.retirado) prev.retirado = r2(prev.retirado); else delete prev.retirado;
     const totalFaturado = r2(ordAbas.reduce((s, a) => s + a.somaFaturado, 0));
     // comparação com uma Dif já feita (validada) carregada no botão "Dif anterior"
     const refDif = difs.find(d => d.referencia && d.referencia.length);
@@ -2042,6 +2133,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   // ==================================================================================
   const AZUL_CAB = 'FFDDEBF7', AMARELO = 'FFFFF2CC', CINZA = 'FFF2F2F2';
   const FMT_RS = '#,##0.00';
+  const ehIMR = n => /\bimr\b/.test(norm(n));
   const qAba = n => "'" + String(n).replace(/'/g, "''") + "'!";
 
   // percorre as referências de uma fórmula (fora de textos entre aspas) e deixa trocar cada uma
@@ -2141,7 +2233,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             const f = cell.formula;
             const cache = valido(v.result !== undefined ? v.result : null);
             let nf = f && reescreve ? reescreve(f, r, c) : f;
-            if (nf == null) { congeladas++; dc.value = cache && typeof cache === 'object' && cache.error ? null : cache; }
+            if (nf == null) {
+              congeladas++;
+              let vv = cache && typeof cache === 'object' && cache.error ? null : cache;
+              if (vv == null && resultado) { const x = valido(resultado(r, c)); if (x != null && !isErr(x)) vv = x; }
+              dc.value = vv;
+            }
             else {
               contFormulas++;
               let res = resultado ? valido(resultado(r, c)) : undefined; if (res === null) res = undefined;
@@ -2185,8 +2282,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const ctx = a.fat && a.fat.wb ? criaContexto(a.fat.wb, avaliar, virt, diagX, trocasDe([a, ...apoiosArq])) : null;
       const sheetWb = a.fat && a.fat.wb;
       const valorCache = (aba, ref) => { const ws2 = sheetWb && sheetWb.Sheets[aba]; const x = ws2 && ws2[ref.replace(/\$/g, '')]; return x ? x.v : null; };
-      let congeladasRef = 0;
+      let congeladasRef = 0, congeladasIMR = 0;
       const reescreve = (f, r, c) => {
+        let imr = false;
         const k = corr.get(num2col(c) + r);
         if (k) { const de = k.de.replace(/^=/, ''); if (k.modo === 'TODA' && ('=' + f) === k.de) f = k.para.replace(/^=/, ''); else if (k.modo === 'FIM' && f.endsWith(k.de)) f = f.slice(0, -k.de.length) + k.para; void de; }
         let congela = false;
@@ -2206,15 +2304,33 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             return montaRef(qAba(m.destino), mapPonta(ref.a, fc), ref.b && mapPonta(ref.b, fc));
           }
           if (m.tipo === 'FAT') { const cv2 = insercao.get(m.destino); const fc = cv2 ? (x => x > cv2 ? x + 2 : x) : (x => x); return montaRef(qAba(m.destino), mapPonta(ref.a, fc), ref.b && mapPonta(ref.b, fc)); }
-          if (m.tipo === 'AUX') return montaRef(qAba(m.destino), ref.a, ref.b);
+          if (m.tipo === 'AUX') { if (ehIMR(alvo)) { congela = true; imr = true; return null; } return montaRef(qAba(m.destino), ref.a, ref.b); }
           if (m.tipo === 'VALOR') { if (!ref.b) { congeladasRef++; return literal(valorCache(alvo, ref.a)); } congela = true; return null; }
           congela = true; return null;
         });
+        if (congela && imr) congeladasIMR++;
         return congela ? null : nf;
       };
       const resultado = ctx ? (r, c) => { try { const v = ctx.cel(a.aba, r, c); return typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean' ? v : undefined; } catch (e) { return undefined; } } : null;
       const st = copiaAba(src, ws, { colMap, reescreve, resultado });
-      L('Abas de mês', `${a.destino} ← ${a.arquivo} · ${a.aba}: ${st.contFormulas} fórmulas, ${st.congeladas} viraram valor fixo, ${congeladasRef} referência(s) trocada(s) pelo valor do FAT`);
+      L('Abas de mês', `${a.destino} ← ${a.arquivo} · ${a.aba}: ${st.contFormulas} fórmulas, ${st.congeladas} viraram valor fixo${congeladasIMR ? ` (${congeladasIMR} do IMR, com o valor do FAT)` : ''}, ${congeladasRef} referência(s) trocada(s) pelo valor do FAT`);
+      // TAs do mês: linha abaixo do Período Referência e títulos dos blocos de colunas
+      if (a.periodo) {
+        const lst = tasNoPeriodo(a.periodo.ini, a.periodo.fim);
+        let rp = 0; for (let r = 1; r < a.linhaCab; r++) if (norm(textoDe(ws.getCell(r, 1).value)).startsWith('periodo referencia')) { rp = r; break; }
+        if (lst.length && rp && rp + 1 < a.linhaCab && textoDe(ws.getCell(rp + 1, 1).value) === '' && textoDe(ws.getCell(rp + 1, 2).value) === '') {
+          const ca = ws.getCell(rp + 1, 1), cb = ws.getCell(rp + 1, 2);
+          ca.style = Object.assign({}, ws.getCell(rp, 1).style); cb.style = Object.assign({}, ws.getCell(rp, 2).style);
+          ca.value = lst.length > 1 ? 'Termos Aditivos:' : 'Termo Aditivo:'; cb.value = textoTAs(lst);
+        }
+        const y = a.periodo.ini.y, m = a.periodo.ini.m;
+        for (const b of (a.blocos || [])) {
+          if (!b.rotuloCel || b.d1 == null || !leDiasDoBloco(b.rotulo, y, m)) continue;
+          const d2 = b.d2 >= 30 ? diasDoMes(y, m) : b.d2;
+          const lb2 = tasNoPeriodo({ y, m, d: b.d1 }, { y, m, d: d2 });
+          if (lb2.length) ws.getCell(b.rotuloCel.r, colMap(b.rotuloCel.c)).value = textoTAs(lb2);
+        }
+      }
       // colunas novas: faturado e diferença
       if (cv) {
         const cF = cv + 1, cD = cv + 2, LV = num2col(cv), LF = num2col(cF), LD = num2col(cD);
@@ -2237,6 +2353,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           const fv = r2(l.faturado);
           const cfc = ws.getCell(l.r, cF), cdc = ws.getCell(l.r, cD);
           cfc.value = fv; cfc.style = estiloNum;
+          if (l.retirada) {
+            cdc.value = 0;
+            cdc.style = Object.assign({}, estiloNum, { fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFCE4D6' } } });
+            cdc.note = `Zerado: posto e município já calculados no mesmo período na Dif anterior "${l.retirada.arquivo}" (${l.retirada.abas.join(', ')}). Sem a retirada seria R$ ${r2(l.previsto - fv).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.`;
+            somaF += fv; continue;
+          }
           const dif = l.previsto != null ? r2(l.previsto - fv) : undefined;
           cdc.value = dif === undefined ? { formula: `${LV}${l.r}-${LF}${l.r}` } : { formula: `${LV}${l.r}-${LF}${l.r}`, result: dif };
           cdc.style = estiloNum;
@@ -2294,7 +2416,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       rr++; vnf.getCell(rr, 1).value = loc;
       faturadas.forEach((a, i) => {
         const q = qAba(a.destino), g = a._gera, cl = a.colLocalidade;
-        const v = r2(a.linhas.filter(l => l.localidade.trim() === loc && l.previsto != null && l.faturado != null).reduce((s, l) => s + r2(l.previsto - r2(l.faturado)), 0));
+        const v = r2(a.linhas.filter(l => l.localidade.trim() === loc && l.previsto != null && l.faturado != null && !l.retirada).reduce((s, l) => s + r2(l.previsto - r2(l.faturado)), 0));
         vnf.getCell(rr, 2 + i).value = { formula: `SUMIFS(${q}$${g.LD}$${a.primeira}:$${g.LD}$${a.ultima},${q}$${cl}$${a.primeira}:$${cl}$${a.ultima},$A${rr})`, result: v };
         vnf.getCell(rr, 2 + i).numFmt = FMT_RS;
       });
@@ -2331,11 +2453,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     chk('Soma do faturado das abas = soma lida pelo robô nos FATs', REF_TOT.fat, R.totalFaturado);
     chk('Diferença por localidade = diferença por aba (Valor Notas Fiscais)', REF_LOC, REF_TOT.dif);
     if (P.completo) chk('Diferença total = prevista pelo robô', REF_TOT.dif, P.dif);
-    for (const abr of Object.keys(refsTipo)) chk(`Tipo de serviço ${abr}: Valor Notas Fiscais − soma dos tipos`, refsTipo[abr], 0);
+    for (const abr of Object.keys(refsTipo)) { chk(`Tipo de serviço ${abr}: Valor Notas Fiscais − soma dos tipos`, refsTipo[abr].tipo, 0); chk(`Tipo de serviço ${abr}: Valor Notas Fiscais − soma das localidades`, refsTipo[abr].loc, 0); }
     for (const a of faturadas) if (a.previsto && !a.previsto.erros) chk(`Diferença da aba ${a.destino} = prevista pelo robô`, `${qAba(a.destino)}${a._gera.LD}${a._gera.lt}`, a.previsto.dif);
     for (const a of faturadas) { pn.getCell(rp, 1).value = `Sem erro de fórmula na aba ${a.destino}`; pn.getCell(rp, 2).value = { formula: `SUMPRODUCT(--ISERROR(${qAba(a.destino)}$A$${a.primeira}:$${a._gera.LD}$${a.ultima}))` }; pn.getCell(rp, 3).value = 0; pn.getCell(rp, 4).value = { formula: `IF(B${rp}=0,"✔","✖")` }; pn.getCell(rp, 4).alignment = { horizontal: 'center' }; rp++; }
     rp++;
     [['Diferença a faturar – Capital', REF_TOT.cap, P.capital], ['Diferença a faturar – Interior', REF_TOT.int, P.interior], ['Diferença a faturar – Total', REF_TOT.dif, P.dif]].forEach(([t, f, v]) => { pn.getCell(rp, 1).value = t; pn.getCell(rp, 2).value = { formula: f, result: v }; pn.getCell(rp, 2).numFmt = FMT_RS; pn.getRow(rp).font = { bold: true }; rp++; });
+    if (P.retirado) { pn.getCell(rp, 1).value = 'Retirado por já constar na Dif anterior (não entra no total acima)'; pn.getCell(rp, 2).value = P.retirado; pn.getCell(rp, 2).numFmt = FMT_RS; pn.getCell(rp, 1).font = { italic: true }; rp++; }
     rp++;
     pn.getCell(rp, 1).value = 'Avisos do robô'; pn.getCell(rp, 1).font = { bold: true }; rp++;
     linhaCab(pn, rp, ['Mensagem', 'Código', 'Nível', 'Referência']); rp++;
@@ -2351,7 +2474,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const tab = R.tabelaTA.get(t);
       [['Empresa:', C.empresa], ['CNPJ:', C.cnpj], ['Contratação:', C.contratacao], ['Contrato:', C.contrato], ['Termo Aditivo:', t.nome], ['Planilha de custos:', t.arquivo]].forEach(([k, v], i) => { ws.getCell(i + 1, 1).value = k; ws.getCell(i + 1, 1).font = { bold: true }; ws.getCell(i + 1, 2).value = v; });
       const hl = lp ? lp.linhaCab : 7;
-      const escreve = (lay, linhas, des, titulo) => {
+      const escreve = (lay, linhas, des, titulo, totais) => {
         if (!lay) return;
         const cols = lay.colunas.filter(x => x.papel !== 'lote' || des === 0);
         if (titulo) ws.getCell(hl - 2, col2num(cols[0].col) + des).value = titulo;
@@ -2364,8 +2487,20 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             if (typeof v === 'number' && !['qtdPostos', 'qtdEmp', 'empPosto', 'lote'].includes(k.papel)) d.numFmt = FMT_RS;
           }
         });
+        if (totais && linhas.length) {
+          const rt = hl + 2 + linhas.length;
+          const kp = cols.find(k => k.papel === 'posto') || cols.find(k => k.papel === 'localidade');
+          if (kp) { const c = ws.getCell(rt, col2num(kp.col) + des); c.value = 'Total'; c.font = { bold: true }; c.border = { top: { style: 'thin' } }; }
+          for (const k of cols) {
+            if (!totais.includes(k.papel)) continue;
+            const cc = col2num(k.col) + des, LL = num2col(cc), d = ws.getCell(rt, cc);
+            const soma = linhas.reduce((s, x) => s + (isNum(x[k.papel]) ? x[k.papel] : 0), 0);
+            d.value = { formula: `SUM(${LL}${hl + 2}:${LL}${rt - 1})`, result: ['qtdPostos', 'qtdEmp'].includes(k.papel) ? soma : r2(soma) };
+            d.font = { bold: true }; d.border = { top: { style: 'thin' } }; if (!['qtdPostos', 'qtdEmp'].includes(k.papel)) d.numFmt = FMT_RS;
+          }
+        }
       };
-      escreve(lp, tab.postos, 0, null);
+      escreve(lp, tab.postos, 0, null, ['valorTotal', 'qtdPostos', 'qtdEmp', 'totalSemHE']);
       escreve(lb, tab.benef, desloc, `Benefícios – planilha de custos "${t.arquivo}"`);
       escreve(lh, tab.he, deslocH, `Hora extra – planilha de custos "${t.arquivo}"`);
       ws.getRow(hl).height = 45;
@@ -2381,7 +2516,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     for (const x of (R.auxCopias || [])) {
       const wbE = await livro(x.arquivo); const src = wbE.getWorksheet(x.aba); if (!src) continue;
       const ws = dest.addWorksheet(x.destino);
-      const reescreve = f => { let congela = false; const nf = reescreveFormula(f, ref => { if (ref.aba == null || ref.aba === x.aba) return ref.aba ? montaRef(qAba(x.destino), ref.a, ref.b) : null; congela = true; return null; }); return congela ? null : nf; };
+      const soValores = ehIMR(x.aba);
+      const reescreve = f => { if (soValores) return null; let congela = false; const nf = reescreveFormula(f, ref => { if (ref.aba == null || ref.aba === x.aba) return ref.aba ? montaRef(qAba(x.destino), ref.a, ref.b) : null; congela = true; return null; }); return congela ? null : nf; };
       const st = copiaAba(src, ws, { reescreve });
       if (x.sobre) {
         for (const [rc, v] of x.sobre) { const [r, c] = rc.split(',').map(Number); const d = ws.getCell(r, c); d.value = v; d.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AMARELO } }; }
@@ -2397,7 +2533,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     let rc = 4;
     const bloco = (nome, linhas, cab) => { cf.getCell(rc, 1).value = `[${nome}]`; cf.getCell(rc, 1).font = { bold: true }; if (cab) cab.forEach((h, i) => { cf.getCell(rc, 2 + i).value = h; cf.getCell(rc, 2 + i).font = { bold: true }; }); rc++; for (const l of linhas) { l.forEach((v, i) => { cf.getCell(rc, 1 + i).value = v == null ? '' : String(v); }); rc++; } rc++; };
     bloco('CONTRATO', [['contrato', C.contrato], ['empresa', C.empresa], ['cnpj', C.cnpj], ['contratacao', C.contratacao], ['inicio', iso(C.inicio)], ['fim', iso(C.fim)], ['abrangencia', C.abrangencia], ['previsto_dif', numTxt(P.dif)]]);
-    const cfg = Object.assign({ regra_imr: 'segue a fórmula de IMR do FAT', correcoes: 'abas de correção entram como apoio', hora_extra: 'planilha de custos', desconto_novo: 'entra com aviso', formula_fora_padrao: 'corrigir com aviso' }, opcoes.config || {});
+    const cfg = Object.assign({ regra_imr: 'valor do FAT (colado, sem a fórmula da aba IMR)', correcoes: 'abas de correção entram como apoio', hora_extra: 'planilha de custos', desconto_novo: 'entra com aviso', formula_fora_padrao: 'corrigir com aviso', dif_anterior: 'zera posto e município já calculados no mesmo período, com aviso' }, opcoes.config || {});
     bloco('CONFIG', Object.entries(cfg));
     bloco('DEPARA', R.depara.map(d => [d.fat, d.ta, d.origem]), ['nome no TA', 'origem']);
     bloco('TIPOSERVICO', [...R.tipoServ.values()].map(v => [v.posto, v.cls, v.reinf]), ['classificação', 'Código Tipo de Serviço']);
@@ -2419,6 +2555,20 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     return { buffer, nome, log };
 
     // -------- auxiliares internos
+    function textoDe(v) { if (v == null) return ''; if (typeof v === 'object') { if (v.richText) return v.richText.map(x => x.text).join(''); if (v.result != null) return String(v.result); return ''; } return String(v).trim(); }
+    function tasNoPeriodo(ini, fim) {      // TAs (reais, sem os proporcionais) que valem entre ini e fim, dentro do período da Dif
+      const nD = o => o.y * 10000 + o.m * 100 + o.d;
+      let a0 = nD(ini), a1 = nD(fim);
+      if (C.inicio) a0 = Math.max(a0, nD(C.inicio)); if (C.fim) a1 = Math.min(a1, nD(C.fim));
+      const out = [];
+      for (const t of R.tas) { if (t.misto || !t.inicio) continue; const i0 = Math.max(a0, nD(t.inicio)), i1 = Math.min(a1, t.fim ? nD(t.fim) : 99999999); if (i0 <= i1) out.push({ t, ini: i0, fim: i1 }); }
+      return out;
+    }
+    function textoTAs(lst) {
+      const dt = n => `${pad2(n % 100)}/${pad2(Math.floor(n / 100) % 100)}/${Math.floor(n / 10000)}`;
+      const it = lst.map(x => `${x.t.codigo} (${x.ini === x.fim ? dt(x.ini) : dt(x.ini) + ' a ' + dt(x.fim)})`);
+      return it.length > 1 ? it.slice(0, -1).join(', ') + ' e ' + it[it.length - 1] : it[0];
+    }
     function rotuloAba(a) { return `${pad2(a.periodo.ini.m)}/${a.periodo.ini.y}` + (a.periodo.ini.d !== 1 || (!a.periodo.fim30 && a.periodo.fim.d < 28) ? ` (${a.periodo.ini.d} a ${a.periodo.fim.d})` : ''); }
     function cabecalho(ws, titulo) {
       ws.getCell('A1').value = C.empresa; ws.getCell('A1').font = { bold: true };
@@ -2431,56 +2581,61 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       cabecalho(ws, 'Conciliação por tipo de serviço – ' + abr);
       const postos = [...R.tipoServ.values()].map(v => ({ posto: v.posto, cls: v.cls, tipo: v.reinf || v.cls || '(sem tipo)' }));
       const tipos = [...new Set(postos.map(p => p.tipo))];
-      const nT = tipos.length, nP = postos.length, nM = fats.length;
-      const q1 = 6, q2 = q1 + nT + 5, q3 = q2 + nT + 5, q4 = q3 + nT + 5, q5 = q4 + nT + 5, cadIni = q5 + 2, cadFim = cadIni + nP - 1, q6 = cadFim + 4;
-      const cadB = `$B$${cadIni}:$B$${cadFim}`, cadD = `$D$${cadIni}:$D$${cadFim}`;
+      const locs = [...new Set(fats.flatMap(a => a.linhas.map(l => l.localidade.trim())).filter(Boolean))];
+      const nT = tipos.length, nP = postos.length, nM = fats.length, nL = locs.length;
+      const q1 = 6, q2 = q1 + nT + 5;
       const titulo = (r, t) => { ws.getCell(r, 2).value = t; ws.getCell(r, 2).font = { bold: true, color: { argb: 'FF1F3864' } }; };
       const cab = (r, hs) => hs.forEach((h, i) => { const c = ws.getCell(r, 2 + i); c.value = h; c.font = { bold: true }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AZUL_CAB } }; c.alignment = { wrapText: true, vertical: 'middle' }; });
-      // quadro 5: cadastro
-      titulo(q5, 'Quadro 5 – Cadastro: posto × tipo de serviço (fonte: Liquidação, abas 0- Cadastro dos Postos e 2- Dados Faturamento)');
-      cab(q5 + 1, ['Posto (como no FAT)', 'Classificação', 'Código Tipo de Serviço']);
-      postos.forEach((p, i) => { ws.getCell(cadIni + i, 2).value = p.posto; ws.getCell(cadIni + i, 3).value = p.cls; ws.getCell(cadIni + i, 4).value = p.tipo; });
-      // valores calculados (para gravar o resultado)
+      const negrito = (r, c1, c2) => { for (let c = c1; c <= c2; c++) { const x = ws.getCell(r, c); x.font = { bold: true }; x.border = { top: { style: 'thin' } }; } };
+      // cadastro posto × tipo de serviço: colunas ocultas à direita, usadas pelas fórmulas da totalização
+      const cP = Math.max(3 + nM, 5) + 3, cadIni = 7, cadFim = cadIni + nP - 1;
+      const LP = num2col(cP), LT = num2col(cP + 2);
+      ws.getCell(cadIni - 1, cP).value = 'Posto (como no FAT)'; ws.getCell(cadIni - 1, cP + 1).value = 'Classificação'; ws.getCell(cadIni - 1, cP + 2).value = 'Código Tipo de Serviço';
+      postos.forEach((p, i) => { ws.getCell(cadIni + i, cP).value = p.posto; ws.getCell(cadIni + i, cP + 1).value = p.cls; ws.getCell(cadIni + i, cP + 2).value = p.tipo; });
+      for (let c = cP; c <= cP + 2; c++) ws.getColumn(c).hidden = true;
+      const cadB = `$${LP}$${cadIni}:$${LP}$${Math.max(cadIni, cadFim)}`, cadD = `$${LT}$${cadIni}:$${LT}$${Math.max(cadIni, cadFim)}`;
       const chaveTipo = new Map(postos.map(p => [normPosto(p.posto), p.tipo]));
-      const val = (a, med, t) => r2(a.linhas.filter(l => l.faturado != null && chaveTipo.get(normPosto(l.posto)) === t).reduce((s, l) => s + (med === 'FAT' ? r2(l.faturado) : med === 'VT' ? (l.previsto || 0) : (l.previsto != null ? l.previsto - r2(l.faturado) : 0)), 0));
-      const quadros = [[q2, 'Quadro 2 – Diferença a faturar por tipo de serviço e mês', 'DIF'], [q3, 'Quadro 3 – Valor repactuado por tipo de serviço e mês', 'VT'], [q4, 'Quadro 4 – Valor faturado por tipo de serviço e mês', 'FAT']];
-      const colTot = 3 + nM;
-      for (const [r0, tt, med] of quadros) {
-        titulo(r0, tt);
-        cab(r0 + 1, ['Tipo de serviço', ...fats.map(a => rotuloAba(a)), 'Total']);
-        tipos.forEach((t, i) => {
-          const r = r0 + 2 + i; ws.getCell(r, 2).value = t;
-          fats.forEach((a, j) => {
-            const g = a._gera, col = med === 'DIF' ? g.LD : med === 'VT' ? g.LV : g.LF, q = qAba(a.destino), cp = a.colPosto;
-            ws.getCell(r, 3 + j).value = { formula: `SUMPRODUCT(SUMIFS(${q}$${col}$${a.primeira}:$${col}$${a.ultima},${q}$${cp}$${a.primeira}:$${cp}$${a.ultima},${cadB})*(${cadD}=$B${r}))`, result: val(a, med, t) };
-          });
-          ws.getCell(r, colTot).value = { formula: `SUM(C${r}:${num2col(colTot - 1)}${r})` };
-        });
-        const rT = r0 + 2 + nT;
-        ws.getCell(rT, 2).value = 'Total'; ws.getRow(rT).font = { bold: true };
-        for (let c = 3; c <= colTot; c++) ws.getCell(rT, c).value = { formula: `SUM(${num2col(c)}${r0 + 2}:${num2col(c)}${rT - 1})` };
-        ws.getCell(rT + 1, 2).value = 'Conferência (total da aba − soma dos tipos)'; ws.getCell(rT + 1, 2).font = { italic: true };
-        fats.forEach((a, j) => { const g = a._gera, col = med === 'DIF' ? g.LD : med === 'VT' ? g.LV : g.LF; ws.getCell(rT + 1, 3 + j).value = { formula: `ROUND(${qAba(a.destino)}${col}${g.lt}-${num2col(3 + j)}${rT},2)` }; });
-        for (let r = r0 + 2; r <= rT + 1; r++) for (let c = 3; c <= colTot; c++) ws.getCell(r, c).numFmt = FMT_RS;
-      }
-      // quadro 1: total por tipo
+      const valT = (a, med, t) => r2(a.linhas.filter(l => l.faturado != null && chaveTipo.get(normPosto(l.posto)) === t).reduce((s, l) => s + (med === 'FAT' ? r2(l.faturado) : med === 'VT' ? (l.previsto || 0) : (l.previsto != null && !l.retirada ? l.previsto - r2(l.faturado) : 0)), 0));
+      // quadro 1: totalização por tipo de serviço
       titulo(q1, `Quadro 1 – Total do período por tipo de serviço (${abr})`);
       cab(q1 + 1, ['Tipo de serviço', 'Valor repactuado', 'Valor faturado', 'Diferença a faturar']);
-      tipos.forEach((t, i) => { const r = q1 + 2 + i; ws.getCell(r, 2).value = { formula: `B${q2 + 2 + i}`, result: t }; ws.getCell(r, 3).value = { formula: `${num2col(colTot)}${q3 + 2 + i}` }; ws.getCell(r, 4).value = { formula: `${num2col(colTot)}${q4 + 2 + i}` }; ws.getCell(r, 5).value = { formula: `${num2col(colTot)}${q2 + 2 + i}` }; });
+      tipos.forEach((t, i) => {
+        const r = q1 + 2 + i; ws.getCell(r, 2).value = t;
+        [['VT', 3], ['FAT', 4], ['DIF', 5]].forEach(([med, c]) => {
+          const termos = fats.map(a => { const g = a._gera, col = med === 'DIF' ? g.LD : med === 'VT' ? g.LV : g.LF, q = qAba(a.destino), cp = a.colPosto;
+            return `SUMPRODUCT(SUMIFS(${q}$${col}$${a.primeira}:$${col}$${a.ultima},${q}$${cp}$${a.primeira}:$${cp}$${a.ultima},${cadB})*(${cadD}=$B${r}))`; });
+          ws.getCell(r, c).value = { formula: termos.length ? termos.join('+') : '0', result: r2(fats.reduce((s, a) => s + valT(a, med, t), 0)) };
+        });
+      });
       const rT1 = q1 + 2 + nT;
-      ws.getCell(rT1, 2).value = 'Total'; ws.getRow(rT1).font = { bold: true };
+      ws.getCell(rT1, 2).value = 'Total'; negrito(rT1, 2, 5);
       for (let c = 3; c <= 5; c++) ws.getCell(rT1, c).value = { formula: `SUM(${num2col(c)}${q1 + 2}:${num2col(c)}${rT1 - 1})` };
       ws.getCell(rT1 + 1, 2).value = 'Conferência (Valor Notas Fiscais − total)'; ws.getCell(rT1 + 1, 2).font = { italic: true };
       ws.getCell(rT1 + 1, 5).value = { formula: `ROUND(${abr === 'Capital' ? REF_TOT.cap : REF_TOT.int}-E${rT1},2)` };
       for (let r = q1 + 2; r <= rT1 + 1; r++) for (let c = 3; c <= 5; c++) ws.getCell(r, c).numFmt = FMT_RS;
-      // quadro 6: origem dos dados
-      titulo(q6, 'Quadro 6 – Origem dos dados (de onde cada mês foi lido)');
-      cab(q6 + 1, ['Competência', 'Aba', 'Linhas', 'Posto', 'Repactuado', 'Faturado', 'Diferença', 'Total da aba']);
-      fats.forEach((a, i) => { const r = q6 + 2 + i, g = a._gera; ws.getCell(r, 2).value = rotuloAba(a); ws.getCell(r, 3).value = { formula: `HYPERLINK("#${qAba(a.destino).replace(/"/g, '""')}A1","${a.destino}")`, result: a.destino }; ws.getCell(r, 3).font = { color: { argb: 'FF0563C1' }, underline: true }; ws.getCell(r, 4).value = `${a.primeira} a ${a.ultima}`; ws.getCell(r, 5).value = 'coluna ' + a.colPosto; ws.getCell(r, 6).value = 'coluna ' + g.LV; ws.getCell(r, 7).value = 'coluna ' + g.LF; ws.getCell(r, 8).value = 'coluna ' + g.LD; ws.getCell(r, 9).value = { formula: `${qAba(a.destino)}${g.LD}${g.lt}`, result: a.previsto && a.previsto.dif }; ws.getCell(r, 9).numFmt = FMT_RS; });
-      ws.getColumn(1).width = 2; ws.getColumn(2).width = 50; for (let c = 3; c <= colTot + 1; c++) ws.getColumn(c).width = 15;
+      // quadro 2: diferença a faturar por localidade e competência
+      titulo(q2, `Quadro 2 – Diferença a faturar por localidade (${abr})`);
+      cab(q2 + 1, ['Localidade', ...fats.map(a => rotuloAba(a)), 'Total']);
+      const colTot = 3 + nM;
+      locs.forEach((loc, i) => {
+        const r = q2 + 2 + i; ws.getCell(r, 2).value = loc;
+        fats.forEach((a, j) => {
+          const g = a._gera, q = qAba(a.destino), cl = a.colLocalidade;
+          const v = r2(a.linhas.filter(l => l.localidade.trim() === loc && l.previsto != null && l.faturado != null && !l.retirada).reduce((s, l) => s + r2(l.previsto - r2(l.faturado)), 0));
+          ws.getCell(r, 3 + j).value = { formula: `SUMIFS(${q}$${g.LD}$${a.primeira}:$${g.LD}$${a.ultima},${q}$${cl}$${a.primeira}:$${cl}$${a.ultima},$B${r})`, result: v };
+        });
+        ws.getCell(r, colTot).value = { formula: `SUM(C${r}:${num2col(colTot - 1)}${r})` };
+      });
+      const rT2 = q2 + 2 + nL;
+      ws.getCell(rT2, 2).value = 'Total'; negrito(rT2, 2, colTot);
+      for (let c = 3; c <= colTot; c++) ws.getCell(rT2, c).value = { formula: `SUM(${num2col(c)}${q2 + 2}:${num2col(c)}${rT2 - 1})` };
+      ws.getCell(rT2 + 1, 2).value = 'Conferência (Valor Notas Fiscais − total)'; ws.getCell(rT2 + 1, 2).font = { italic: true };
+      ws.getCell(rT2 + 1, colTot).value = { formula: `ROUND(${abr === 'Capital' ? REF_TOT.cap : REF_TOT.int}-${num2col(colTot)}${rT2},2)` };
+      for (let r = q2 + 2; r <= rT2 + 1; r++) for (let c = 3; c <= colTot; c++) ws.getCell(r, c).numFmt = FMT_RS;
+      ws.getColumn(1).width = 2; ws.getColumn(2).width = 50; for (let c = 3; c <= colTot; c++) ws.getColumn(c).width = 15;
       ws.views = [{ showGridLines: false }];
-      L('Tipo de serviço', `${abr}: ${nT} tipos, ${nP} postos, ${nM} meses`);
-      return `'Tipo Serviço ${abr}'!$E$${rT1 + 1}`;
+      L('Tipo de serviço', `${abr}: ${nT} tipos, ${nL} localidades, ${nM} meses`);
+      return { tipo: `'Tipo Serviço ${abr}'!$E$${rT1 + 1}`, loc: `'Tipo Serviço ${abr}'!$${num2col(colTot)}$${rT2 + 1}` };
     }
   }
 
@@ -2547,7 +2702,7 @@ const TIPOS = [
   { id: 'fat', nome: 'Faturamentos SEGEST', varios: true, dica: 'FATs de cada mês do período' },
   { id: 'custos', nome: 'Planilhas de custos', varios: true, dica: 'Uma por TA (aba Totalizadora)' },
   { id: 'liquidacao', nome: 'Liquidação', varios: false, dica: 'Confere preços e períodos' },
-  { id: 'dif', nome: 'Dif anterior ou validada', opt: true, varios: false, dica: 'Reaproveita respostas e compara aba por aba' },
+  { id: 'dif', nome: 'Dif anterior ou validada', opt: true, varios: false, dica: 'Reaproveita respostas, compara aba por aba e retira o que já foi calculado' },
 ];
 const TIPO_BOTAO = { fat: 'fat', custos: 'custos', liquidacao: 'liquidacao', dif: 'dif' };
 const estado = { arquivos: [], respostas: {}, resultado: null, alvo: null, gerado: false, erros: [], tempos: {} };
