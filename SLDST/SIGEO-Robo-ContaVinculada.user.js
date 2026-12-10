@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SIGEO - Robô Conta Vinculada
 // @namespace    http://tampermonkey.net/
-// @version      0.8.1
+// @version      0.8.2
 // @updateURL    https://raw.githubusercontent.com/thiago-gmartins/scripts-equipe/main/SLDST/SIGEO-Robo-ContaVinculada.user.js
 // @downloadURL  https://raw.githubusercontent.com/thiago-gmartins/scripts-equipe/main/SLDST/SIGEO-Robo-ContaVinculada.user.js
 // @description  v0.8.0: piloto de rescisão, extração do pedido e memória auxiliar com fórmulas, preservando o módulo 13º. v0.7.33: libera seleção após identificação inicial; seleção efetiva coerente com finalidade; leitura documental independente para outros resgates sem cálculo automático. v0.7.32: tabelas de PDF giradas; atestes com contratos sucessivos; relatório anual de INSS da empresa separado do S-5001, com consenso OCR; comprovante eletrônico SISBB e detecção de glifos codificados. v0.7.31: INSS anual não aplicável à primeira parcela identificado no Excel; FGTS consolidado classificado como documentação pendente; avisos de revisão humana separados de falha de leitura. v0.7.30: manifestações da empresa selecionadas como esclarecimento; corte de avos vinculado à CI da gestão; complementos informados separados de pagamento comprovado; CCT e FGTS com motivo específico no resumo. v0.7.29: fontes de documentos mistos selecionadas pelo conteúdo; relatório de pagamentos por NSU e retorno BB; FGTS mensal com 13º consolidado tratado como pendência de separação; revisão de saldo com continuação e recortes. v0.7.28: revisão de saldo retomável; prazos e interrupção nas etapas de PDF/OCR; leitor encerrado não é reconfigurado; leituras e consensos preservados. v0.7.27: avos explícitos da empresa/INSS em esclarecimento da gestão; CPF sem pontuação no ateste; autenticação Itaú com barra introduzida pelo OCR, exigindo transferência efetuada, data e identidade. v0.7.26: folha Pessoal+ (Rio Minas) volta a ser lida quando o layout 'Funcionário' acha blocos por engano. v0.7.25: aplica consenso ao principal FGTS já lido com erro; reavalia leituras guardadas do SIGEC com TotalRetido; preserva valores anteriores e fontes. v0.7.24: custos com contrato na Totalizadora e abreviação INSAL; saldos e FGTS com releitura dirigida; comprovantes BB, Caixa e Itaú; diagnóstico de S-5001 sem identificação individual. v0.7.23: pendências bancárias e ausências do FGTS no resumo, painel e exportações; retorno do Bradesco identificado como evidência sem liquidação confirmada; situação do cálculo separada da conferência. v0.7.22: reconhecimento de retorno efetivado da Caixa com erros de OCR no status e nome truncado; vínculo por prefixo único e líquido conferido, sem aprovar retorno sem inconsistência como crédito efetivado. v0.7.21: usa a releitura da própria folha quando ela resolve salário-base acima da rubrica básica proporcional, mantendo CPF, exercício e fechamento de rubricas/bases/líquido. v0.7.20: identidade canônica do empregado nas releituras bancárias; reaplicação do OCR já confirmado após recuperar a folha, sem repetir a leitura da imagem. v0.7.19: releitura automática da folha analítica na imagem original; números monetários sem truncamento; recuperação de tabelas bancárias; retorno efetivado tem prioridade; revisão por linha com consenso entre modos OCR. v0.7.18: contratos com ponto/hífen e memória de custos equivalentes; ateste marcado com x; cifras de fonte codificada recuperadas por mapa único validado pelos CPFs; S-5001 anual separado das remunerações por período e com continuação entre páginas; CPF com pontuação de OCR no lote bancário. v0.7.17: contrato em formatos equivalentes; ateste com CPF em outra linha; transferência única das duas parcelas; CAIXA TEV/Pix; PER/DCOMP com acréscimos separado do principal; página branca sem OCR. v0.7.16: técnico com palavra separada no ateste; associação exata de custos pelo posto atestado; vigência de aplicação explicada na pendência. v0.7.15: pedido ajustado mais recente; PER/DCOMP com fonte codificada lida sem novo OCR; separadores do total SIGEC; diagnóstico por causa e memória dos encargos. v0.7.14: CPF com pontuação a mais no SIGEC digitalizado; posto do ateste com outra redação. v0.7.13: SIGEC digitalizado com mais de uma faixa de RAT; acúmulo de função como adicional; retorno com 'PAGAMENTO EFETUADO'. v0.7.12: S-5001 analítico digitalizado (OCR); rubrica '13º Salário Integral' reconhecida como básica. v0.7.11: a conferência não para esperando confirmação quando falta uma fonte; segue e aponta a falta. v0.7.10: comprovantes da CAIXA (SIACC), de carga bancária e recibos; nomes de comprovante abreviados ou com erro; texto embaralhado vai para OCR. v0.7.9: relatório do SIGEC digitalizado aceito quando o cabeçalho sai com erro de OCR. v0.7.8: PROAD de fiscalização da conta vinculada é reconhecido e o 13º é conferido só no seu bloco; a leitura dos demais documentos não faz OCR de peças posteriores à SGCV e tem prazo. v0.7.7: o OCR guardado sai por tempo sem uso, não por ordem de gravação; documento só entra pelo conteúdo quando tem a estrutura da fonte. v0.7.6: ao abrir, mostra do que se trata o pedido e o período (resumo do PROAD, nomes dos documentos e solicitação); lê também os documentos que ficavam de fora; confere a folha digitalizada com S-5001 e GFD quando o OCR troca dígitos; liga comprovantes com nome cortado ou abreviado, do lote e do comprovante digitalizado do BB; cada pendência indica a causa (leitura, documento, divergência ou revisão). v0.7.5: assunto e exercício ao abrir o pedido; resultado explicado por etapa e trabalhador; detecta comprovantes com texto parcial; leitura Pessoal+ com colunas e antecipação; OCR com fundo cinza tratado, cache incremental e revisão sem repetição improdutiva. Preserva coleta, custos, memória Excel e comparação independente com a SGCV.
@@ -37,7 +37,7 @@
     'use strict';
     if (window !== window.top) return;
 
-    const VERSAO = '0.8.1';
+    const VERSAO = '0.8.2';
     const LOG = '[Robô CV]';
 
     /* =====================================================================================
@@ -8416,7 +8416,7 @@ const CVPrev = criarMotorLeituraCV();
     const CV_HTML = `
         <section class="cv-bloco">
           <h3>Conferências da conta vinculada</h3>
-            <p class="cv-ajuda">O pedido da empresa define os trabalhadores, a parcela e os valores a conferir com os documentos. Ao fechar o robô ou atualizar o PROAD, esta conferência é zerada. Os custos guardados por contrato podem ser reutilizados na próxima análise.</p>
+            <p class="cv-ajuda">O pedido da empresa define os trabalhadores, o evento e os valores a conferir com os documentos. Ao fechar o robô ou atualizar o PROAD, esta conferência é zerada. Os custos guardados por contrato podem ser reutilizados na próxima análise.</p>
           <p class="cv-escopo" id="cv-escopo">Selecione os documentos do PROAD para identificar o exercício e a parcela.</p>
           <details class="cv-ajuste-contexto"><summary>Corrigir identificação do exercício ou da parcela</summary><div class="cv-etapa">
             <label>Exercício do 13º<input type="number" id="cv-ano" min="2000" max="2100" placeholder="Automático" aria-label="Exercício do 13º"></label>
@@ -8537,7 +8537,7 @@ const CVPrev = criarMotorLeituraCV();
         CV.cancelarPlanilha?.();cvFecharVisualizador();
         clearInterval(CV.timerProgresso);CV.timerProgresso=null;CV.andamento=null;
         Object.assign(CV,{documentos:[],contexto:'',resultado:null,ultimaConferencia:null,revisoes:{},eventos:[],selecao:null,previa:null,plano:null,invalidacao:null,custosIgnorados:[],filtroDocs:'',pedidoIdentificado:null});
-        CV.rescisao=null;if(raiz&&$('#cv-res-rescisao'))$('#cv-res-rescisao').innerHTML='';ESTADO.resultado13=null;cvCriarDoc.seq=0;cvDescartarConferenciaPersistida();
+        CV.rescisao=null;CV.resSelecaoContexto=null;if(raiz&&$('#cv-res-rescisao'))$('#cv-res-rescisao').innerHTML='';ESTADO.resultado13=null;cvCriarDoc.seq=0;cvDescartarConferenciaPersistida();
         if(!raiz)return;
         $('#cv-res-13').innerHTML='';$('#cv-plano').innerHTML='';$('#cv-plano').hidden=true;
         $('#cv-prog-13').hidden=true;$('#cv-ano').value='';$('#cv-parcela').value='';$('#cv-doc-busca').value='';
@@ -8573,6 +8573,8 @@ const CVPrev = criarMotorLeituraCV();
         const resumo=Object.entries(CV_NOMES_PAPEL).map(([p,n])=>{const docs=selecionados.filter(d=>cvPapelDe(d)===p);return docs.length?`<span>${esc(n)}: <b>${docs.length}</b></span>`:'';}).join('');
         $('#cv-doc-lista').innerHTML=CV.documentos.length?`<div class="cv-fontes-resumo">${resumo}</div>${selecionados.length?'':'<p class="cv-aviso">Nenhum documento selecionado. Marque as fontes abaixo.</p>'}${grupo('Selecionados do PROAD',doProad)}${grupo('Arquivos adicionados e custos em memória',adicionados)}${outros.length?`<details id="cv-outros-documentos" ${outrosAbertos?'open':''}><summary>Outros documentos do índice (${outros.length}) · disponíveis para seleção</summary>${outros.some(visivel)?tabela(outros):'<p class="cv-ajuda">Nenhum documento corresponde à busca.</p>'}</details>`:''}`:'<p class="cv-ajuda">Clique em Conferir para buscar os documentos do PROAD, ou adicione arquivos.</p>';
         $('#cv-previa').hidden=!CV.previa;
+        const modoR=!!CV.contexto&&CV.resSelecaoContexto===CV.contexto;
+        for(const seletor of ['.cv-ajuste-contexto','#cv-conferir-13','#cv-excel']){const el=raiz.querySelector(seletor);if(el)el.style.display=modoR?'none':'';}
         const ano=$('#cv-ano').value,parcela=$('#cv-parcela').value;
         $('#cv-escopo').textContent=CV.plano?cvTextoAssunto(CV.plano):ano&&parcela?`Conferência: 13º de ${ano} · ${parcela}`:CV.assuntoTexto||'Exercício e parcela serão identificados na solicitação.';cvAtualizarPacote();
     }
@@ -8685,7 +8687,24 @@ const CVPrev = criarMotorLeituraCV();
         return escolhido ? { ...escolhido, texto: `Pelos ${escolhido.fonte === 'resumo do PROAD' ? 'dados do resumo do PROAD' : 'nomes dos documentos'}, é um pedido de resgate de ${escolhido.nome}. Confirmando na solicitação da empresa…` } : null;
     }
     // Título da solicitação ("Solicitação de Resgate Conta Vinculada - 13º Salário").
+    // Pedidos de rescisão podem trazer a lista de documentação antes da planilha.
+    function cvRNomePedido(d) {
+        const n=normalizar(d.doc?.descricao||'');
+        return !d.local&&/planilha.*resgate|solicitacao.*resgate/.test(n)&&!/demonstrativo|ateste|envia|solicita retifica|certidao.*exclusao/.test(n);
+    }
+    function cvRIndice(docs) {
+        return docs.some(d=>cvRNomePedido(d)&&/resg\s*\.\s*cv\s*\.\s*(?:trct|trtc)\b|rescisao|verbas rescisorias/.test(normalizar(d.doc?.descricao||'')));
+    }
+    function cvRAtivarSelecao() {
+        cvRSelecao(CV.documentos);CV.resSelecaoContexto=CV.contexto;
+        CV.plano=null;CV.previa=null;CV.pedidoIdentificado=null;
+        if(raiz){$('#cv-ano').value='';$('#cv-parcela').value='';$('#cv-plano').hidden=true;$('#cv-plano').innerHTML='';$('#cv-documentos').open=true;}
+        cvMostrarAssunto('Rescisão — seleção de fontes sugerida. Revise os documentos e clique em Analisar rescisão. Exercício e parcela do 13º não são exigidos.');
+    }
     function cvAssuntoDoPedido(d) {
+        const r=(d?.paginas||[]).map(p=>p.texto||'').join('\n')+'\n'+(d?.texto||'');
+        const tituloR=r.match(/Solicita[cç][aã]o\s+de\s+Resgate\s+Conta\s+Vinculada\s*[-–—]\s*Rescis[aã]o/i)?.[0];
+        if(tituloR)return {id:'rescisao',nome:'verbas rescisórias',titulo:limparTexto(tituloR)};
         const t = String(d?.paginas?.[0]?.texto || d?.texto || '').slice(0, 2000);
         const titulo = t.match(/Solicita[cç][aã]o\s+de\s+Resgate[^\n]*|Resgate\s+(?:da\s+)?Conta\s+Vinculada[^\n]*/i)?.[0] || '';
         if (!titulo) return null;
@@ -8789,12 +8808,16 @@ const CVPrev = criarMotorLeituraCV();
             await cvCarregarProad();cvValidarCiclo(ciclo);
             const previa=cvAssuntoPreliminar();if(previa)cvMostrarAssunto(previa.texto);
             if(CV.fiscalizacao){cvMostrarAssunto(cvTextoFiscalizacao());if(!CV.fiscalizacao.escolhido){cvMensagem(cvTextoFiscalizacao());return;}}
+            if(cvRIndice(CV.documentos)){
+                cvRAtivarSelecao();cvMensagem('Rescisão identificada pelos documentos. Confira a seleção sugerida antes de analisar.');return;
+            }
             const pedidos=cvPrepararSelecao(CV.documentos);
             for(const d of pedidos.slice(0,3)){
                 await cvLerDoc(d,cvProgresso);cvValidarCiclo(ciclo);
                 const assunto=cvAssuntoDoPedido(d);
                 if(assunto&&assunto.id!=='13'&&assunto.id!=='desconhecido'){
                     CV.assunto={...assunto,documento:d.doc.numero};
+                    if(assunto.id==='rescisao'){cvRAtivarSelecao();cvMensagem('Rescisão identificada no pedido. Confira a seleção sugerida antes de analisar.');return;}
                     cvMostrarAssunto(`Pedido de resgate de ${assunto.nome} (doc. ${d.doc.numero}: “${assunto.titulo}”). O módulo de rescisão está disponível como análise preliminar; use os botões específicos.`);
                     cvMensagem(`Este PROAD é um pedido de resgate de ${assunto.nome}. Para rescisão existe uma análise preliminar separada; férias e saldo ainda não têm cálculo automatizado.`);return;
                 }
@@ -8971,16 +8994,19 @@ const CVPrev = criarMotorLeituraCV();
         return {documento:d.id,fonte:cvFonte(d,null,{aba:a.nome}),linhas,totais,total,soma:total,taxa:null,contrato:'',empresa:'',avisos,distribuicao:{ok:!avisos.length,ambiguas:0},origemExcel:true};
     }
     function cvRSelecao(docs) {
-        const pedido=d=>!d.local&&/planilha.*resgate|solicitacao.*resgate/.test(normalizar(d.doc.descricao))&&!/demonstrativo|ateste|envia|solicita retifica/.test(normalizar(d.doc.descricao));
+        const pedido=cvRNomePedido;
         const pedidos=docs.filter(pedido).sort((a,b)=>Number(b.doc.numero)-Number(a.doc.numero));
         for(const d of docs){if(d.local||d.selecaoManual)continue;
-            const n=normalizar(d.doc.descricao),p=cvPapelPeloNome(d),saida=['saida_sgcv','demonstrativo','sigec'].includes(p.papel)||/relatorio.*liberacao|certidao.*exclusao|extrato \d|recebimento.*ted|informa.*(?:liberacao|indeferimento)/.test(n);
-            const fonte=/documenta[cç]|documentos?\s|\btrct\b|tqrct|ateste|dctf|darf|fgts|esocial|folha|comprovante|manifestacao|esclarecimento|\bci\.?\s*segest|ci\.\d/.test(n);
-            // O prefixo RESG.CV.TRCT é comum a todo o processo; não basta para seleção.
-            const limpa=n.replace(/resg\.cv\.(?:trct|trtc)[- .\d]*/g,'');
-            const correspondencia=/e-?mail|encaminha|envia planilha|solicita providencia|oficio/.test(limpa);
-            d.incluir=!saida&&(pedido(d)?d===pedidos[0]:fonte&&(!correspondencia||/manifestacao|esclarecimento/.test(limpa))&&/documenta|documentos?\s|ateste|trct|tqrct|dctf|darf|fgts|esocial|folha|comprovante|manifestacao|esclarecimento|ci.*segest|comunicacao interna/.test(limpa));
-            if(saida)d.classeAuto='referencia';else if(d.incluir)d.classeAuto=pedido(d)?'entrada':'fonte';
+            const n=normalizar(d.doc.descricao),p=cvPapelPeloNome(d),saida=['saida_sgcv','demonstrativo'].includes(p.papel)||/relatorio.*liberacao|certidao.*exclusao|extrato \d|recebimento.*ted|informa.*(?:liberacao|indeferimento)|comunica.*indeferimento/.test(n);
+            const prefixo=/resg\s*\.\s*cv\s*\.\s*(?:trct|trtc)\b/;
+            const limpa=n.replace(/^documento\s*-\s*/,'').replace(/resg\s*\.\s*cv\s*\.\s*(?:trct|trtc)[- .\d]*/g,'').trim();
+            const correspondencia=/e-?mail|encaminha|envia|solicita|questionamento|oficio/.test(limpa);
+            const esclarecimento=/manifestacao|esclarecimento|justificativa/.test(limpa);
+            const fonte=/documenta|documentos?\b|ateste|trct|tqrct|dctf|darf|fgts|esocial|folha|comprovante|manifestacao|esclarecimento|ci.*segest|comunicacao interna|sigec|planilha.*custo|\bcct\b/.test(limpa);
+            // Anexos com apenas nome de trabalhador também são candidatos, não prova de quitação.
+            const generico=prefixo.test(n)&&!!limpa&&!correspondencia;
+            d.incluir=!saida&&(pedido(d)?d===pedidos[0]:esclarecimento||(!correspondencia&&(fonte||generico)));
+            if(saida)d.classeAuto='referencia';else if(d.incluir)d.classeAuto=pedido(d)?'entrada':'fonte';else d.classeAuto='entrada';
             d.motivoSelecao=d.incluir?'Rescisão: fonte candidata (revisar antes de analisar)':saida?'Resultado posterior, reservado à comparação':pedido(d)?'Versão anterior do pedido':'Disponível para seleção manual';
         }
     }
@@ -9017,14 +9043,14 @@ const CVPrev = criarMotorLeituraCV();
     async function cvRExecutar(preparar=false){if(CV.ocupado||ESTADO.coletandoUm||ESTADO.lote?.rodando)return;
         const ciclo=CV.ciclo||0;CV.parar=false;cvOcupado(true,'Rescisão: preparando documentos…');const soltar=cvSegurarAba();
         try{await cvCarregarProad();cvValidarCiclo(ciclo);
-            if(preparar){cvInvalidar();cvRSelecao(CV.documentos);$('#cv-documentos').open=true;cvMensagem('Seleção de rescisão preparada. Marque/desmarque as fontes e clique em Analisar rescisão.');cvFinalizarProgresso('aguardando');return;}
+            if(preparar||CV.resSelecaoContexto!==CV.contexto){cvInvalidar();cvRAtivarSelecao();cvMensagem('Seleção de rescisão preparada. Marque/desmarque as fontes e clique em Analisar rescisão.');cvFinalizarProgresso('aguardando');return;}
             cvInvalidar();const ativos=CV.documentos.filter(d=>d.incluir&&cvClasse(d)!=='ignorar');if(!ativos.length)throw new Error('Selecione as fontes da rescisão primeiro.');
             await cvLerPendentes();cvValidarCiclo(ciclo);
             const candidatos=ativos.filter(d=>!d.erro&&d.lido&&!['saida_sgcv','demonstrativo','sigec'].includes(cvPapelPeloNome(d).papel)&&cvClasse(d)!=='referencia').map(d=>({d,p:cvRPedidoExcel(d)||cvRPedidoPdf(d)})).filter(x=>x.p);
             const doProad=candidatos.filter(x=>!x.d.local).sort((a,b)=>Number(b.d.doc.numero)-Number(a.d.doc.numero));
             const locais=candidatos.filter(x=>x.d.local);let escolha=doProad[0]||locais[0];
             if(locais.length>1&&!doProad.length)throw new Error('Mais de uma solicitação local: mantenha selecionada apenas a versão vigente.');
-            const pedidosNome=ativos.filter(d=>!d.local&&cvClasse(d)!=='referencia'&&/planilha.*resgate|solicitacao.*resgate/.test(normalizar(d.doc.descricao))&&!/ateste|envia|demonstrativo|solicita retifica/.test(normalizar(d.doc.descricao))).sort((a,b)=>Number(b.doc.numero)-Number(a.doc.numero));
+            const pedidosNome=ativos.filter(d=>cvClasse(d)!=='referencia'&&cvRNomePedido(d)).sort((a,b)=>Number(b.doc.numero)-Number(a.doc.numero));
             if(pedidosNome.length&&(!doProad.length||Number(doProad[0].d.doc.numero)<Number(pedidosNome[0].doc.numero)))throw new Error('A solicitação mais recente selecionada não foi interpretada. Confira o documento ou selecione explicitamente a versão válida.');
             if(!escolha)throw new Error('Não foi reconhecida solicitação de rescisão nos documentos selecionados. Inclua a planilha de solicitação da empresa.');
             if(candidatos.length>1)escolha.p.avisos.push('Mais de uma solicitação selecionada; priorizada a mais recente do PROAD. Para usar o Excel local, selecione-o como entrada e desmarque os pedidos PDF. Confira a versão.');
