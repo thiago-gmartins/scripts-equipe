@@ -167,7 +167,15 @@ td.igual{color:var(--ok)}td.difere{color:var(--warn);font-weight:600}
 .docs .termos .x{border:0;background:none;color:var(--mut)}
 .docs .glosas{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin:12px 0 8px;align-items:center}
 .docs .glosas>span{color:var(--mut);font-size:12px}
-.docs textarea{margin-top:4px;max-width:760px}
+.docs textarea{font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--bd);border-radius:8px;width:100%;max-width:760px;margin-top:4px}
+.docs .ci-linha{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.docs .ci-linha label{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:6px}
+.docs .ci-linha .nci{width:80px;font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--bd);border-radius:8px}
+.docs .ci-res{margin-top:8px}
+.docs .aviso-ci{margin-top:8px;padding:7px 10px;border-radius:8px;background:#fffbea;border:1px solid #f0d58a;font-size:12.5px;max-width:900px}
+.docs .aviso-ci.leve{background:#f7f8fa;border-color:var(--bd);color:var(--mut)}
+.docs details.ci-det{margin-top:10px}
+.docs details.ci-det summary{cursor:pointer;font-size:12.5px;color:var(--navy2)}
 @media (max-width:1100px){.docs .cps{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <div class="sec">Demonstrativo de cálculo e CI<span class="lin"></span></div>
@@ -277,7 +285,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   else root.DR = factory(root.XLSX, null);
 })(typeof self !== 'undefined' ? self : this, function (XLSX, nodeCrypto) {
   'use strict';
-  const VERSAO_ROBO = '1.5.0';
+  const VERSAO_ROBO = '1.6.0';
   const VERSAO_FORMATO = '1.0';
 
   // ------------------------------------------------------------------ utilidades
@@ -2405,35 +2413,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     prog('Montando o resumo');
     const P = R.previsto || {};
     const vnf = dest.addWorksheet('Valor Notas Fiscais', { properties: { tabColor: { argb: 'FFFFC000' } } });
-    cabecalho(vnf, 'Diferença de repactuação por mês');
-    linhaCab(vnf, 6, ['Período', 'Aba', 'Abrangência', 'Valor repactuado', 'Valor faturado', 'Diferença a faturar']);
-    let r = 7; const rIni = 7;
-    for (const a of faturadas) {
-      const g = a._gera, q = qAba(a.destino);
-      vnf.getCell(r, 1).value = rotuloAba(a);
-      vnf.getCell(r, 2).value = { formula: `HYPERLINK("#${q.replace(/"/g, '""')}A1","${a.destino.replace(/"/g, '""')}")`, result: a.destino };
-      vnf.getCell(r, 2).font = { color: { argb: 'FF0563C1' }, underline: true };
-      vnf.getCell(r, 3).value = a.abrangencia;
-      vnf.getCell(r, 4).value = { formula: `${q}${g.LV}${g.lt}`, result: a.previsto ? a.previsto.repactuado : undefined };
-      vnf.getCell(r, 5).value = { formula: `${q}${g.LF}${g.lt}`, result: a.somaFaturado };
-      vnf.getCell(r, 6).value = { formula: `${q}${g.LD}${g.lt}`, result: a.previsto ? a.previsto.dif : undefined };
-      r++;
-    }
-    const rFim = r - 1, rCap = r, rInt = r + 1, rTot = r + 2;
-    const somaAbr = (col, abr) => ({ formula: `SUMIFS(${col}${rIni}:${col}${rFim},$C$${rIni}:$C$${rFim},"${abr}")` });
-    vnf.getCell(rCap, 1).value = 'Total Capital'; vnf.getCell(rInt, 1).value = 'Total Interior'; vnf.getCell(rTot, 1).value = 'Total do período';
+    cabecalho(vnf, 'Diferença a faturar por localidade, período e tipo de serviço');
+    // totais por aba (conferências do painel e do quadro de tipo de serviço): soma direta das linhas de total das abas
+    const somaAbas = (lst, k) => lst.length ? `SUM(${lst.map(a => `${qAba(a.destino)}${a._gera[k]}${a._gera.lt}`).join(',')})` : '0';
     const capA = faturadas.filter(a => a.abrangencia === 'Capital'), intA = faturadas.filter(a => a.abrangencia !== 'Capital');
-    const sm = (lst, k) => r2(lst.reduce((s, a) => s + (k === 'fat' ? a.somaFaturado : a.previsto ? a.previsto[k] : 0), 0));
-    const res = { D: [sm(capA, 'repactuado'), sm(intA, 'repactuado'), P.repactuado], E: [sm(capA, 'fat'), sm(intA, 'fat'), R.totalFaturado], F: [P.capital, P.interior, P.dif] };
-    ['D', 'E', 'F'].forEach(col => {
-      vnf.getCell(`${col}${rCap}`).value = Object.assign(somaAbr(col, 'Capital'), { result: res[col][0] });
-      vnf.getCell(`${col}${rInt}`).value = Object.assign(somaAbr(col, 'Interior'), { result: res[col][1] });
-      vnf.getCell(`${col}${rTot}`).value = { formula: `SUM(${col}${rIni}:${col}${rFim})`, result: res[col][2] };
-    });
-    for (let k = rCap; k <= rTot; k++) vnf.getRow(k).font = { bold: true };
-    ['A', 'B', 'C', 'D', 'E', 'F'].forEach(col => { vnf.getCell(`${col}${rTot}`).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AMARELO } }; });
-    for (let k = rIni; k <= rTot; k++) ['D', 'E', 'F'].forEach(col => vnf.getCell(`${col}${k}`).numFmt = FMT_RS);
-    const REF_TOT = { dif: `'Valor Notas Fiscais'!$F$${rTot}`, fat: `'Valor Notas Fiscais'!$E$${rTot}`, cap: `'Valor Notas Fiscais'!$F$${rCap}`, int: `'Valor Notas Fiscais'!$F$${rInt}` };
+    const REF_TOT = { dif: somaAbas(faturadas, 'LD'), fat: somaAbas(faturadas, 'LF'), cap: somaAbas(capA, 'LD'), int: somaAbas(intA, 'LD') };
     // por localidade × período × tipo de serviço (Capital e Interior juntos: a localidade já diz onde é)
     const chaveTipoServ = new Map([...R.tipoServ.values()].map(v => [normPosto(v.posto), v.cls || v.reinf || '']));
     const usaColTipo = faturadas.every(a => a.colTipo) && faturadas.every(a => a.linhas.filter(l => l.faturado != null).every(l => l.tipo));
@@ -2453,9 +2437,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const locsInt = [...abrDaLoc].filter(([, b]) => b !== 'Capital').map(([l]) => l).sort(cmpLoc);
     const locs = [...locsCap, ...locsInt];
     const nTp = tiposVNF.length, larg = nTp + 1;
-    let rr = rTot + 3;
-    vnf.getCell(rr, 1).value = 'Diferença a faturar por localidade, período e tipo de serviço'; vnf.getCell(rr, 1).font = { bold: true }; rr++;
-    const rH1 = rr, rH2 = rr + 1;
+    const rH1 = 5, rH2 = 6;
     const estCab = c => { c.font = { bold: true }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AZUL_CAB } }; c.alignment = { wrapText: true, vertical: 'middle', horizontal: 'center' }; c.border = { top: { style: 'thin' }, bottom: { style: 'thin' }, left: { style: 'thin' }, right: { style: 'thin' } }; };
     vnf.getCell(rH1, 1).value = 'Localidade'; estCab(vnf.getCell(rH1, 1)); estCab(vnf.getCell(rH2, 1)); vnf.mergeCells(rH1, 1, rH2, 1);
     const grupos = [...comps.map(g => ({ rot: rotuloPer(g.per), g })), { rot: 'Total do período · ' + rotuloPer(PER), g: null }];
@@ -2508,18 +2490,22 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     }
     linhaTot(rTotL, rSubCap ? 'Total' : (locsCap.length ? 'Total Capital' : 'Total Interior'), rLoc0, rLocF);
     for (let k = 2; k <= ultCol; k++) vnf.getCell(rTotL, k).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AMARELO } };
-    for (let r = rLoc0; r <= rTotL; r++) for (let k = 2; k <= ultCol; k++) { const c = vnf.getCell(r, k); c.numFmt = FMT_RS; const bd = {}; if ((k - 2) % larg === 0) bd.left = { style: 'thin' }; if (k === ultCol) bd.right = { style: 'thin' }; c.border = bd; }
+    const fino = { style: 'thin' };
+    for (let r = rLoc0; r <= rTotL; r++) for (let k = 1; k <= ultCol; k++) {
+      const c = vnf.getCell(r, k); if (k > 1) c.numFmt = FMT_RS;
+      const bd = {}; if (k === 1 || (k - 2) % larg === 0) bd.left = fino; if (k === 1 || k === ultCol) bd.right = fino;
+      if (r === rTotL) { bd.top = fino; bd.bottom = fino; } c.border = bd;
+    }
     const REF_LOC = `'Valor Notas Fiscais'!$${num2col(ultCol)}$${rTotL}`;
     if (!usaColTipo) {
       vnf.getCell(rCad0 - 2, 1).value = 'Cadastro posto × tipo de serviço (usado no quadro acima; o FAT não traz a coluna "Tipo de Serviço")'; vnf.getCell(rCad0 - 2, 1).font = { bold: true };
       vnf.getCell(rCad0 - 1, 1).value = 'Posto (como no FAT)'; vnf.getCell(rCad0 - 1, 2).value = 'Tipo de serviço'; estCab(vnf.getCell(rCad0 - 1, 1)); estCab(vnf.getCell(rCad0 - 1, 2));
       cadPostos.forEach((p2, i) => { vnf.getCell(rCad0 + i, 1).value = p2.posto; vnf.getCell(rCad0 + i, 2).value = p2.tipo; });
     }
-    vnf.getColumn(1).width = 26; vnf.getColumn(2).width = 22; vnf.getColumn(3).width = 14;
-    for (let k = 2; k <= ultCol; k++) vnf.getColumn(k).width = Math.max(vnf.getColumn(k).width || 0, 16);
-    vnf.getColumn(2).width = Math.max(vnf.getColumn(2).width, 26);
+    vnf.getColumn(1).width = 26;
+    for (let k = 2; k <= ultCol; k++) vnf.getColumn(k).width = 16;
+    vnf.views = [{ state: 'frozen', xSplit: 1, ySplit: rH2, showGridLines: false }];
     L('Valor Notas Fiscais', `${locs.length} localidades × ${comps.length} períodos × ${nTp} tipos de serviço (${usaColTipo ? 'coluna "Tipo de Serviço" do FAT' : 'cadastro posto × tipo'})`);
-    vnf.views = [{ showGridLines: false }];
 
     // ---------------- 2b. Demonstrativo de cálculo (modelo SELD/SRCT juntado ao PROAD)
     prog('Montando o demonstrativo de cálculo');
@@ -2934,6 +2920,20 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
   const brl = v => (Math.round(v * 100) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+  function extensoSeld(valor) {
+    const U = ['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'quatorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'];
+    const D = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'];
+    const C = ['', 'cento', 'duzentos', 'trezentos', 'quatrocentos', 'quinhentos', 'seiscentos', 'setecentos', 'oitocentos', 'novecentos'];
+    const ate999 = n => { if (n === 100) return 'cem'; const p = [], h = Math.floor(n / 100), r = n % 100; if (h) p.push(C[h]); if (r) p.push(r < 20 ? U[r] : (r % 10 ? `${D[Math.floor(r / 10)]} e ${U[r % 10]}` : D[r / 10])); return p.join(' e '); };
+    const c = Math.round(Math.abs(valor) * 100), inteiro = Math.floor(c / 100), cent = c % 100, grupos = [];
+    for (let n = inteiro; n > 0; n = Math.floor(n / 1000)) grupos.push(n % 1000);
+    const esc = [['', ''], ['mil', 'mil'], ['milhão', 'milhões'], ['bilhão', 'bilhões']], partes = [];
+    for (let i = grupos.length - 1; i >= 0; i--) { const g = grupos[i]; if (!g) continue; partes.push(i === 0 ? ate999(g) : i === 1 && g === 1 ? 'mil' : `${ate999(g)} ${esc[i][g === 1 ? 0 : 1]}`); }
+    let txt = partes.join(' ');
+    if (inteiro) txt += inteiro === 1 ? ' real' : inteiro >= 1e6 && inteiro % 1e6 === 0 ? ' de reais' : ' reais';
+    const tc = cent ? `${ate999(cent)} ${cent === 1 ? 'centavo' : 'centavos'}` : '';
+    return txt && tc ? `${txt} e ${tc}` : txt || tc || 'zero real';
+  }
   // ------------------------------------------------------------------ Comunicação Interna (CI) no modelo do SELD
   // doc: { texto: '26274-2026-58', url } · termos: [{ ordinal: '2º', numero: '30070/2026', doc }]
   function textoDocs(docs) {
@@ -2975,10 +2975,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         { t: `), autorizou ${d.alteracaoCorpo || 'a repactuação e revisão'} do Contrato ${d.contrato}, firmado com a empresa ${d.contratada}, ${formalizadas} por meio do ` }, ...segTermos,
         { t: `, coube a esta Secretaria de Liquidação de Despesas (SELD), por meio da Seção de Reajuste e Repactuação de Contratos de Terceirizados (SRCT), apurar as diferenças retroativas entre os preços praticados antes e depois ${plural ? 'das referidas alterações contratuais' : 'da referida alteração contratual'}.` }],
       assim: [{ t: `Assim, com o intuito de demonstrar, de forma analítica, as diferenças entre os novos valores formalizados e aqueles já executados no período de ${d.periodo}, foram elaboradas Planilhas Demonstrativas da Memória de Cálculo (` }, ...textoDocs([d.docPlanilhas]),
-        { t: `). Tais planilhas apresentam os valores mensais atualizados dos postos, considerando a frequência efetiva no período e todos os descontos apurados ao longo da execução contratual por essa unidade gestora, decorrentes das glosas referentes ${segGlosas}.`, hl: !glosas.length }],
-      extra: d.extra ? [{ t: d.extra }] : null,
+        { t: `). Tais planilhas apresentam os valores mensais atualizados dos postos, considerando a frequência efetiva no período e todos os descontos apurados ao longo da execução contratual por essa unidade gestora, decorrentes das glosas referentes ${segGlosas}.`, hl: !glosas.length },
+        ...(d.extra ? [{ t: ' ' + String(d.extra).trim().replace(/([^.!?])$/, '$1.') }] : [])],
       registra: [{ t: 'Registra-se que os valores foram discriminados por município e tipo de serviço, para fins de emissão das notas fiscais, conforme consta no DEMONSTRATIVO DE CÁLCULO N. SELD/SRCT/' }, pend(d.demNumero), { t: `/${d.demAno || d.ano || new Date().getFullYear()} (` }, ...textoDocs([d.docDemonstrativo]),
-        { t: '), totalizando o valor de ' }, { t: `R$${brl(valor)} (${extenso(valor)})`, b: true }, { t: '.' }],
+        { t: '), totalizando o valor de ' }, { t: `R$${brl(valor)} (${extensoSeld(valor)}).`, b: true }],
       afim: [{ t: 'A fim de amparar a análise e a conferência, as planilhas em formato ' }, { t: 'Excel', i: true }, { t: ' foram devidamente enviadas por correio eletrônico, por meio da CORRESPONDÊNCIA ELETRÔNICA N. SELD/' }, pend(d.ceNumero), { t: `/${d.ceAno || d.ano || new Date().getFullYear()} (` }, ...textoDocs([d.docCorrespondencia]), { t: ') para apreciação dos cálculos e manifestação pela empresa.' }],
       isso: [{ t: `Isso posto, encaminha-se este expediente para ciência, notificação da empresa ${d.contratada} acerca dos cálculos apresentados, referentes ao Contrato ${d.contrato}, e demais providências cabíveis.` }],
       signatario: [{ t: d.signatario || 'LUCIANA LOPES GONTIJO DE AMORIM', b: true }],
@@ -3021,7 +3021,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const abre = p.m.match(/^<w:p[^>]*>/)[0];
       const r1 = (p.m.replace(ppr, '').match(/<w:rPr>[\s\S]*?<\/w:rPr>/) || ['<w:rPr><w:rFonts w:ascii="Arial" w:eastAsia="Arial" w:hAnsi="Arial" w:cs="Arial"/></w:rPr>'])[0];
       let xml = `${abre}${ppr}${runs(P[k], r1)}</w:p>`;
-      if (k === 'assim' && P.extra) xml += `<w:p>${ppr}${runs(P.extra, r1)}</w:p>`;
       novo.set(p.m, xml);
     }
     for (const [a, b] of novo) x = x.replace(a, () => b);
@@ -3029,28 +3028,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const nomeCurto = d.nomeCurto || String(d.contratada || '').split(/\s+/).slice(0, 2).join(' ');
     const nome = `CI-SELD-${d.numero || 'xxx'}-${d.ano || new Date().getFullYear()} - SRCT - Apuração Retroativa - ${nomeCurto} - ${String(d.contrato).replace(/\//g, '-')} - PROAD ${String(d.proad || 'xx').replace(/\//g, '-')}.docx`;
     return { bytes: zipGrava(z), nome, paragrafos: P };
-  }
-
-  // coleta do PROAD (Robô Conta Vinculada): índice com número, descrição e idArquivo de cada documento
-  function leColetaProad(bytes) {
-    const z = zipAbre(bytes);
-    const cam = z.FullPaths.find(p => /\/00_indice\.json$/.test(p)); if (!cam) return null;
-    const e = XLSX.CFB.find(z, cam); const j = JSON.parse(utf8.de(e.content).replace(/^﻿/, ''));
-    const [num, ano] = String(j.proad || '').split('/');
-    const docs = (j.documentos || []).map(dc => {
-      const nomeArq = String(dc.nomeOriginal || '').replace(/^0+(\d)/, '$1');
-      const url = dc.idArquivo && num ? `https://proad.trt3.jus.br/proad/pages/exibirarquivo/${ano}/${num}/${encodeURIComponent(nomeArq || (dc.numero + ' - documento.pdf'))}?idArquivo=${dc.idArquivo}` : null;
-      return { numero: dc.numero, descricao: dc.descricao || '', ref: `${num}-${ano}-${dc.numero}`, url, data: dc.data };
-    });
-    const acha = re => docs.filter(dc => re.test(dc.descricao));
-    const ultimo = re => { const l = acha(re); return l[l.length - 1] || null; };
-    const numDe = (dc, re) => { const m = dc && dc.descricao.match(re); return m ? m[1] : ''; };
-    const dem = ultimo(/DEMONSTRATIVO DE C[ÁA]LCULO/i), ce = ultimo(/CORRESPOND[ÊE]NCIA ELETR[ÔO]NICA/i), pl = ultimo(/Planilhas Demonstrativas/i);
-    return { proad: j.proad, docs,
-      demonstrativo: dem && { doc: dem, numero: numDe(dem, /SRCT[\s\/-]*(\d+)/i), ano: numDe(dem, /SRCT[\s\/-]*\d+[\s\/-]+(\d{4})/i) },
-      correspondencia: ce && { doc: ce, numero: numDe(ce, /SELD[\s\/-]*(\d+)/i), ano: numDe(ce, /SELD[\s\/-]*\d+[\s\/-]+(\d{4})/i) },
-      planilhas: pl && { doc: pl },
-      decisoes: acha(/^DECIS[ÃA]O/i), pareceres: acha(/^PARECER/i), termos: acha(/Termo Aditivo/i).filter(dc => !/minuta/i.test(dc.descricao)) };
   }
 
   // ------------------------------------------------------------------ relatório de diagnóstico (CPF e nomes mascarados)
@@ -3105,7 +3082,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     return mascara(JSON.stringify(obj, null, 1));
   }
 
-  return { geraCI, paragrafosCI, extenso, leColetaProad, periodoDif, VERSAO_ROBO, VERSAO_FORMATO, analisaArquivo, monta, montaComSugestoes, diagnostico, geraPlanilha, reescreveFormula, norm, normPosto, normMun, parseData, fmtData, taDoNome, controle, cpfValido, sugerePosto };
+  return { geraCI, paragrafosCI, extenso, extensoSeld, periodoDif, VERSAO_ROBO, VERSAO_FORMATO, analisaArquivo, monta, montaComSugestoes, diagnostico, geraPlanilha, reescreveFormula, norm, normPosto, normMun, parseData, fmtData, taDoNome, controle, cpfValido, sugerePosto };
 });
 
 </script>
@@ -3458,24 +3435,25 @@ const CAMPOS_DEM = [
   ['inicio', 'Início do período', 'dd/mm/aaaa', 'Calculado pelo robô; mude só se a diferença começar em outro dia'],
 ];
 const CAMPOS_CI = [
-  ['ciNumero', 'Nº da CI', 'ex.: 561', 'COMUNICAÇÃO INTERNA N. SELD/ATSELD/___'],
-  ['ciAno', 'Ano', '', ''],
+  ['ciAno', 'Ano da CI', '', ''],
   ['destinatario', 'Destinatário', '', ''],
   ['vocativo', 'Vocativo', '', ''],
   ['contratadaCI', 'Empresa (razão social na CI)', 'ex.: Rio Minas Conservação e Limpeza Ltda.', ''],
   ['nomeCurto', 'Nome curto (nome do arquivo)', 'ex.: Rio Minas', ''],
   ['alteracao', 'Alteração (no assunto)', '', ''],
   ['alteracaoCorpo', 'Alteração (no texto: "autorizou …")', '', ''],
-  ['decisao', 'Decisão da Diretora-Geral (doc. PROAD)', 'ex.: 26274-2026-58 ou o link do documento', 'Mais de um: separe por vírgula'],
-  ['parecer', 'Parecer da AJLC (doc. PROAD)', 'ex.: 26274-2026-57', 'Mais de um: separe por vírgula'],
-  ['docPlanilhas', 'Planilhas Demonstrativas (doc. PROAD)', 'ex.: 35858-2026-19 (vazio = xx)', ''],
-  ['docDemonstrativo', 'Demonstrativo de cálculo (doc. PROAD)', 'ex.: 35858-2026-20 (vazio = xx)', ''],
+  ['proadsOrigem', 'PROAD da repactuação', 'vazio = o que a solicitação citar', 'Só se a busca não achar; mais de um: separe por vírgula'],
+  ['decisao', 'Decisão da Diretora-Geral (doc. PROAD)', 'ex.: 26274-2026-58', 'Mais de um: separe por vírgula'],
+  ['parecer', 'Parecer jurídico (doc. PROAD)', 'ex.: 26274-2026-57', 'Mais de um: separe por vírgula'],
+  ['docPlanilhas', 'Planilhas Demonstrativas (doc. PROAD)', 'ex.: 35858-2026-19', ''],
+  ['docDemonstrativo', 'Demonstrativo de cálculo (doc. PROAD)', 'ex.: 35858-2026-20', ''],
   ['ceNumero', 'Nº da correspondência eletrônica', 'ex.: 232', 'CORRESPONDÊNCIA ELETRÔNICA N. SELD/___'],
-  ['docCorrespondencia', 'Correspondência eletrônica (doc. PROAD)', 'ex.: 35858-2026-18 (vazio = xx)', ''],
+  ['docCorrespondencia', 'Correspondência eletrônica (doc. PROAD)', 'ex.: 35858-2026-18', ''],
   ['signatario', 'Quem assina', '', ''],
   ['cargo', 'Cargo', '', ''],
 ];
 const GLOSAS = ['vale-transporte', 'vale-alimentação', 'cesta básica', 'Instrumento de Medição de Resultado (IMR)'];
+const URL_GERADOR = 'https://raw.githubusercontent.com/thiago-gmartins/scripts-equipe/main/SLDST/gerador-ci.user.js';
 estado.docs = estado.docs || {};
 const chaveDocs = () => { const k = chaveMemoria(); return k ? k.replace('difrepac:', 'difrepac-docs:') : null; };
 // só o que se repete de uma Dif para outra do mesmo contrato é lembrado; números e documentos são de cada Dif
@@ -3494,7 +3472,7 @@ function padroesDocs(R) {
   const termos = pd ? [...new Map(pd.tasNovos.map(t => [t.num[0], t])).values()].map(t => ({ ordinal: `${t.num[0]}º`, numero: '', doc: '' })) : [];
   return { ano, ciAno: ano, proad: c.proad || '', contratada: emp, contratadaCI: emp ? emp + ' Ltda.' : '', nomeCurto: emp.split(' ').slice(0, 2).join(' '), assunto: 'Apuração Retroativa',
     destinatario: 'À Secretaria de Gestão de Serviços e Terceirizados (SEGEST)', vocativo: 'Senhora Secretária,', alteracao: 'Repactuação e Revisão Contratual', alteracaoCorpo: 'a repactuação e revisão',
-    signatario: 'LUCIANA LOPES GONTIJO DE AMORIM', cargo: 'Secretária de Liquidação de Despesas', inicioCalc: pd ? DR.fmtData(pd.ini) : '', periodo: pd ? pd.texto : '', termos, glosas: GLOSAS.slice() };
+    signatario: 'LUCIANA LOPES GONTIJO DE AMORIM', cargo: 'Secretária de Liquidação de Despesas', inicioCalc: pd ? DR.fmtData(pd.ini) : '', termos, glosas: GLOSAS.slice() };
 }
 const valDoc = (k, P) => { const v = estado.docs[k]; return v != null && v !== '' ? v : (P[k] != null ? P[k] : ''); };
 // "26274-2026-58", "26274/2026-58" ou o link do PROAD → { texto, url }
@@ -3503,7 +3481,8 @@ function parseDocs(txt) {
     const u = x.match(/exibirarquivo\/(\d{4})\/(\d+)\/(\d+)%20/i);
     if (u) return { texto: `${u[2]}-${u[1]}-${u[3]}`, url: x };
     const m = x.match(/(\d+)\s*[\/-]\s*(\d{4})\s*-\s*(\w+)/);
-    return { texto: m ? `${m[1]}-${m[2]}-${m[3]}` : x, url: estado.docs.links && estado.docs.links[x] || null };
+    const texto = m ? `${+m[1]}-${m[2]}-${+m[3] || m[3]}` : x;
+    return { texto, url: (estado.docs.links || {})[texto] || null };
   });
 }
 function dadosCI(R) {
@@ -3516,7 +3495,7 @@ function dadosCI(R) {
     termos: (estado.docs.termos || P.termos).map(t => ({ ordinal: t.ordinal, numero: t.numero, doc: parseDocs(t.doc)[0] || null })),
     periodo: pd.texto, docPlanilhas: doc1('docPlanilhas'), glosas: estado.docs.glosas || P.glosas, extra: v('extra'),
     demNumero: v('numero'), demAno: v('ano'), docDemonstrativo: doc1('docDemonstrativo'), valor: R.previsto ? R.previsto.dif : 0,
-    ceNumero: v('ceNumero'), ceAno: v('ciAno'), docCorrespondencia: doc1('docCorrespondencia'), signatario: v('signatario'), cargo: v('cargo'),
+    ceNumero: v('ceNumero'), ceAno: estado.docs.ceAno || v('ciAno'), docCorrespondencia: doc1('docCorrespondencia'), signatario: v('signatario'), cargo: v('cargo'),
   };
 }
 function documentosDem(R) {
@@ -3526,6 +3505,69 @@ function documentosDem(R) {
   if (estado.docs.glosas) out.glosas = estado.docs.glosas.join('|');
   if (!estado.docs.inicio) delete out.inicio;
   return out;
+}
+
+// Busca no PROAD pelo Gerador de CI (Tampermonkey): a página pede, o script lê o PROAD com o login do navegador.
+const Ponte = (() => {
+  let versao = null, n = 0; const espera = new Map();
+  const alvo = location.origin && location.origin !== 'null' ? location.origin : '*';
+  window.addEventListener('message', ev => {
+    let m; try { m = typeof ev.data === 'string' ? JSON.parse(ev.data) : null; } catch (e) { return; }
+    if (!m || m.canal !== 'sigeo-proad' || m.de !== 'tampermonkey') return;
+    if (m.tipo === 'pronto') { const antes = versao; versao = m.versao || '?'; if (!antes && estado.resultado) desenhaDocumentos(estado.resultado); return; }
+    const w = espera.get(m.id); if (!w) return;
+    if (m.tipo === 'progresso') w.progresso(m.texto);
+    if (m.tipo === 'resposta') { espera.delete(m.id); clearTimeout(w.t); m.ok ? w.ok(m.dados) : w.falha(new Error(m.erro)); }
+  });
+  const post = m => window.postMessage(JSON.stringify({ canal: 'sigeo-proad', de: 'pagina', ...m }), alvo);
+  post({ tipo: 'ping' });
+  return {
+    versao: () => versao,
+    apuracao: (proad, origens, progresso) => new Promise((ok, falha) => {
+      const id = ++n, t = setTimeout(() => { espera.delete(id); falha(new Error('o PROAD não respondeu em 5 minutos')); }, 300000);
+      espera.set(id, { ok, falha, t, progresso: progresso || (() => {}) }); post({ tipo: 'apuracao', id, proad, origens });
+    }),
+  };
+})();
+const centavosTxt = s => { const t = String(s || '').replace(/[R$\s]/g, ''); if (!t) return null; const x = Math.round(Number(t.replace(/\./g, '').replace(',', '.')) * 100); return Number.isFinite(x) ? x : null; };
+async function buscaProad(R) {
+  const P = padroesDocs(R), proad = valDoc('proad', P), st = $('#stCI');
+  if (!proad) { st.textContent = 'Informe o PROAD da apuração no demonstrativo para buscar.'; return; }
+  const bt = $('#btnBusca'); bt.disabled = true; st.textContent = `Buscando no PROAD ${proad}…`;
+  try {
+    const origens = String(estado.docs.proadsOrigem || '').match(/\d{1,6}\s*\/\s*\d{4}/g) || [];
+    const d = await Ponte.apuracao(proad, origens, t => { st.textContent = `PROAD ${proad}: ${t}…`; });
+    aplicaBusca(d, R); st.textContent = '';
+  } catch (e) { st.textContent = 'Não consegui buscar no PROAD: ' + e.message; bt.disabled = false; return; }
+  salvaDocs(); desenhaDocumentos(R);
+}
+function aplicaBusca(d, R) {
+  const L = estado.docs.links = estado.docs.links || {};
+  const usa = (k, ref) => { if (!ref) { delete estado.docs[k]; return; } estado.docs[k] = ref.texto; if (ref.url) L[ref.texto] = ref.url; };
+  usa('docPlanilhas', d.planilhas); usa('docDemonstrativo', d.demonstrativo); usa('docCorrespondencia', d.correspondencia);
+  if (d.correspondencia && d.correspondencia.numero) { const [n, a] = d.correspondencia.numero.split('/'); estado.docs.ceNumero = String(+n || n).padStart(3, '0'); if (a) estado.docs.ceAno = a; }
+  const lista = (k, l) => { if (!l.length) return; estado.docs[k] = l.map(x => x.texto).join(', '); l.forEach(x => { if (x.url) L[x.texto] = x.url; }); };
+  lista('decisao', d.decisoes); lista('parecer', d.pareceres);
+  if (d.termos.length) { estado.docs.termos = d.termos.map(t => ({ ordinal: t.ordinal, numero: t.numero, doc: t.doc.texto })); d.termos.forEach(t => { if (t.doc.url) L[t.doc.texto] = t.doc.url; }); }
+  if (d.empresa && /\b(ltda|s\.?\/?a|eireli|epp)\b/i.test(d.empresa)) estado.docs.contratadaCI = d.empresa;
+  if (d.alteracao) { estado.docs.alteracao = d.alteracao; estado.docs.alteracaoCorpo = d.alteracaoCorpo; }
+  const avisos = [], P = padroesDocs(R), dm = d.demonstrativo;
+  if (dm) {
+    const nosso = `${valDoc('numero', P)}/${valDoc('ano', P)}`;
+    if (dm.numero && valDoc('numero', P) && dm.numero.replace(/^0+/, '') !== nosso.replace(/^0+/, '')) avisos.push(`O demonstrativo juntado é o N. SELD/SRCT/${dm.numero}, e o desta Dif é o ${nosso}.`);
+    if (!valDoc('numero', P) && dm.numero) { const [nn, aa] = dm.numero.split('/'); estado.docs.numero = nn; if (aa) estado.docs.ano = aa; }
+    const vj = centavosTxt(dm.valor), vd = Math.round((R.previsto ? R.previsto.dif : 0) * 100);
+    if (vj != null && Math.abs(vj - vd) > 1) avisos.push(`O demonstrativo juntado totaliza R$ ${fmt(vj / 100)}, e esta Dif dá R$ ${fmt(vd / 100)}.`);
+    const pd = DR.periodoDif(R, estado.docs.inicio);
+    if (dm.periodo && dm.periodo !== pd.texto) avisos.push(`O demonstrativo juntado é do período ${dm.periodo}, e esta Dif é de ${pd.texto}.`);
+  }
+  if (d.ciPosterior) avisos.push(`Já há uma CI da SELD juntada depois do demonstrativo (doc. ${d.ciPosterior.texto}).`);
+  const docTxt = r => r ? `doc. ${r.texto.split('-').pop()}` : 'não achei';
+  const ta = d.termos.map(t => `${t.ordinal || '?º'} TA ${t.numero || '?'} (${t.doc.texto})`).join(', ');
+  estado.docs.busca = { proad: d.proad, quando: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), comDemonstrativo: !!dm,
+    resumo: `PROAD ${d.proad}: demonstrativo ${docTxt(dm)}, planilhas ${docTxt(d.planilhas)}, correspondência ${docTxt(d.correspondencia)}` +
+      (d.proadsOrigem ? ` · PROAD ${d.proadsOrigem}: decisão ${d.decisoes.map(x => x.texto).join(', ') || 'não achei'}, parecer ${d.pareceres.map(x => x.texto).join(', ') || 'não achei'}, ${ta || 'termo aditivo não achado'}` : ' · PROAD da repactuação não achado na solicitação'),
+    avisos: [...avisos, ...(d.pendencias || [])] };
 }
 function desenhaDocumentos(R) {
   const box = $('#docs'); if (!box) return;
@@ -3539,71 +3581,45 @@ function desenhaDocumentos(R) {
     if (k === 'loteInterior' && !abrs.has('Interior')) return null;
     const i = el('input', { type: 'text', value: k === 'inicio' ? (estado.docs.inicio || P.inicioCalc) : valDoc(k, P), placeholder: ph || '' });
     i.addEventListener('change', () => { estado.docs[k] = i.value.trim(); if (k === 'inicio' && i.value.trim() === P.inicioCalc) delete estado.docs.inicio; salvaDocs(); desenhaDocumentos(estado.resultado); });
-    const pend = ['numero', 'ciNumero', 'ceNumero', 'proad', 'decisao', 'parecer'].includes(k) && !valDoc(k, P);
+    const pend = ['numero', 'proad'].includes(k) && !valDoc(k, P);
     return el('label', { class: 'cp' + (pend ? ' falta' : '') }, el('span', {}, rot), i, ajuda ? el('small', {}, ajuda) : null);
   };
   // termos aditivos
   const termos = estado.docs.termos || P.termos;
-  const tabT = el('div', { class: 'termos' }, el('div', { class: 'th' }, el('span', {}, 'Termo aditivo'), el('span', {}, 'Número do TA'), el('span', {}, 'doc. PROAD ou link'), el('span', {})));
+  const tabT = el('div', { class: 'termos' }, el('div', { class: 'th' }, el('span', {}, 'Termo aditivo'), el('span', {}, 'Número do TA'), el('span', {}, 'doc. PROAD'), el('span', {})));
   termos.forEach((t, i) => {
-    const inp = (k, ph) => { const x = el('input', { type: 'text', value: t[k] || '', placeholder: ph }); x.addEventListener('change', () => { const l = (estado.docs.termos || P.termos).map(y => Object.assign({}, y)); l[i][k] = x.value.trim(); estado.docs.termos = l; salvaDocs(); }); return x; };
+    const inp = (k, ph) => { const x = el('input', { type: 'text', value: t[k] || '', placeholder: ph }); x.addEventListener('change', () => { const l = (estado.docs.termos || P.termos).map(y => Object.assign({}, y)); l[i][k] = x.value.trim(); estado.docs.termos = l; }); return x; };
     tabT.append(el('div', { class: 'tr' }, inp('ordinal', 'ex.: 2º'), inp('numero', 'ex.: 30070/2026'), inp('doc', 'ex.: 26274-2026-65'),
-      el('button', { class: 'x', title: 'Tirar', onclick: () => { const l = (estado.docs.termos || P.termos).slice(); l.splice(i, 1); estado.docs.termos = l; salvaDocs(); desenhaDocumentos(R); } }, '✕')));
+      el('button', { class: 'x', title: 'Tirar', onclick: () => { const l = (estado.docs.termos || P.termos).slice(); l.splice(i, 1); estado.docs.termos = l; desenhaDocumentos(R); } }, '✕')));
   });
-  tabT.append(el('button', { class: 'bt mini', style: 'align-self:flex-start', onclick: () => { const l = (estado.docs.termos || P.termos).slice(); l.push({ ordinal: '', numero: '', doc: '' }); estado.docs.termos = l; salvaDocs(); desenhaDocumentos(R); } }, '+ termo aditivo'));
-  // glosas
+  tabT.append(el('button', { class: 'bt mini', style: 'align-self:flex-start', onclick: () => { const l = (estado.docs.termos || P.termos).slice(); l.push({ ordinal: '', numero: '', doc: '' }); estado.docs.termos = l; desenhaDocumentos(R); } }, '+ termo aditivo'));
   const gl = estado.docs.glosas || P.glosas;
-  const glBox = el('div', { class: 'glosas' }, el('span', {}, 'Glosas citadas na CI:'), ...GLOSAS.map(g => { const c = el('input', { type: 'checkbox' }); c.checked = gl.includes(g); c.addEventListener('change', () => { const l = new Set(estado.docs.glosas || P.glosas); c.checked ? l.add(g) : l.delete(g); estado.docs.glosas = GLOSAS.filter(x => l.has(x)); salvaDocs(); }); return el('label', {}, c, ' ' + g); }));
-  const extra = el('textarea', { rows: '3', placeholder: 'Parágrafo adicional, se precisar (entra depois do parágrafo das Planilhas Demonstrativas). Ex.: documentação da cesta básica encaminhada pela contratada…' }); extra.value = estado.docs.extra || '';
-  extra.addEventListener('change', () => { estado.docs.extra = extra.value.trim(); salvaDocs(); });
-  // coleta do PROAD
-  const inpCol = el('input', { type: 'file', accept: '.zip', multiple: true, style: 'display:none' });
-  inpCol.addEventListener('change', async () => { await leColetas([...inpCol.files], R); inpCol.value = ''; });
+  const glBox = el('div', { class: 'glosas' }, el('span', {}, 'Glosas citadas:'), ...GLOSAS.map(g => { const c = el('input', { type: 'checkbox' }); c.checked = gl.includes(g); c.addEventListener('change', () => { const l = new Set(estado.docs.glosas || P.glosas); c.checked ? l.add(g) : l.delete(g); estado.docs.glosas = GLOSAS.filter(x => l.has(x)); salvaDocs(); }); return el('label', {}, c, ' ' + g); }));
+  const extra = el('textarea', { rows: '2', placeholder: 'Frase a acrescentar no fim do parágrafo das planilhas (opcional). Ex.: Ressalta-se que a documentação da cesta básica…' }); extra.value = estado.docs.extra || '';
+  extra.addEventListener('change', () => { estado.docs.extra = extra.value.trim(); });
+  // linha da CI: nº, buscar, baixar
+  const nCI = el('input', { type: 'text', value: estado.docs.ciNumero || '', placeholder: 'ex.: 561', class: 'nci' });
+  nCI.addEventListener('change', () => { estado.docs.ciNumero = nCI.value.trim(); });
+  const temPonte = !!Ponte.versao(), b = estado.docs.busca;
+  const btBusca = el('button', { class: 'bt', id: 'btnBusca', onclick: () => buscaProad(R), title: temPonte ? 'Lê o PROAD da apuração e o da repactuação (decisão, parecer e termo aditivo) com o seu login do PROAD' : 'Precisa do Gerador de CI no Tampermonkey' }, b ? 'Buscar de novo' : 'Buscar no PROAD');
+  if (!temPonte) btBusca.disabled = true;
+  const det = el('details', { class: 'ci-det' }, el('summary', {}, 'Conferir ou editar os dados da CI'),
+    el('div', { class: 'cps' }, ...CAMPOS_CI.map(campo)), el('div', { class: 'sub' }, 'Termos aditivos citados'), tabT, glBox, extra);
+  if (estado.docs.detAberto) det.open = true;
+  det.addEventListener('toggle', () => { estado.docs.detAberto = det.open; });
   const total = R.previsto ? R.previsto.dif : 0;
   const pd = DR.periodoDif(R, estado.docs.inicio);
-  box.append(
+  box.append(...[
     el('div', { class: 'docs-top' },
-      el('div', {}, el('b', {}, 'Período de referência: '), pd.texto, ' · ', el('b', {}, 'Total: '), 'R$ ' + fmt(total), el('div', { class: 'rc' }, 'O demonstrativo sai na aba "Demonstrativo de Cálculo" da Dif (resumo do período na 1ª página e uma página por período). O que não for informado sai em amarelo.')),
-      el('div', { class: 'lin2' }, el('button', { class: 'bt', onclick: () => inpCol.click(), title: 'Pacote .zip do Coletor do PROAD (Robô Conta Vinculada): o robô procura o demonstrativo, as planilhas, a correspondência, a decisão, o parecer e o termo aditivo' }, 'Carregar coleta do PROAD (.zip)'), inpCol)),
-    estado.docs.coletas && estado.docs.coletas.length ? el('div', { class: 'rc', style: 'margin:4px 0 8px' }, 'Coletas lidas: ' + estado.docs.coletas.join(' · ')) : null,
+      el('div', {}, el('b', {}, 'Período de referência: '), pd.texto, ' · ', el('b', {}, 'Total: '), 'R$ ' + fmt(total), el('div', { class: 'rc' }, 'O demonstrativo sai na aba "Demonstrativo de Cálculo" da Dif (resumo do período na 1ª página e uma página por período). O que não for informado sai em amarelo.'))),
     el('h4', {}, 'Demonstrativo de cálculo'), el('div', { class: 'cps' }, ...CAMPOS_DEM.map(campo)),
-    el('h4', {}, 'Comunicação interna (CI)'), el('div', { class: 'cps' }, ...CAMPOS_CI.map(campo)),
-    el('div', { class: 'sub' }, 'Termos aditivos citados'), tabT, glBox, extra,
-    el('div', { class: 'lin2', style: 'margin-top:10px' }, el('button', { class: 'bt pri', id: 'btnCI', onclick: () => baixaCI(R) }, 'Baixar CI (.docx)'), el('span', { class: 'rc', id: 'stCI', style: 'margin-left:12px' }, '')));
-}
-async function leColetas(files, R) {
-  const st = []; estado.docs.links = estado.docs.links || {};
-  for (const f of files) {
-    try {
-      const c = DR.leColetaProad(new Uint8Array(await f.arrayBuffer()));
-      if (!c) { st.push(`${f.name}: não é uma coleta do PROAD`); continue; }
-      const P = padroesDocs(R), proadDif = valDoc('proad', P);
-      const usa = (k, dc) => { if (!dc) return; estado.docs[k] = dc.ref; if (dc.url) estado.docs.links[dc.ref] = dc.url; };
-      const ehDif = c.demonstrativo || c.planilhas || (proadDif && proadDif === c.proad);
-      if (ehDif) {
-        if (!estado.docs.proad) estado.docs.proad = c.proad;
-        if (c.planilhas) usa('docPlanilhas', c.planilhas.doc);
-        if (c.demonstrativo) { usa('docDemonstrativo', c.demonstrativo.doc); if (!estado.docs.numero && c.demonstrativo.numero) estado.docs.numero = c.demonstrativo.numero; }
-        if (c.correspondencia) { usa('docCorrespondencia', c.correspondencia.doc); if (!estado.docs.ceNumero && c.correspondencia.numero) estado.docs.ceNumero = c.correspondencia.numero; }
-      }
-      if (c.decisoes.length) { const d = c.decisoes[c.decisoes.length - 1]; estado.docs.decisao = [estado.docs.decisao, d.ref].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(', '); if (d.url) estado.docs.links[d.ref] = d.url; }
-      if (c.pareceres.length) { const d = c.pareceres[c.pareceres.length - 1]; estado.docs.parecer = [estado.docs.parecer, d.ref].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(', '); if (d.url) estado.docs.links[d.ref] = d.url; }
-      if (c.termos.length) {
-        const l = (estado.docs.termos || P.termos).map(t => Object.assign({}, t));
-        for (const t of c.termos) {
-          const m = t.descricao.match(/(\d+)\s*º\s*Termo Aditivo\s*([\w\/.-]+)?/i); if (!m) continue;
-          let alvo = l.find(x => parseInt(x.ordinal, 10) === +m[1]); if (!alvo) { alvo = { ordinal: m[1] + 'º', numero: '', doc: '' }; l.push(alvo); }
-          alvo.doc = t.ref; if (t.url) estado.docs.links[t.ref] = t.url;
-          if (!alvo.numero && m[2] && /\d/.test(m[2])) alvo.numero = m[2].replace(/-(\d{4})$/, '/$1');
-        }
-        estado.docs.termos = l;
-      }
-      estado.docs.coletas = [...new Set([...(estado.docs.coletas || []), `PROAD ${c.proad}`])];
-      st.push(`PROAD ${c.proad}: ${c.docs.length} documentos`);
-    } catch (e) { st.push(`${f.name}: ${e.message}`); }
-  }
-  salvaDocs(); desenhaDocumentos(R);
-  const s = $('#stCI'); if (s) s.textContent = st.join(' · ');
+    el('h4', {}, 'Comunicação interna (CI)'),
+    el('div', { class: 'ci-linha' }, el('label', {}, 'Nº da CI ', nCI), btBusca, el('button', { class: 'bt pri', id: 'btnCI', onclick: () => baixaCI(R) }, 'Baixar CI (.docx)'), el('span', { class: 'rc', id: 'stCI' }, '')),
+    !temPonte ? el('div', { class: 'rc' }, 'Para buscar os documentos no PROAD, instale o ', el('a', { href: URL_GERADOR, target: '_blank' }, 'Gerador de CI'), ' no Tampermonkey e deixe o PROAD logado. Sem ele, informe os documentos em "Conferir ou editar os dados da CI".') : null,
+    b ? el('div', { class: 'rc ci-res' }, `Busca das ${b.quando} — ${b.resumo}.`) : null,
+    b && !b.comDemonstrativo ? el('div', { class: 'aviso-ci' }, `O demonstrativo ainda não está juntado ao PROAD ${b.proad}. Dá para baixar a CI agora (o que falta sai "xx" em amarelo), mas o recomendado é gerar a CI definitiva depois de juntar o demonstrativo e clicar em "Buscar de novo".`) : null,
+    b && b.avisos.length ? el('div', { class: 'aviso-ci leve' }, ...b.avisos.map(x => el('div', {}, '• ' + x))) : null,
+    det].filter(Boolean));
 }
 async function baixaCI(R) {
   const s = $('#stCI');
@@ -3611,8 +3627,9 @@ async function baixaCI(R) {
     const d = dadosCI(R);
     const r = DR.geraCI(d, window.DR_ASSETS.modeloCI);
     await salvaBlob(r.nome, new Blob([r.bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
-    const falta = [!d.numero && 'nº da CI', !d.demNumero && 'nº do demonstrativo', !d.ceNumero && 'nº da correspondência', !d.decisao.length && 'decisão', !d.parecer.length && 'parecer', !d.docPlanilhas && 'doc. das planilhas', !d.docDemonstrativo && 'doc. do demonstrativo', !d.docCorrespondencia && 'doc. da correspondência'].filter(Boolean);
-    if (s) s.textContent = `CI gerada: ${r.nome}` + (falta.length ? ` · em amarelo no texto: ${falta.join(', ')}` : '');
+    const falta = [!d.numero && 'nº da CI', !d.demNumero && 'nº do demonstrativo', !d.ceNumero && 'nº da correspondência', !d.decisao.length && 'decisão', !d.parecer.length && 'parecer', !d.termos.some(t => t.doc) && 'termo aditivo', !d.docPlanilhas && 'planilhas', !d.docDemonstrativo && 'demonstrativo', !d.docCorrespondencia && 'correspondência'].filter(Boolean);
+    const prov = !estado.docs.busca || !estado.docs.busca.comDemonstrativo;
+    if (s) s.textContent = (falta.length || prov ? 'CI provisória baixada' : 'CI baixada') + (falta.length ? ` · em amarelo: ${falta.join(', ')}` : '') + (prov && !falta.includes('demonstrativo') && !estado.docs.busca ? ' · documentos não conferidos no PROAD' : '');
   } catch (e) { estado.erros.push(String(e && e.stack || e)); if (s) s.textContent = 'Não consegui gerar a CI: ' + e.message; }
 }
 
