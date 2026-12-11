@@ -285,7 +285,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   else root.DR = factory(root.XLSX, null);
 })(typeof self !== 'undefined' ? self : this, function (XLSX, nodeCrypto) {
   'use strict';
-  const VERSAO_ROBO = '1.6.1';
+  const VERSAO_ROBO = '1.6.2';
   const VERSAO_FORMATO = '1.0';
 
   // ------------------------------------------------------------------ utilidades
@@ -2675,7 +2675,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const cnpjFmt = String(C.cnpj || '').replace(/\D/g, '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
       const titulo = t => String(t || '').toLowerCase().replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(E|De|Da|Do|Das|Dos)\b/g, x => x.toLowerCase()).replace(/\s+Ltda\.?$/i, '');
       const numero = D.numero ? `${D.numero}/${D.ano || PER.fim.y}` : `xxx/${D.ano || PER.fim.y}`;
-      const proad = D.proad || C.proad || 'xxxxx/' + (D.ano || PER.fim.y);
+      const proad = D.proad || 'xxxxx/' + (D.ano || PER.fim.y);   // o PROAD da apuração; o da planilha de custos é o da repactuação
       const lote = loc => { const v = (locsCap.includes(loc) ? D.loteCapital : D.loteInterior); return v == null || v === '' ? '' : (/^\d+$/.test(String(v).trim()) ? +v : v); };
       const amarelo = c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } }; };
       let r = 1; const blocos = [];
@@ -2733,7 +2733,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       linhaInfo('Assunto:', D.assunto || 'Apuração Retroativa');
       linhaInfo('Contrato:', C.contrato);
       linhaInfo('Contratada:', D.contratada || titulo(C.empresa));
-      linhaInfo('PROAD:', proad, { pendente: !(D.proad || C.proad) });
+      linhaInfo('PROAD:', proad, { pendente: !D.proad });
       linhaPeriodo('Período Referência:', rotuloPer(PER), true);
       const resumoIni = r;
       const meses = [];
@@ -3434,7 +3434,7 @@ $('#btnDiag').addEventListener('click', async () => {
 const CAMPOS_DEM = [
   ['numero', 'Nº do demonstrativo', 'ex.: 461', 'N.SELD/SRCT/___'],
   ['ano', 'Ano', '', ''],
-  ['proad', 'PROAD da apuração', 'ex.: 35858/2026', ''],
+  ['proad', 'PROAD da apuração', 'ex.: 36975/2026', 'A providência da apuração (não o PROAD do TA)'],
   ['contratada', 'Contratada (como no demonstrativo)', '', ''],
   ['assunto', 'Assunto', '', ''],
   ['loteCapital', 'Lote – Capital', 'ex.: 1', ''],
@@ -3477,7 +3477,7 @@ function padroesDocs(R) {
   const pd = R && R.abas && R.abas.length ? DR.periodoDif(R) : null;
   const emp = tituloEmp(c.empresa);
   const termos = pd ? [...new Map(pd.tasNovos.map(t => [t.num[0], t])).values()].map(t => ({ ordinal: `${t.num[0]}º`, numero: '', doc: '' })) : [];
-  return { ano, ciAno: ano, proad: c.proad || '', contratada: emp, contratadaCI: emp ? emp + ' Ltda.' : '', nomeCurto: emp.split(' ').slice(0, 2).join(' '), assunto: 'Apuração Retroativa',
+  return { ano, ciAno: ano, proad: '', proadTA: c.proad || '', contratada: emp, contratadaCI: emp ? emp + ' Ltda.' : '', nomeCurto: emp.split(' ').slice(0, 2).join(' '), assunto: 'Apuração Retroativa',
     destinatario: 'À Secretaria de Gestão de Serviços e Terceirizados (SEGEST)', vocativo: 'Senhora Secretária,', alteracao: 'Repactuação e Revisão Contratual', alteracaoCorpo: 'a repactuação e revisão',
     signatario: 'LUCIANA LOPES GONTIJO DE AMORIM', cargo: 'Secretária de Liquidação de Despesas', inicioCalc: pd ? DR.fmtData(pd.ini) : '', termos, glosas: GLOSAS.slice() };
 }
@@ -3595,6 +3595,7 @@ function desenhaDocumentos(R) {
     const i = el('input', { type: 'text', value: k === 'inicio' ? (estado.docs.inicio || P.inicioCalc) : valDoc(k, P), placeholder: ph || '' });
     i.addEventListener('change', () => { estado.docs[k] = i.value.trim(); if (k === 'inicio' && i.value.trim() === P.inicioCalc) delete estado.docs.inicio; salvaDocs(); desenhaDocumentos(estado.resultado); });
     const pend = ['numero', 'proad'].includes(k) && !valDoc(k, P);
+    if (k === 'proad' && P.proadTA) ajuda = `A providência da apuração. O PROAD do TA (${P.proadTA}, da planilha de custos) é usado para achar a decisão.`;
     return el('label', { class: 'cp' + (pend ? ' falta' : '') }, el('span', {}, rot), i, ajuda ? el('small', {}, ajuda) : null);
   };
   // termos aditivos
