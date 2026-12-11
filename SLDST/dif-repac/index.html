@@ -285,7 +285,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   else root.DR = factory(root.XLSX, null);
 })(typeof self !== 'undefined' ? self : this, function (XLSX, nodeCrypto) {
   'use strict';
-  const VERSAO_ROBO = '1.6.0';
+  const VERSAO_ROBO = '1.6.1';
   const VERSAO_FORMATO = '1.0';
 
   // ------------------------------------------------------------------ utilidades
@@ -513,6 +513,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       out.postos.push({ cod: cCod ? val(ws, r, cCod) : null, tipo: cTipo ? txt(ws, r, cTipo) : '', mun: txt(ws, r, cMun), posto,
         valor: v, empPosto: cQe ? val(ws, r, cQe) : null, qtdPostos: cQp ? val(ws, r, cQp) : null });
     }
+    // PROAD do TA ("PROAD:" no topo da Totalizadora; senão, o nome do arquivo)
+    for (let r = 1; r <= 12 && !out.proad; r++) for (let c = 1; c <= 8; c++) {
+      if (!/^proad\b/.test(norm(txt(ws, r, c)))) continue;
+      for (let c2 = c + 1; c2 <= c + 4; c2++) { const m = txt(ws, r, c2).replace(/(\d)\.(\d{3})/g, '$1$2').match(/(\d{1,6})\s*[\/-]\s*(20\d{2})/); if (m) { out.proad = `${+m[1]}/${m[2]}`; break; } }
+      break;
+    }
+    if (!out.proad) { const m = nome.replace(/#U00ba/gi, 'º').match(/PROAD\s*(\d{1,6})\s*[-_\/]\s*(20\d{2})/i); if (m) out.proad = `${+m[1]}/${m[2]}`; }
     // contrato/contratada no topo
     for (let r = 1; r <= 8; r++) {
       const a = norm(txt(ws, r, 1));
@@ -3523,9 +3530,9 @@ const Ponte = (() => {
   post({ tipo: 'ping' });
   return {
     versao: () => versao,
-    apuracao: (proad, origens, progresso) => new Promise((ok, falha) => {
+    apuracao: (proad, origens, demonstrativo, extra, progresso) => new Promise((ok, falha) => {
       const id = ++n, t = setTimeout(() => { espera.delete(id); falha(new Error('o PROAD não respondeu em 5 minutos')); }, 300000);
-      espera.set(id, { ok, falha, t, progresso: progresso || (() => {}) }); post({ tipo: 'apuracao', id, proad, origens });
+      espera.set(id, { ok, falha, t, progresso: progresso || (() => {}) }); post({ tipo: 'apuracao', id, proad, origens, demonstrativo, ...extra });
     }),
   };
 })();
@@ -3535,8 +3542,14 @@ async function buscaProad(R) {
   if (!proad) { st.textContent = 'Informe o PROAD da apuração no demonstrativo para buscar.'; return; }
   const bt = $('#btnBusca'); bt.disabled = true; st.textContent = `Buscando no PROAD ${proad}…`;
   try {
-    const origens = String(estado.docs.proadsOrigem || '').match(/\d{1,6}\s*\/\s*\d{4}/g) || [];
-    const d = await Ponte.apuracao(proad, origens, t => { st.textContent = `PROAD ${proad}: ${t}…`; });
+    // PROAD da repactuação: o digitado em "Conferir dados da CI" ou o das planilhas de custos dos TAs da Dif
+    const digitados = (String(estado.docs.proadsOrigem || '').match(/\d{1,6}\s*\/\s*\d{4}/g) || []).map(x => x.replace(/\s/g, ''));
+    const pd = DR.periodoDif(R, estado.docs.inicio);
+    const daPlanilha = [...new Set(pd.tasNovos.map(t => t.custos && t.custos.proad).filter(Boolean))];
+    const origens = [...new Set([...digitados, ...daPlanilha])];
+    const extra = { contrato: R.contrato.contrato || '', ordinais: [...new Set(pd.tasNovos.map(t => t.num[0]))], fonteOrigens: digitados.length ? 'informado' : 'planilha de custos do TA' };
+    const dem = valDoc('numero', P) ? `${valDoc('numero', P)}/${valDoc('ano', P)}` : '';
+    const d = await Ponte.apuracao(proad, origens, dem, extra, t => { st.textContent = `PROAD ${proad}: ${t}…`; });
     aplicaBusca(d, R); st.textContent = '';
   } catch (e) { st.textContent = 'Não consegui buscar no PROAD: ' + e.message; bt.disabled = false; return; }
   salvaDocs(); desenhaDocumentos(R);
@@ -3564,9 +3577,9 @@ function aplicaBusca(d, R) {
   if (d.ciPosterior) avisos.push(`Já há uma CI da SELD juntada depois do demonstrativo (doc. ${d.ciPosterior.texto}).`);
   const docTxt = r => r ? `doc. ${r.texto.split('-').pop()}` : 'não achei';
   const ta = d.termos.map(t => `${t.ordinal || '?º'} TA ${t.numero || '?'} (${t.doc.texto})`).join(', ');
-  estado.docs.busca = { proad: d.proad, quando: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), comDemonstrativo: !!dm,
+  estado.docs.busca = { proad: d.proad, demEsperado: valDoc('numero', P) ? `${valDoc('numero', P)}/${valDoc('ano', P)}` : '', quando: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), comDemonstrativo: !!dm,
     resumo: `PROAD ${d.proad}: demonstrativo ${docTxt(dm)}, planilhas ${docTxt(d.planilhas)}, correspondência ${docTxt(d.correspondencia)}` +
-      (d.proadsOrigem ? ` · PROAD ${d.proadsOrigem}: decisão ${d.decisoes.map(x => x.texto).join(', ') || 'não achei'}, parecer ${d.pareceres.map(x => x.texto).join(', ') || 'não achei'}, ${ta || 'termo aditivo não achado'}` : ' · PROAD da repactuação não achado na solicitação'),
+      (d.proadsOrigem ? ` · PROAD ${d.proadsOrigem}: decisão ${d.decisoes.map(x => x.texto).join(', ') || 'não achei'}, parecer ${d.pareceres.map(x => x.texto).join(', ') || 'não achei'}, ${ta || 'termo aditivo não achado'}` : ' · decisão, parecer e termo aditivo não encontrados (veja abaixo)'),
     avisos: [...avisos, ...(d.pendencias || [])] };
 }
 function desenhaDocumentos(R) {
@@ -3617,7 +3630,7 @@ function desenhaDocumentos(R) {
     el('div', { class: 'ci-linha' }, el('label', {}, 'Nº da CI ', nCI), btBusca, el('button', { class: 'bt pri', id: 'btnCI', onclick: () => baixaCI(R) }, 'Baixar CI (.docx)'), el('span', { class: 'rc', id: 'stCI' }, '')),
     !temPonte ? el('div', { class: 'rc' }, 'Para buscar os documentos no PROAD, instale o ', el('a', { href: URL_GERADOR, target: '_blank' }, 'Gerador de CI'), ' no Tampermonkey e deixe o PROAD logado. Sem ele, informe os documentos em "Conferir ou editar os dados da CI".') : null,
     b ? el('div', { class: 'rc ci-res' }, `Busca das ${b.quando} — ${b.resumo}.`) : null,
-    b && !b.comDemonstrativo ? el('div', { class: 'aviso-ci' }, `O demonstrativo ainda não está juntado ao PROAD ${b.proad}. Dá para baixar a CI agora (o que falta sai "xx" em amarelo), mas o recomendado é gerar a CI definitiva depois de juntar o demonstrativo e clicar em "Buscar de novo".`) : null,
+    b && !b.comDemonstrativo ? el('div', { class: 'aviso-ci' }, `O demonstrativo${b.demEsperado ? ' N. SELD/SRCT/' + b.demEsperado : ' de apuração retroativa'} ainda não está juntado ao PROAD ${b.proad}. Dá para baixar a CI agora (o que falta sai "xx" em amarelo), mas o recomendado é gerar a CI definitiva depois de juntar o demonstrativo e clicar em "Buscar de novo".`) : null,
     b && b.avisos.length ? el('div', { class: 'aviso-ci leve' }, ...b.avisos.map(x => el('div', {}, '• ' + x))) : null,
     det].filter(Boolean));
 }

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SIGEO - Gerador de CI
 // @namespace    sigeo-trt3
-// @version      0.5.0
+// @version      0.5.1
 // @description  Gera a Comunicação Interna da SELD em Word (.docx) já no padrão, reconhecendo o tipo do PROAD e sugerindo os campos a partir dos documentos (decisão, despacho, demonstrativo). Modelos: multa de terceirização (SLDST), multa de fornecimento/custeio (SLDC) e apuração retroativa de repactuação/revisão (SRCT), que lê também o PROAD da repactuação. Também busca esses documentos para o robô Dif Repac.
 // @match        https://proad.trt3.jus.br/proad/pages/fichadoprocesso.xhtml*
 // @match        https://thiago-gmartins.github.io/scripts-equipe/SLDST/dif-repac/*
@@ -965,42 +965,72 @@
             const e = m[1].replace(/\s+([.,])/g, '$1').replace(/\s*\.$/, '');
             return e + '.';
         }
-        // Lê o PROAD da repactuação: decisão que autoriza, parecer anterior a ela e o termo aditivo assinado.
-        async function lerOrigem(numero, pendencias) {
+        // Lê um PROAD candidato e confere: decisão que autoriza a alteração, parecer (o citado na decisão ou o anterior a ela)
+        // e termo aditivo assinado do ordinal esperado. ok = a decisão ou o termo citam o contrato da Dif/demonstrativo.
+        const soAlnum = x => norm(x).replace(/[^a-z0-9]/g, '');
+        async function lerOrigem(numero, pendencias, opcoes = {}) {
             const [n, a] = numero.split('/');
             let lista;
             try { const ficha = await ListaProad.lerFicha(numero); lista = await ListaProad.listarDocumentos(ficha); }
-            catch (e) { pendencias.push('Não consegui abrir o PROAD ' + numero + ': ' + (e.message || e) + '. Informe a decisão, o parecer e o termo aditivo à mão.'); return null; }
+            catch (e) { pendencias.push('Não consegui abrir o PROAD ' + numero + ': ' + (e.message || e) + '.'); return null; }
             const docs = validosDe(lista.docs.filter(d => /^\d+$/.test(String(d.numero))).map(d => ({
                 seq: n + '-' + a + '-' + Number(d.numero), numero: Number(d.numero), proad: numero,
                 nome: limpar(String(d.descricao || '').replace(/^DOCUMENTO\s*-\s*/i, '')), data: String(d.data || '').slice(0, 10),
                 url: ORIGEM_PROAD + '/proad/pages/exibirarquivo?idArquivo=' + d.idArquivo,
             }))).sort((x, y) => x.numero - y.numero);
             const res = { numero, docs, textos: {} };
-            const ler = async (d, pags) => { const t = await lerTexto(d, pags); res.textos[d.seq] = t; return t; };
+            const ler = async (d, pags) => { if (res.textos[d.seq] != null) return res.textos[d.seq]; const t = await lerTexto(d, pags); res.textos[d.seq] = t; return t; };
+            const contrato = soAlnum(opcoes.contrato || ''), citaContrato = t => !!contrato && soAlnum(t).includes(contrato);
+            const ordinais = (opcoes.ordinais || []).map(x => parseInt(x, 10)).filter(Boolean);
             const decisoes = docs.filter(ehDecisao);
             for (const d of decisoes) await ler(d, 3);
-            res.decisao = [...decisoes].reverse().find(d => /AUTORIZ[OA]\w*\s+(?:[ao]s?\s+)?(?:repactua|revis|reajust|reequil)/i.test(limpar(res.textos[d.seq]))) || decisoes.at(-1) || null;
-            if (!res.decisao) pendencias.push('PROAD ' + numero + ': não achei a decisão da Diretoria-Geral.');
-            else if (!/AUTORIZ/i.test(res.textos[res.decisao.seq] || '')) pendencias.push('PROAD ' + numero + ': conferir se a decisão (doc. ' + res.decisao.numero + ') é a que autoriza a alteração.');
-            const teto = res.decisao?.numero ?? Infinity;
-            res.parecer = docs.filter(d => ehParecer(d) && d.numero < teto).at(-1) || null;
-            if (!res.parecer) pendencias.push('PROAD ' + numero + ': não achei o parecer jurídico antes da decisão.');
-            const termos = docs.filter(ehTermo), depois = termos.filter(d => d.numero > (res.decisao?.numero ?? 0));
-            const lista2 = depois.length ? depois : termos;
-            res.termo = lista2.filter(d => /assinad/.test(nome(d))).at(-1) || lista2.at(-1) || null;
-            if (res.termo) {
-                const t = await ler(res.termo, 2);
-                res.ordinal = ordinalDoTermo(res.termo.nome) || ordinalDoTermo(t);
-                res.numeroTa = numeroDoTermo(t, res.termo.nome);
-                if (!res.numeroTa) pendencias.push('PROAD ' + numero + ': conferir o número do termo aditivo (doc. ' + res.termo.numero + ').');
-            } else pendencias.push('PROAD ' + numero + ': não achei o termo aditivo assinado.');
+            const autoriza = decisoes.filter(d => /AUTORIZ[OA]\w*\s+(?:[ao]s?\s+)?(?:repactua|revis|reajust|reequil)/i.test(limpar(res.textos[d.seq])));
+            res.decisao = [...autoriza].reverse().find(d => citaContrato(res.textos[d.seq])) || autoriza.at(-1) || null;
+            if (!res.decisao) { pendencias.push('PROAD ' + numero + ': não há decisão que autorize repactuação, revisão ou reajuste.'); return res; }
+            const tDec = limpar(res.textos[res.decisao.seq]);
+            // parecer: o citado na decisão ("parecer … (doc. 62)") ou o último antes dela
+            const citado = tDec.match(/parecer[^.;]{0,200}?\(\s*docs?\.\s*(\d+)/i)?.[1];
+            res.parecer = (citado && docs.find(d => d.numero === Number(citado))) || docs.filter(d => ehParecer(d) && d.numero < res.decisao.numero).at(-1) || null;
+            if (!res.parecer) pendencias.push('PROAD ' + numero + ': não achei o parecer jurídico da decisão (doc. ' + res.decisao.numero + ').');
+            // termo aditivo assinado depois da decisão, do ordinal esperado
+            const termos = docs.filter(ehTermo), depois = termos.filter(d => d.numero > res.decisao.numero);
+            const cands = [...(depois.length ? depois : termos)].reverse().sort((x, y) => (/assinad/.test(nome(y)) ? 1 : 0) - (/assinad/.test(nome(x)) ? 1 : 0));
+            for (const d of cands) {
+                let ord = ordinalDoTermo(d.nome);
+                const t = await ler(d, 2);
+                if (!ord) ord = ordinalDoTermo(t);
+                if (ordinais.length && !ordinais.includes(parseInt(ord, 10))) continue;
+                res.termo = d; res.ordinal = ord; res.numeroTa = numeroDoTermo(t, d.nome); res.termoCitaContrato = citaContrato(t); break;
+            }
+            if (!res.termo) pendencias.push('PROAD ' + numero + ': não achei o ' + (ordinais.length ? ordinais.map(o => o + 'º').join(' ou ') + ' ' : '') + 'termo aditivo assinado.');
+            else if (!res.numeroTa) pendencias.push('PROAD ' + numero + ': conferir o número do termo aditivo (doc. ' + res.termo.numero + ').');
+            res.ok = !contrato || citaContrato(tDec) || !!res.termoCitaContrato;
+            if (!res.ok) pendencias.push('PROAD ' + numero + ': a decisão e o termo aditivo não citam o contrato ' + opcoes.contrato + '.');
             return res;
         }
         async function sugerir(p, k) {
             const s = {}, fonte = {}, pendencias = [], links = {}, lidos = [];
             const por = (campo, valor, origem) => { if (valor == null || valor === '') return; s[campo] = valor; fonte[campo] = origem; };
             const proprio = p.num + '/' + p.ano;
+            // 0. qual demonstrativo é o da apuração: o número informado (Dif Repac) ou o último com assunto de apuração retroativa.
+            // Um PROAD pode ter demonstrativos SRCT de outro assunto (impacto orçamentário, planilha de repactuação).
+            const cands = MultasCI.validos(p.docs).filter(ehDemonstrativo).reverse();
+            const numDoNome = d => { const m = compacto(d.nome).match(/SRCT\D{0,3}(\d{1,4})/i); return m ? Number(m[1]) : null; };
+            if (p.demonstrativoEsperado) {
+                const nE = Number(String(p.demonstrativoEsperado).split('/')[0]);
+                k.demonstrativo = cands.find(d => numDoNome(d) === nE) || null;
+            } else if (cands.length) {
+                let achou = null;
+                for (const d of cands.slice(0, 4)) { const t = await lerTexto(d, 1); if (/Assunto\s*:[^\n]*(retroativ|apura[cç][aã]o)/i.test(t)) { achou = d; break; } }
+                if (!achou) pendencias.push('Os demonstrativos SRCT deste PROAD (doc. ' + cands.map(d => d.seq).join(', ') + ') não são de apuração retroativa.');
+                k.demonstrativo = achou;
+            }
+            {
+                const ds = MultasCI.validos(p.docs), antes = d => !k.demonstrativo || d.seq <= k.demonstrativo.seq + 3;
+                k.planilhas = ds.filter(d => ehPlanilhas(d) && antes(d)).at(-1);
+                k.correspondencia = ds.filter(d => ehCorrespondencia(d) && antes(d)).at(-1);
+                k.ciAnterior = k.demonstrativo ? ds.find(d => MultasCI.ciSeld(d) && d.seq > k.demonstrativo.seq) : null;
+            }
             // 1. demonstrativo deste PROAD (só a 1ª página: o resumo do período)
             if (k.demonstrativo) {
                 const t = await lerTexto(k.demonstrativo, 1); lidos.push(k.demonstrativo.seq);
@@ -1019,33 +1049,43 @@
                 if (m) por('correspondencia', m[1].padStart(3, '0') + '/' + m[2], 'título do doc. ' + k.correspondencia.seq);
                 por('doc_correspondencia', String(k.correspondencia.seq), 'doc. ' + k.correspondencia.seq);
             } else pendencias.push('Não achei a CORRESPONDÊNCIA ELETRÔNICA N. SELD neste PROAD.');
-            // 2. PROAD(s) da repactuação: citados na solicitação (ou informados no formulário)
-            let origens = (p.origensInformadas || []).map(numero => ({ numero, ordinal: '' }));
-            if (!origens.length) {
+            // 2. PROAD(s) da repactuação, nesta ordem: os informados (planilha de custos dos TAs, na Dif Repac, ou o campo do
+            //    formulário), os citados na solicitação e este mesmo PROAD. Cada um só entra se passar na conferência.
+            const opcoesOrigem = { contrato: s.contrato || p.contrato || '', ordinais: p.ordinaisEsperados || [] };
+            const aceitos = [], motivos = [], tentados = new Set();
+            const tentar = async (lista, fonte) => {
+                for (const o of lista) {
+                    if (tentados.has(o.numero)) continue; tentados.add(o.numero);
+                    const pend = [], r = await lerOrigem(o.numero, pend, opcoesOrigem);
+                    if (r && r.decisao && r.ok && (r.termo || !opcoesOrigem.ordinais.length)) { aceitos.push({ ...o, r, fonte: o.fonte || fonte }); pendencias.push(...pend); } else motivos.push(...pend);
+                }
+            };
+            await tentar((p.origensInformadas || []).map(numero => ({ numero, ordinal: '' })), p.fonteOrigens || 'informado');
+            if (!aceitos.length) {
+                const citadas = [];
                 const fontes = [k.solicitacao, ...MultasCI.validos(p.docs).filter(d => !MultasCI.ciSeld(d) && d !== k.solicitacao && d.seq < (k.demonstrativo?.seq || Infinity) && /solicita|segest|digest|apura|retroativ|dif/.test(nome(d)) && !ehDemonstrativo(d) && !ehPlanilhas(d) && !ehCorrespondencia(d)).slice(0, 4)].filter(Boolean);
                 for (const d of fontes) {
                     const t = await lerTexto(d, 2); lidos.push(d.seq);
-                    for (const o of proadsCitados(t, proprio)) if (!origens.some(x => x.numero === o.numero)) origens.push({ ...o, fonte: 'doc. ' + d.seq });
-                    if (origens.length) break;
+                    for (const o of proadsCitados(t, proprio)) if (!citadas.some(x => x.numero === o.numero)) citadas.push({ ...o, fonte: 'citado no doc. ' + d.seq });
+                    if (citadas.length) break;
                 }
-                if (!origens.length) pendencias.push('Não achei, na solicitação, o PROAD da repactuação. Informe o número no campo "PROAD da repactuação" e clique em Reler documentos.');
+                await tentar(citadas, 'solicitação');
             }
-            por('proadsOrigem', origens.map(o => o.numero).join(', '), origens[0]?.fonte || 'informado');
-            // 3. decisão, parecer e termo de cada PROAD de origem
+            if (!aceitos.length) await tentar([{ numero: proprio, ordinal: '', fonte: 'este PROAD' }], 'este PROAD');
+            if (aceitos.length && motivos.length) pendencias.push('Descartado na conferência: ' + [...new Set(motivos)].join(' '));
+            if (!aceitos.length) pendencias.push('Não achei a decisão da repactuação' + (motivos.length ? ' (' + [...new Set(motivos)].join(' ') + ')' : '') + '. Informe o PROAD da repactuação e busque de novo.');
+            // 3. decisão, parecer e termo de cada PROAD aceito
             const decs = [], pars = [], termos = [], textosDec = [];
-            for (const o of origens) {
-                const r = await lerOrigem(o.numero, pendencias);
-                if (!r) continue;
-                const ref = d => { const t = d.seq; links[t] = d.url; return t; };
-                if (r.decisao) { decs.push(ref(r.decisao)); textosDec.push(r.textos[r.decisao.seq] || ''); }
+            for (const o of aceitos) {
+                const r = o.r, ref = d => { links[d.seq] = d.url; return d.seq; };
+                decs.push(ref(r.decisao)); textosDec.push(r.textos[r.decisao.seq] || '');
                 if (r.parecer) pars.push(ref(r.parecer));
                 if (r.termo) termos.push({ ordinal: r.ordinal || o.ordinal || '', numero: r.numeroTa || '', doc: ref(r.termo) });
                 if (r.termo && !r.ordinal && !o.ordinal) pendencias.push('PROAD ' + o.numero + ': conferir o ordinal do termo aditivo.');
             }
-            por('decisoes', decs.join(', '), 'PROAD da repactuação'); por('pareceres', pars.join(', '), 'PROAD da repactuação');
-            s.__termos = termos; if (termos.length) fonte.termos = 'PROAD da repactuação';
-            const so = x => norm(x).replace(/[^a-z0-9]/g, '');
-            if (s.contrato) textosDec.forEach((t, i) => { if (t && !so(t).includes(so(s.contrato))) pendencias.push('A decisão ' + decs[i] + ' não cita o contrato ' + s.contrato + ' do demonstrativo. Conferir se o PROAD da repactuação está certo.'); });
+            if (aceitos.length) por('proadsOrigem', aceitos.map(o => o.numero).join(', '), aceitos[0].fonte);
+            por('decisoes', decs.join(', '), 'PROAD da repactuação (conferido)'); por('pareceres', pars.join(', '), 'PROAD da repactuação');
+            s.__termos = termos; if (termos.length) fonte.termos = 'PROAD da repactuação (conferido)';
             const alt = alteracoes(textosDec);
             if (alt) { por('alteracao', alt.assunto, 'decisão'); por('alteracaoCorpo', alt.corpo, 'decisão'); }
             const emp = textosDec.map(empresaDaDecisao).find(Boolean);
@@ -1957,14 +1997,15 @@
     // ---------- Ponte para o robô Dif Repac (página do GitHub) ----------
     // A página pede por postMessage; o script lê o PROAD com o login do navegador e devolve só o que a CI precisa.
     const numeroProad = t => { const m = String(t ?? '').replace(/(\d)\.(\d{3})/g, '$1$2').match(/(?<![\d/])(\d{1,6})\s*[/-]\s*((?:19|20)\d{2})(?![\d/])/); return m ? Number(m[1]) + '/' + m[2] : ''; };
-    async function apuracaoParaDifRepac(numero, origens) {
+    async function apuracaoParaDifRepac(numero, origens, demonstrativo, extra = {}) {
         numero = numeroProad(numero);
         if (!numero) throw new Error('número do PROAD inválido');
         const [n, a] = numero.split('/');
         const ficha = await ListaProad.lerFicha(numero), lista = await ListaProad.listarDocumentos(ficha);
         const docs = lista.docs.filter(d => /^\d+$/.test(String(d.numero))).map(d => ({ seq: Number(d.numero), nome: limpar(String(d.descricao || '').replace(/^DOCUMENTO\s*-\s*/i, '')), url: ORIGEM_PROAD + '/proad/pages/exibirarquivo?idArquivo=' + d.idArquivo, data: String(d.data || '').slice(0, 10) })).sort((x, y) => x.seq - y.seq);
-        const p = { num: String(Number(n)), ano: a, docs, origensInformadas: (origens || []).map(numeroProad).filter(Boolean) };
-        const k = Retroativa.chaves(docs), { s } = await Retroativa.sugerir(p, k), links = s.__links || {};
+        const p = { num: String(Number(n)), ano: a, docs, origensInformadas: (origens || []).map(numeroProad).filter(Boolean), demonstrativoEsperado: /^\d/.test(String(demonstrativo || '')) ? String(demonstrativo) : '',
+            contrato: extra.contrato || '', ordinaisEsperados: extra.ordinais || [], fonteOrigens: extra.fonteOrigens || 'informado' };
+        const k = Retroativa.chaves(docs), { s, fonte } = await Retroativa.sugerir(p, k), links = s.__links || {};
         const ref = d => d ? { texto: p.num + '-' + a + '-' + d.seq, url: d.url, nome: d.nome } : null;
         const refs = t => String(t || '').split(/,\s*/).filter(Boolean).map(x => ({ texto: x, url: links[x] || '' }));
         return {
@@ -1974,7 +2015,7 @@
             ciPosterior: k.ciAnterior ? ref(k.ciAnterior) : null, proadsOrigem: s.proadsOrigem || '',
             decisoes: refs(s.decisoes), pareceres: refs(s.pareceres),
             termos: (s.__termos || []).map(t => ({ ordinal: t.ordinal, numero: t.numero, doc: { texto: t.doc, url: links[t.doc] || '' } })),
-            empresa: s.empresa || '', alteracao: s.alteracao || '', alteracaoCorpo: s.alteracaoCorpo || '',
+            empresa: fonte.empresa === 'decisão' ? s.empresa : '', alteracao: s.alteracao || '', alteracaoCorpo: s.alteracaoCorpo || '',
             pendencias: (s.__pendencias || []).filter(x => !/^N[aã]o achei (o DEMONSTRATIVO|as Planilhas|a CORRESPOND)|^J[aá] h[aá] uma CI da SELD/.test(x)),
         };
     }
@@ -1990,7 +2031,7 @@
             if (ocupadoPonte) { responder({ tipo: 'resposta', id: m.id, ok: false, erro: 'já há uma busca em andamento' }); return; }
             ocupadoPonte = true;
             informarLeitura = (d, i, total) => responder({ tipo: 'progresso', id: m.id, texto: 'Lendo doc. ' + d.seq + ' (' + i + '/' + total + ' páginas)' });
-            try { responder({ tipo: 'resposta', id: m.id, ok: true, dados: await apuracaoParaDifRepac(m.proad, m.origens) }); }
+            try { responder({ tipo: 'resposta', id: m.id, ok: true, dados: await apuracaoParaDifRepac(m.proad, m.origens, m.demonstrativo, { contrato: m.contrato, ordinais: m.ordinais, fonteOrigens: m.fonteOrigens }) }); }
             catch (e) { responder({ tipo: 'resposta', id: m.id, ok: false, erro: e && e.name === 'ErroSessao' ? 'o PROAD pediu login: entre no PROAD em outra aba e tente de novo' : (e.message || String(e)) }); }
             finally { informarLeitura = () => {}; ocupadoPonte = false; }
         });
