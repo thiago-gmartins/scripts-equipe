@@ -285,7 +285,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   else root.DR = factory(root.XLSX, null);
 })(typeof self !== 'undefined' ? self : this, function (XLSX, nodeCrypto) {
   'use strict';
-  const VERSAO_ROBO = '1.7.0';
+  const VERSAO_ROBO = '1.7.1';
   const VERSAO_FORMATO = '1.0';
 
   // ------------------------------------------------------------------ utilidades
@@ -2771,38 +2771,36 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const ordem = new Map(dest.worksheets.map((w, i) => [w.name, i]));
       const valor = v => v && typeof v === 'object' ? (v.richText ? v.richText.map(x => x.text).join('') : v.result !== undefined ? v.result : v.formula !== undefined ? undefined : v.text) : v;
       const cnpjF = String(C.cnpj || '').replace(/\D/g, '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
-      // 1ª passada: colunas de cada aba (identificação · blocos de dias/valor/IMR/benefícios · totais e ocorrências)
+      // 1ª passada: colunas de cada aba. Mês com mais de um TA: o 1º bloco fica na tabela principal e os outros vêm em
+      // tabelas logo abaixo, para que todas as páginas tenham a mesma largura (o Excel reduz a aba inteira pelo mês mais largo)
       const planos = [];
-      // ordem crescente de período (Capital antes do Interior no mesmo período)
       const chave = a => [a.periodo.ini.y, a.periodo.ini.m, a.periodo.ini.d, a.abrangencia === 'Capital' ? 0 : 1, ordem.get(a.destino) ?? 0];
       const cmp = (x, y) => { const a = chave(x), b = chave(y); for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
       for (const a of [...lista].sort(cmp)) {
         const src = dest.getWorksheet(a.destino), g = a._gera; if (!src || !g) continue;
         const hdr = a.linhaCab;
-        const txtH = (rr, c) => { const v = valor(src.getCell(rr, c).value); return v == null ? '' : String(v).replace(/\s+/g, ' ').trim(); };
+        const txtH = (rr, c) => { if (rr < 1) return ''; const v = valor(src.getCell(rr, c).value); return v == null ? '' : String(v).replace(/\s+/g, ' ').trim(); };
         const achaCab = (re, depois) => { for (let c = (depois || 0) + 1; c <= src.columnCount; c++) if (re.test(norm(txtH(hdr, c)))) return c; return null; };
         const cn = x => x ? col2num(x) : null;
         const ident = [cn(a.colCPF), cn(a.colNome), cn(a.colPosto), cn(a.colLocalidade), achaCab(/^centro de custo/), cn(a.colTipo)];
-        const blocos = []; for (const b of a.blocos) for (let c = col2num(b.colIni); c <= col2num(b.colFim); c++) if (!ident.includes(c) && !blocos.includes(c)) blocos.push(c);
         const cLV = col2num(g.LV), cLF = col2num(g.LF), cLD = col2num(g.LD);
-        planos.push({ a, src, txtH, ident, blocos: blocos.filter(c => ![cLV, cLF, cLD].includes(c)), cauda: [cLV, cLF, cLD, achaCab(/^ocorr(?!.*anterior)/, cLD)], cLD });
+        const usados = new Set([...ident, cLV, cLF, cLD]);
+        const blocos = a.blocos.map(b => {
+          const cs = []; for (let c = col2num(b.colIni); c <= col2num(b.colFim); c++) if (!usados.has(c)) { usados.add(c); cs.push(c); }
+          const rot = txtH(hdr - 1, col2num(b.colIni)) || b.rotulo || `dias ${b.d1} a ${b.d2}`;
+          return { cs, rot };
+        }).filter(b => b.cs.length);
+        planos.push({ a, src, txtH, ident, blocos, cauda: [cLV, cLF, cLD, achaCab(/^ocorr(?!.*anterior)/, cLD)], cLD });
       }
-      // largura das colunas pelo leiaute mais comum (meses com mais de um TA têm mais colunas e ficam um pouco mais largos)
-      const freq = new Map(); planos.forEach(p => freq.set(p.blocos.length, (freq.get(p.blocos.length) || 0) + 1));
-      const nBcomum = [...freq].sort((x, y) => y[1] - x[1])[0]?.[0] ?? 0;
-      const larg = [], largOutros = [], refs = [], areas = []; let r = 1, nBlocos = 0, Nmax = 1;
-      const LARG_ID = [13, 30, 26, 15, 13, 15];
-      for (const p of planos) {
-        const { a, src, txtH } = p, q = qAba(a.destino), hdr = a.linhaCab, nNiv = Math.max(1, Math.min(3, a.primeira - hdr));
-        const cols = [...p.ident, ...p.blocos, ...p.cauda];   // posição → coluna da aba (ou vazio)
-        const N = cols.length, jOcorr = N - 1, rIni = r; Nmax = Math.max(Nmax, N);
-        // cabeçalho do período
-        for (const [rot, v] of [['Empresa:', C.empresa], ['CNPJ:', cnpjF], ['Contratação:', C.contratacao], ['Contrato:', C.contrato], ['Período Referência:', rotuloAba(a)], ['Aba da Dif:', a.destino]]) {
-          ws.getCell(r, 1).value = rot; ws.getCell(r, 1).font = { bold: true, size: 9 }; ws.mergeCells(r, 1, r, 2);
-          ws.getCell(r, 3).value = v; ws.getCell(r, 3).font = { bold: rot === 'Período Referência:', size: 9 }; ws.mergeCells(r, 3, r, 6); r++;
-        }
-        r++;
-        // títulos das colunas em até 3 níveis, mesclando como no FAT
+      const LARG_ID = [12.5, 25, 21, 13, 11, 12];   // CPF · nome · posto · localidade · centro de custo · tipo (nome e posto quebram linha)
+      // todas as tabelas com a mesma largura: o bloco mais largo define as posições e os totais ficam sempre no mesmo lugar
+      const nBmax = Math.max(0, ...planos.flatMap(p => p.blocos.map(b => b.cs.length)));
+      const larg = [], refs = [], areas = []; let r = 1, nPag = 0;
+      const papel = (rot, j, N, temCauda) => j < 6 ? LARG_ID[j] : temCauda && j === N - 1 ? 34 : temCauda && j >= N - 4 ? 11.5
+        : /dias/.test(rot) ? 6 : /valor por empregado/.test(rot) ? 10.5 : /fator/.test(rot) ? 8 : /faz uso|usa vt/.test(rot) ? 6 : 9.5;
+      // uma tabela: títulos (até 3 níveis, mesclados como no FAT), uma linha por pessoa ligada à aba e o total
+      const tabela = (p, cols, temCauda) => {
+        const { a, src, txtH } = p, q = qAba(a.destino), hdr = a.linhaCab, nNiv = Math.max(1, Math.min(3, a.primeira - hdr)), N = cols.length, jOcorr = temCauda ? N - 1 : -1;
         const niv = cols.map(c => { const t = []; for (let k = 0; k < nNiv; k++) t.push(c ? txtH(hdr + k, c) : ''); for (let k = nNiv - 1; k > 0; k--) if (t.slice(0, k).includes(t[k])) t[k] = ''; return t; });
         const h0 = r;
         for (let k = 0; k < nNiv; k++) {
@@ -2819,7 +2817,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         }
         for (let k = 0; k < nNiv; k++) cols.forEach((c, j) => { if (!c) return; const x = ws.getCell(h0 + k, j + 1); x.font = { bold: true, size: 8 }; x.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; x.border = borda; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AZUL_CAB } }; });
         r = h0 + nNiv;
-        // linhas: uma por pessoa, ligadas à aba do mês
         const d0 = r, cNome = p.ident[1], cCPF = p.ident[0];
         for (let sr = a.primeira; sr <= a.ultima; sr++) {
           if (!(cNome && txtH(sr, cNome)) && !(cCPF && txtH(sr, cCPF))) continue;
@@ -2833,7 +2830,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           r++;
         }
         const d1 = r - 1;
-        // total do período: soma das colunas de valor (não soma dias, fatores de qualidade, "usa VT?", identificação e ocorrências)
         ws.getCell(r, 1).value = 'Total'; ws.getCell(r, 1).font = { bold: true, size: 8 };
         cols.forEach((c, j) => {
           if (!c) return;
@@ -2844,28 +2840,38 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           cel.numFmt = ws.getCell(d0, j + 1).numFmt || FMT_RS;
         });
         r++;
+        cols.forEach((c, j) => { if (c) larg[j] = Math.max(larg[j] || 0, papel(norm(niv[j].filter(Boolean).join(' ')), j, N, temCauda)); });
+        return { N };
+      };
+      const legenda = t => { const c = ws.getCell(r, 1); c.value = t; c.font = { bold: true, size: 9, color: { argb: 'FF1F3864' } }; ws.mergeCells(r, 1, r, 6); r++; };
+      for (const p of planos) {
+        const { a } = p, rIni = r, varios = p.blocos.length > 1;
+        for (const [rot, v] of [['Empresa:', C.empresa], ['CNPJ:', cnpjF], ['Contratação:', C.contratacao], ['Contrato:', C.contrato], ['Período Referência:', rotuloAba(a)], ['Aba da Dif:', a.destino]]) {
+          ws.getCell(r, 1).value = rot; ws.getCell(r, 1).font = { bold: true, size: 9 }; ws.mergeCells(r, 1, r, 2);
+          ws.getCell(r, 3).value = v; ws.getCell(r, 3).font = { bold: rot === 'Período Referência:', size: 9 }; ws.mergeCells(r, 3, r, 6); r++;
+        }
+        r++;
+        if (varios) legenda(p.blocos[0].rot);
+        const b0 = p.blocos[0] ? p.blocos[0].cs : [];
+        const cols = [...p.ident, ...b0, ...Array(nBmax - b0.length).fill(null), ...p.cauda];
+        const { N } = tabela(p, cols, true);
         const jD = cols.indexOf(p.cLD) + 1;
         ws.getCell(r, 1).value = 'Diferença a faturar no período'; ws.getCell(r, 1).font = { bold: true, size: 9 };
         refs.push(`'Impressão Analítica'!$${num2col(jD)}$${r}`);
         const t = ws.getCell(r, jD); t.value = { formula: `${num2col(jD)}${r - 1}`, result: a.previsto ? a.previsto.dif : undefined }; t.numFmt = FMT_RS; t.font = { bold: true, size: 9 }; t.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AMARELO } }; t.border = borda;
         r++;
-        // largura pelo papel da coluna
-        const alvo = p.blocos.length === nBcomum ? larg : largOutros;
-        cols.forEach((c, j) => {
-          if (!c) return;
-          const rot = norm(niv[j].filter(Boolean).join(' '));
-          const w = j < 6 ? LARG_ID[j] : j === jOcorr ? 42 : j >= N - 4 ? 13 : /dias/.test(rot) ? 7 : /valor por empregado/.test(rot) ? 12 : /fator/.test(rot) ? 9 : /faz uso|usa vt/.test(rot) ? 7 : 10.5;
-          alvo[j] = Math.max(alvo[j] || 0, w);
-        });
-        nBlocos++; areas.push(`A${rIni}:${num2col(N)}${r - 1}`);   // uma área de impressão por mês: cada uma se ajusta à largura da página
-        if (nBlocos < planos.length) { ws.getRow(r - 1).addPageBreak(); r += 1; }
+        // os outros TAs do mês, logo abaixo, com as mesmas pessoas
+        for (const b of p.blocos.slice(1)) { r++; legenda(b.rot + ' — o valor total, o faturado e a diferença estão na tabela acima'); tabela(p, [...p.ident, ...b.cs], false); }
+        nPag++; areas.push(`A${rIni}:${num2col(N)}${r - 1}`);
+        if (nPag < planos.length) { ws.getRow(r - 1).addPageBreak(); r += 1; }
       }
-      for (let j = 0; j < Nmax; j++) ws.getColumn(j + 1).width = larg[j] || largOutros[j] || 8;
+      const Nmax = larg.length || 1;
+      for (let j = 0; j < Nmax; j++) ws.getColumn(j + 1).width = larg[j] || 8;
       ws.pageSetup = { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printArea: `A1:${num2col(Nmax)}${Math.max(1, r - 1)}`,
-        margins: { left: 0.25, right: 0.25, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } };
+        margins: { left: 0.2, right: 0.2, top: 0.35, bottom: 0.45, header: 0.15, footer: 0.2 } };
       ws.headerFooter = { oddFooter: '&LImpressão analítica · Dif Repac&RPágina &P de &N' };
       ws.views = [{ showGridLines: false }];
-      L('Impressão analítica', `${nBlocos} aba(s) de mês, uma página por aba`);
+      L('Impressão analítica', `${nPag} aba(s) de mês, cada uma começando em página nova`);
       return { refs, areas };
     }
     function cabecalho(ws, titulo) {
