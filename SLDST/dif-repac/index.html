@@ -285,7 +285,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   else root.DR = factory(root.XLSX, null);
 })(typeof self !== 'undefined' ? self : this, function (XLSX, nodeCrypto) {
   'use strict';
-  const VERSAO_ROBO = '1.7.1';
+  const VERSAO_ROBO = '1.7.2';
   const VERSAO_FORMATO = '1.0';
 
   // ------------------------------------------------------------------ utilidades
@@ -2792,12 +2792,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         }).filter(b => b.cs.length);
         planos.push({ a, src, txtH, ident, blocos, cauda: [cLV, cLF, cLD, achaCab(/^ocorr(?!.*anterior)/, cLD)], cLD });
       }
-      const LARG_ID = [12.5, 25, 21, 13, 11, 12];   // CPF · nome · posto · localidade · centro de custo · tipo (nome e posto quebram linha)
+      const LARG_ID = [12.5, 22, 18, 13, 11, 12];   // CPF · nome · posto · localidade · centro de custo · tipo (nome e posto quebram linha)
       // todas as tabelas com a mesma largura: o bloco mais largo define as posições e os totais ficam sempre no mesmo lugar
       const nBmax = Math.max(0, ...planos.flatMap(p => p.blocos.map(b => b.cs.length)));
       const larg = [], refs = [], areas = []; let r = 1, nPag = 0;
-      const papel = (rot, j, N, temCauda) => j < 6 ? LARG_ID[j] : temCauda && j === N - 1 ? 34 : temCauda && j >= N - 4 ? 11.5
-        : /dias/.test(rot) ? 6 : /valor por empregado/.test(rot) ? 10.5 : /fator/.test(rot) ? 8 : /faz uso|usa vt/.test(rot) ? 6 : 9.5;
+      const papel = (rot, j, N, temCauda) => j < 6 ? LARG_ID[j] : temCauda && j === N - 1 ? 48 : temCauda && j >= N - 4 ? 11.5
+        : /dias/.test(rot) ? 6 : /valor por empregado/.test(rot) ? 12.5 : /fator/.test(rot) ? 8 : /faz uso|usa vt/.test(rot) ? 6 : 9.5;
       // uma tabela: títulos (até 3 níveis, mesclados como no FAT), uma linha por pessoa ligada à aba e o total
       const tabela = (p, cols, temCauda) => {
         const { a, src, txtH } = p, q = qAba(a.destino), hdr = a.linhaCab, nNiv = Math.max(1, Math.min(3, a.primeira - hdr)), N = cols.length, jOcorr = temCauda ? N - 1 : -1;
