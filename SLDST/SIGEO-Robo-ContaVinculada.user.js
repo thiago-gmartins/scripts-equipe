@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SIGEO - Robô Conta Vinculada
 // @namespace    http://tampermonkey.net/
-// @version      0.8.14.5
+// @version      0.8.14.6
 // @updateURL    https://raw.githubusercontent.com/thiago-gmartins/scripts-equipe/main/SLDST/SIGEO-Robo-ContaVinculada.user.js
 // @downloadURL  https://raw.githubusercontent.com/thiago-gmartins/scripts-equipe/main/SLDST/SIGEO-Robo-ContaVinculada.user.js
 // @description  v0.8.14.5: comprovante escaneado aceito só com CPF, nome, pagador, autenticação, data e valor coincidentes com o TRCT confirmado; data de afastamento do pedido/ateste quando não lida no TRCT; páginas ilegíveis não derrubam TRCT corroborado pelo comprovante; orientação da janela externa. v0.8.14.4: OCR automático nas pendências, janela de progresso e certidão assistida. PaddleOCR (PP-OCRv4) embutido lê os valores do TRCT no próprio computador, com conferência pelo Tesseract e níveis de confiança; leituras parciais não invalidam TRCT fechado; janela flutuante com percentual e aviso ao concluir. v0.8.13: FGTS independente do TRCT, revisão de OCR e tempos em segundo plano. v0.8.12: OCR por células no TRCT, diagnóstico por pessoa e proteção contra saldos duplicados. v0.8.11: corrige o modelo SGCV embutido (o Excel reparava os comentários). v0.8.10: modelo SGCV de rescisão embutido (planilha preenchida em um clique); leitura assistida de TRCT pelo Chat-JT; falha de OCR deixa o trabalhador pendente, sem indeferir. v0.8.9: rescisão com cálculo independente por trabalhador e rubrica (devido, pago, retido, liberável), saldo SIGEC, remuneração por vigência e modelo SGCV preenchido (Remuneração, pagos, retidos, justificativas). v0.8.8: rescisão com releitura OCR de tabelas, ateste por contrato e período, folha analítica independente, pagamentos e custos rastreáveis e modelo SGCV com entradas verificadas. v0.8.6: rescisão com revisão OCR local, certidão e demonstrativo. v0.8.5: rescisão — leitura TRCT por códigos, conferência individual, fontes e alertas de datas. v0.8.4: aviso de atualização no PROAD, sem bloquear a conferência. v0.8.0: piloto de rescisão, extração do pedido e memória auxiliar com fórmulas, preservando o módulo 13º. v0.7.33: libera seleção após identificação inicial; seleção efetiva coerente com finalidade; leitura documental independente para outros resgates sem cálculo automático. v0.7.32: tabelas de PDF giradas; atestes com contratos sucessivos; relatório anual de INSS da empresa separado do S-5001, com consenso OCR; comprovante eletrônico SISBB e detecção de glifos codificados. v0.7.31: INSS anual não aplicável à primeira parcela identificado no Excel; FGTS consolidado classificado como documentação pendente; avisos de revisão humana separados de falha de leitura. v0.7.30: manifestações da empresa selecionadas como esclarecimento; corte de avos vinculado à CI da gestão; complementos informados separados de pagamento comprovado; CCT e FGTS com motivo específico no resumo. v0.7.29: fontes de documentos mistos selecionadas pelo conteúdo; relatório de pagamentos por NSU e retorno BB; FGTS mensal com 13º consolidado tratado como pendência de separação; revisão de saldo com continuação e recortes. v0.7.28: revisão de saldo retomável; prazos e interrupção nas etapas de PDF/OCR; leitor encerrado não é reconfigurado; leituras e consensos preservados. v0.7.27: avos explícitos da empresa/INSS em esclarecimento da gestão; CPF sem pontuação no ateste; autenticação Itaú com barra introduzida pelo OCR, exigindo transferência efetuada, data e identidade. v0.7.26: folha Pessoal+ (Rio Minas) volta a ser lida quando o layout 'Funcionário' acha blocos por engano. v0.7.25: aplica consenso ao principal FGTS já lido com erro; reavalia leituras guardadas do SIGEC com TotalRetido; preserva valores anteriores e fontes. v0.7.24: custos com contrato na Totalizadora e abreviação INSAL; saldos e FGTS com releitura dirigida; comprovantes BB, Caixa e Itaú; diagnóstico de S-5001 sem identificação individual. v0.7.23: pendências bancárias e ausências do FGTS no resumo, painel e exportações; retorno do Bradesco identificado como evidência sem liquidação confirmada; situação do cálculo separada da conferência. v0.7.22: reconhecimento de retorno efetivado da Caixa com erros de OCR no status e nome truncado; vínculo por prefixo único e líquido conferido, sem aprovar retorno sem inconsistência como crédito efetivado. v0.7.21: usa a releitura da própria folha quando ela resolve salário-base acima da rubrica básica proporcional, mantendo CPF, exercício e fechamento de rubricas/bases/líquido. v0.7.20: identidade canônica do empregado nas releituras bancárias; reaplicação do OCR já confirmado após recuperar a folha, sem repetir a leitura da imagem. v0.7.19: releitura automática da folha analítica na imagem original; números monetários sem truncamento; recuperação de tabelas bancárias; retorno efetivado tem prioridade; revisão por linha com consenso entre modos OCR. v0.7.18: contratos com ponto/hífen e memória de custos equivalentes; ateste marcado com x; cifras de fonte codificada recuperadas por mapa único validado pelos CPFs; S-5001 anual separado das remunerações por período e com continuação entre páginas; CPF com pontuação de OCR no lote bancário. v0.7.17: contrato em formatos equivalentes; ateste com CPF em outra linha; transferência única das duas parcelas; CAIXA TEV/Pix; PER/DCOMP com acréscimos separado do principal; página branca sem OCR. v0.7.16: técnico com palavra separada no ateste; associação exata de custos pelo posto atestado; vigência de aplicação explicada na pendência. v0.7.15: pedido ajustado mais recente; PER/DCOMP com fonte codificada lida sem novo OCR; separadores do total SIGEC; diagnóstico por causa e memória dos encargos. v0.7.14: CPF com pontuação a mais no SIGEC digitalizado; posto do ateste com outra redação. v0.7.13: SIGEC digitalizado com mais de uma faixa de RAT; acúmulo de função como adicional; retorno com 'PAGAMENTO EFETUADO'. v0.7.12: S-5001 analítico digitalizado (OCR); rubrica '13º Salário Integral' reconhecida como básica. v0.7.11: a conferência não para esperando confirmação quando falta uma fonte; segue e aponta a falta. v0.7.10: comprovantes da CAIXA (SIACC), de carga bancária e recibos; nomes de comprovante abreviados ou com erro; texto embaralhado vai para OCR. v0.7.9: relatório do SIGEC digitalizado aceito quando o cabeçalho sai com erro de OCR. v0.7.8: PROAD de fiscalização da conta vinculada é reconhecido e o 13º é conferido só no seu bloco; a leitura dos demais documentos não faz OCR de peças posteriores à SGCV e tem prazo. v0.7.7: o OCR guardado sai por tempo sem uso, não por ordem de gravação; documento só entra pelo conteúdo quando tem a estrutura da fonte. v0.7.6: ao abrir, mostra do que se trata o pedido e o período (resumo do PROAD, nomes dos documentos e solicitação); lê também os documentos que ficavam de fora; confere a folha digitalizada com S-5001 e GFD quando o OCR troca dígitos; liga comprovantes com nome cortado ou abreviado, do lote e do comprovante digitalizado do BB; cada pendência indica a causa (leitura, documento, divergência ou revisão). v0.7.5: assunto e exercício ao abrir o pedido; resultado explicado por etapa e trabalhador; detecta comprovantes com texto parcial; leitura Pessoal+ com colunas e antecipação; OCR com fundo cinza tratado, cache incremental e revisão sem repetição improdutiva. Preserva coleta, custos, memória Excel e comparação independente com a SGCV.
@@ -41,7 +41,7 @@
     'use strict';
     if (window !== window.top) return;
 
-    const VERSAO = '0.8.14.5';
+    const VERSAO = '0.8.14.6';
     const LOG = '[Robô CV]';
 
     // v0.8.4: aviso de atualização independente da conferência e do PROAD.
@@ -11376,7 +11376,7 @@ SOFTWARE.
           </div>
           <div id="cv-acoes-rescisao" class="cv-linha cv-acoes-principais" style="display:none">
             <button class="cv-btn cv-principal" type="button" data-acao="cv-rescisao-analisar">Analisar rescisão</button>
-            <label style="display:inline-flex;gap:5px;align-items:center"><input id="cv-mini-ativo" type="checkbox" checked> Janela flutuante</label>
+            <label style="display:inline-flex;gap:5px;align-items:center"><input id="cv-mini-ativo" type="checkbox" checked> Quadro de progresso</label>
             <label style="display:inline-flex;gap:5px;align-items:center"><input id="cv-mini-notificar" type="checkbox" checked> Avisar ao concluir</label>
             <small role="status" id="cv-mini-aviso" style="color:#805112"></small>
             <small role="status" id="cv-mini-ocr" style="color:#805112"></small>
@@ -11477,7 +11477,7 @@ SOFTWARE.
             }
         }catch(_){}
         if(!final)return;
-        m.done=true;if(m.abrir)m.abrir.hidden=true;if(m.dica)m.dica.hidden=true;
+        m.done=true;if(m.dica)m.dica.hidden=true;
         if(p.status==='aguardando'){cvMiniStop();return;}
         if(m.notify&&p.status!=='interrompido'&&typeof GM_notification==='function'){
             try{GM_notification({title:'SGCV - Robô Conta Vinculada',text:p.status==='concluido'?'Análise concluída. Confira o resultado no painel.':'Análise não concluída. Verifique o painel.',timeout:8000,silent:true});}catch(_){}
@@ -11495,46 +11495,11 @@ SOFTWARE.
         m.caption=card.querySelector('strong');m.bar=card.querySelector('progress');m.detail=card.querySelector('span');
         card.querySelector('button').onclick=()=>card.remove();
         doc.body.appendChild(card);cvMiniUpdate();
-        const abrir=doc.createElement('button');
-        abrir.type='button';abrir.textContent='Abrir janela externa';abrir.hidden=true;
-        abrir.style.cssText='margin-top:8px;padding:5px 8px;cursor:pointer;border:1px solid #087466;background:white;color:#075e56;border-radius:6px';
-        card.appendChild(abrir);
-        // v0.8.14.5: o quadro fica dentro da página; a orientação explica como acompanhar fora do navegador.
-        const dica=doc.createElement('small');dica.hidden=true;dica.style.cssText='display:block;margin-top:6px;color:#546e6b;font-size:12px;line-height:1.35';
-        dica.textContent='Este quadro some ao trocar de aba ou de programa. Para acompanhar fora do navegador, clique em “Abrir janela externa”.';
+        // v0.8.14.6: sem janela externa (o Chrome recusa abri-la a partir do painel). O quadro fica dentro da página;
+        // fora do navegador, o aviso do Windows ao concluir e o percentual no título da aba continuam valendo.
+        const dica=doc.createElement('small');dica.hidden=true;dica.style.cssText='display:block;margin-top:6px;color:#805112;font-size:12px;line-height:1.35';
         card.appendChild(dica);m.dica=dica;
-        const indisponivel=(err)=>{
-            if(cvMini!==m||m.done)return;
-            abrir.hidden=!doc.defaultView?.documentPictureInPicture?.requestWindow;dica.hidden=abrir.hidden;
-            try{cvLog('janela_externa',{motivo:err?.name||'API indisponível'});}catch(_){}
-            try{const aviso=$('#cv-mini-aviso');if(aviso)aviso.textContent=abrir.hidden?'Janela externa indisponível neste painel.':'Use “Abrir janela externa” na barra de progresso.';}catch(_){}
-        };
-        function externa(){
-          if(cvMini!==m||m.done||m.abrindo||m.pop&&!m.pop.closed)return;
-          try{
-            const api=doc.defaultView?.documentPictureInPicture;
-            if(!api?.requestWindow){indisponivel();return;}
-            m.abrindo=true;abrir.hidden=true;dica.hidden=true;
-            api.requestWindow({width:322,height:136}).then(pop=>{
-                if(cvMini!==m||m.done){pop.close();return;}
-                m.pop=pop;m.key=null;
-                try{$('#cv-mini-aviso').textContent='';}catch(_){}
-                pop.addEventListener('pagehide',()=>{m.pop=null;m.ui=null;if(!m.done){abrir.hidden=false;dica.hidden=false;}},{once:true});
-                const d=pop.document;d.title='SGCV - Robô Conta Vinculada';d.documentElement.lang='pt-BR';
-                const body=d.body;body.style.cssText='margin:0;min-height:100vh;display:flex;justify-content:center;align-items:center;gap:14px;color:#163b37;background:#f8fcfb;font:14px system-ui,sans-serif';
-                function box(parent,css){const x=d.createElement('div');x.style.cssText=css;parent.appendChild(x);return x;}
-                const ring=box(body,'border-radius:50%;padding:5px;flex:none');
-                const label=box(ring,'width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:white;font-weight:700;font-size:19px');
-                const text=box(body,'max-width:154px;line-height:1.35');
-                box(text,'font-size:10px;letter-spacing:1.3px;color:#546e6b').textContent='RESCISÃO';
-                const info=box(text,'font-weight:700;font-size:16px');
-                const sub=box(text,'font-size:12px;margin-top:3px');
-                const progress=d.createElement('progress');progress.max=100;progress.style.cssText='width:144px;accent-color:#087466';text.appendChild(progress);
-                m.ui={ring,label,info,sub,progress};cvMiniUpdate();
-            }).catch(indisponivel).finally(()=>{m.abrindo=false;});
-          }catch(err){m.abrindo=false;indisponivel(err);}
-        }
-        abrir.onclick=externa;m.abrir=abrir;externa();
+        cvNaBateria().then(sim=>{if(sim&&cvMini===m&&!m.done){dica.textContent=CV_DICA_ENERGIA;dica.hidden=false;}});
     }
     function cvPintarProgresso() {
         try{cvMiniUpdate();}catch(_){}
@@ -12818,9 +12783,15 @@ ${usadas.length?`<p class="cv-ajuda">Transcrições em uso: ${usadas.map(t=>esc(
             cvMensagem('Planilha SGCV gerada com a proposta do robô. Células vazias indicam dado não comprovado (o modelo trata pago vazio como zero e ignora retido vazio). Revise BM/BN, custos, saldos e documentos antes de concluir.');
         }catch(e){cvMensagem('Modelo oficial: '+e.message);}
     }
+    const CV_DICA_ENERGIA='Notebook na bateria: com a Economia de energia do Chrome ligada, a análise para quando você sai desta aba por mais de 5 min. Para evitar, ligue o carregador ou inclua proad.trt3.jus.br em Configurações › Desempenho › Sempre manter estes sites ativos.';
+    async function cvNaBateria(){try{const b=await navigator.getBattery?.();return !!b&&!b.charging;}catch(_){return false;}}
     function cvRMonitorarAba(){
         const inicio=performance.now(),eventos=CV.eventos;
         let marco=inicio,oculta=!!document.hidden,ocultoMs=0,mudancas=0,congelamentos=0;
+        // Uma batida a cada 5 s. Com a aba em segundo plano o Chrome pode atrasar até 1 min (economia normal);
+        // um intervalo acima de 2 min só acontece se a aba foi pausada (Economia de energia, notebook na bateria).
+        let batida=performance.now(),pausas=0,pausaMs=0,maiorPausaMs=0;
+        const pulso=setInterval(()=>{const t=performance.now(),g=t-batida;batida=t;if(g>120000){pausas++;pausaMs+=g;maiorPausaMs=Math.max(maiorPausaMs,g);}},5000);
         function medir(){
             const t=performance.now();
             if(oculta)ocultoMs+=t-marco;
@@ -12831,9 +12802,13 @@ ${usadas.length?`<p class="cv-ajuda">Transcrições em uso: ${usadas.map(t=>esc(
         document.addEventListener('visibilitychange',mudar);
         document.addEventListener('freeze',congelar);
         return ()=>{
+            clearInterval(pulso);{const g=performance.now()-batida;if(g>120000){pausas++;pausaMs+=g;maiorPausaMs=Math.max(maiorPausaMs,g);}}
             medir();document.removeEventListener('visibilitychange',mudar);document.removeEventListener('freeze',congelar);
             if(CV.eventos===eventos)cvLog('tempo_rescisao',{totalMs:Math.round(marco-inicio),ocultoMs:Math.round(ocultoMs),
-                visivelMs:Math.round(marco-inicio-ocultoMs),mudancas,congelamentos});
+                visivelMs:Math.round(marco-inicio-ocultoMs),mudancas,congelamentos,pausas,pausaMs:Math.round(pausaMs),maiorPausaMs:Math.round(maiorPausaMs)});
+            if(pausas){
+                cvNaBateria().then(bat=>{try{$('#cv-mini-aviso').textContent=`O Chrome pausou esta aba por ${cvFormatarTempo(pausaMs)} enquanto ela estava em segundo plano${bat?' (notebook na bateria)':''}; a análise só continuou quando você voltou. Para não acontecer: ligue o carregador ou inclua proad.trt3.jus.br em Configurações › Desempenho › Sempre manter estes sites ativos.`;}catch(_){}});
+            }
         };
     }
     async function cvRExecutar(preparar=false){if(CV.ocupado||ESTADO.coletandoUm||ESTADO.lote?.rodando)return;if(CV.eventoAtivo!=='rescisao'){cvMensagem('Identifique o pedido de rescisão antes de iniciar.');return;}
