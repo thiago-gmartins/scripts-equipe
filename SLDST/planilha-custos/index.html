@@ -15,6 +15,7 @@
   header h1 { font-size: 18px; margin: 0; font-weight: 600; }
   header .sub { color: var(--muted); font-size: 13px; }
   header .ver { margin-left: auto; color: var(--muted); font-size: 12px; }
+  header .ver a { color: var(--blue); }
   main { max-width: 1180px; margin: 0 auto; padding: 22px 28px 60px; }
   .steps { display: flex; gap: 6px; margin-bottom: 18px; flex-wrap: wrap; }
   .step { padding: 6px 12px; border-radius: 16px; background: #e9ecf0; color: var(--muted); font-size: 13px; }
@@ -84,15 +85,26 @@
 <header>
   <h1>Robô Planilha de Custos</h1>
   <span class="sub">SELD · TRT-3</span>
-  <span class="ver" id="ver"></span>
+  <span class="ver"><span id="ver"></span> · <a href="#" id="btnDiag" title="Baixa um arquivo com o que o robô leu, o que fez, quanto tempo levou e os erros. Não leva a planilha.">Relatório de diagnóstico</a></span>
 </header>
 <main>
   <div class="steps" id="steps"></div>
 
-  <!-- 1. planilha -->
+  <!-- 1. operação -->
   <section id="s1">
     <div class="card">
-      <h2>1. Planilha mais recente do contrato</h2>
+      <h2>1. Qual operação você quer fazer?</h2>
+      <p class="muted small" style="margin-top:-6px">Clique no cartão da operação e depois em Continuar. A planilha é escolhida no próximo passo.</p>
+      <div class="grid" id="ops"></div>
+    </div>
+    <div class="bar"><button class="btn" id="ir2" disabled>Continuar</button></div>
+  </section>
+
+  <!-- 2. planilha -->
+  <section id="s2" class="hidden">
+    <div class="card">
+      <h2 id="tPlan">2. Planilha mais recente do contrato</h2>
+      <p class="muted small" id="dicaPlan" style="margin-top:-6px"></p>
       <div class="drop" id="drop">
         <strong>Arraste a planilha de custos aqui ou clique para escolher</strong>
         <span class="muted">.xlsm ou .xlsx · o arquivo é lido só neste computador, nada é enviado para a internet</span>
@@ -103,16 +115,6 @@
     </div>
     <div id="ident" class="hidden"></div>
     <div id="diag" class="hidden"></div>
-    <div class="bar hidden" id="bar1"><button class="btn" id="ir2">Escolher a operação</button></div>
-  </section>
-
-  <!-- 2. operação -->
-  <section id="s2" class="hidden">
-    <div class="card">
-      <h2>2. Qual operação você quer fazer?</h2>
-      <p class="muted small" style="margin-top:-6px">Clique no cartão da operação e depois em Continuar.</p>
-      <div class="grid" id="ops"></div>
-    </div>
     <div class="bar"><button class="btn sec" data-volta="1">Voltar</button><button class="btn" id="ir3" disabled>Continuar</button></div>
   </section>
 
@@ -3381,7 +3383,27 @@ ${FIM}`;
         if (piso != null && u.linha.valores.piso && piso < u.linha.valores.piso) avisos.push(`${nome}, ${u.linha.posto} (${u.linha.municipio}): piso menor que o atual.`);
       }
     }
+    const dts = inc.map(g => serialDe(g.novo && g.novo.dataBase)).filter(Boolean);
+    const mv = /(\d{2})\/(\d{2})\/(\d{4})/.exec(String(dados.vigencia || ''));
+    if (mv && dts.length) {
+      const vig = serialDe(`${mv[3]}-${mv[2]}-${mv[1]}`), db = Math.min(...dts);
+      if (vig && vig < db) avisos.push(`A vigência informada (${mv[0]}) começa antes da data-base da CCT nova (${fmt(db)}).`);
+    }
+    const fl = postosARepactuar(A, dados);
+    if (fl.n && R.atualizarDataRef !== false) avisos.push(`${fl.n} posto(s) de CCTs que não estão sendo repactuadas vão aparecer como "A REPACTUAR" (data-base de referência ${fmt(fl.data)}). Se essas CCTs ainda não tiveram reajuste, isso está correto; senão, desmarque a atualização da data-base de referência.`);
     return { erros, avisos };
+  }
+  const fmt = s => new Date(Date.UTC(1899, 11, 30) + s * 86400000).toISOString().slice(0, 10).split('-').reverse().join('/');
+  // postos que ficariam marcados "A REPACTUAR" se a data-base de referência subir para a menor data-base nova
+  function postosARepactuar(A, dados) {
+    const R = dados.repac || {}, inc = (R.grupos || []).filter(g => g.incluir);
+    const dts = inc.map(g => serialDe(g.novo && g.novo.dataBase)).filter(Boolean);
+    if (!A || !A.ok || !A.dataRef || !dts.length) return { n: 0, data: null };
+    const data = Math.min(...dts);
+    if (data <= (A.dataRef.valor || 0)) return { n: 0, data };
+    let n = 0;
+    for (const G of A.grupos) if (!inc.some(g => g.registro === G.registro)) for (const u of G.linhas) if ((u.linha.dataBase || 0) < data) n += u.postos.length;
+    return { n, data };
   }
 
   // Estende os intervalos que cobrem os dados da Cadastro CCT (PROCV, SOMASE…) quando as linhas novas passam do fim.
@@ -3390,7 +3412,10 @@ ${FIM}`;
     const primeira = cad.hdr + 1, ultimaAntiga = cad.ultimaLinha;
     let n = 0;
     const re = /('?)([^'!(),=+\-*/<>&"]+?)\1!(\$?)([A-Z]{1,3})(\$?)(\d+):(\$?)([A-Z]{1,3})(\$?)(\d+)/g;
+    const nomeXml = cad.sheet.name.replace(/&/g, '&amp;');
     for (const sh of wb.sheets) {
+      // só abre as abas cujo XML cita a Cadastro CCT (as demais nem são lidas)
+      if (!sh._rows) { let xml = ''; try { xml = wb.pkg.text(sh.path); } catch (e) { continue; } if (!xml.includes(nomeXml)) continue; }
       for (const ref of sh.refs()) {
         const c = sh.get(ref);
         if (!c || !c.f || !c.f.includes('!')) continue;
@@ -3457,13 +3482,13 @@ ${FIM}`;
           let novo = atual;
           if (old.formulas[k] && (dado == null || Math.abs(dado - atual) < 0.005)) {
             // valor que é conta (ex.: =ROUND(($J8*3%)/12,2)): a cópia da linha já trouxe a fórmula ajustada
-          } else if (pct != null && atual != null && (dado == null || dado === r2(atual * (1 + pct)))) {
+          } else if (pct != null && atual && (dado == null || dado === r2(atual * (1 + pct)))) {
             // reajuste por percentual: deixa a conta na célula, como a equipe faz (=ROUND(K8*1,07;2))
             novo = r2(atual * (1 + pct));
             sh.setFormula(celVal, `ROUND(${celOld}*${+(1 + pct).toFixed(6)},2)`);
           } else { novo = dado ?? atual; sh.set(celVal, novo); }
           if (atual != null && novo != null && Math.abs(atual - novo) >= 0.005) mudou.push(`${def.rot} ${atual} → ${novo}`);
-          if (def.pct != null) { if (atual || novo) sh.setFormula(L(def.pct) + r, formulaPct(sh, old.row, r, def, L)); else sh.set(L(def.pct) + r, null); }
+          if (def.pct != null) { if (atual) sh.setFormula(L(def.pct) + r, formulaPct(sh, old.row, r, def, L)); else sh.set(L(def.pct) + r, null); }
           if (def.clausula != null && n.clausulas && n.clausulas[k] != null && n.clausulas[k] !== '') sh.set(L(def.clausula) + r, n.clausulas[k]);
           if (def.desconto != null && val['desc_' + k] != null && val['desc_' + k] !== '') sh.set(L(def.desconto) + r, +val['desc_' + k]);
         }
@@ -3480,7 +3505,8 @@ ${FIM}`;
     }
     if (nPostos) log.push(`Resumo CCT: ${nPostos} posto(s) passaram a usar a CCT nova (coluna "Cód. Cadastro CCT": ${[...mapa].map(([a, b]) => a + '→' + b).join(', ')}).`);
     // data de referência para o aviso "A REPACTUAR"
-    if (A.dataRef && datas.length) {
+    if (A.dataRef && datas.length && R.atualizarDataRef === false) log.push(`Resumo CCT!${A.dataRef.ref}: data-base de referência mantida (escolha do usuário).`);
+    if (A.dataRef && datas.length && R.atualizarDataRef !== false) {
       const d = Math.min(...datas);
       if (d > (A.dataRef.valor || 0)) { rs.set(A.dataRef.ref, d); log.push(`Resumo CCT!${A.dataRef.ref}: data-base de referência ${new Date(Date.UTC(1899, 11, 30) + d * 86400000).toISOString().slice(0, 10).split('-').reverse().join('/')} (postos com CCT anterior a ela aparecem como "A REPACTUAR").`); }
     }
@@ -3527,7 +3553,7 @@ ${FIM}`;
     return log;
   }
 
-  const REPAC = { analisar, validar, aplicar, restaurarDigitadas, lerCadastroCCT, lerResumo, CAMPOS, serialDe };
+  const REPAC = { analisar, validar, aplicar, postosARepactuar, restaurarDigitadas, lerCadastroCCT, lerResumo, CAMPOS, serialDe };
   if (isNode) module.exports = REPAC; else root.RPC_REPAC = REPAC;
 })(this);
 </script>
@@ -3547,7 +3573,7 @@ ${FIM}`;
   const RF = isNode ? require('./referencias.js') : root.RPC_REFERENCIAS;
   const IMP = isNode ? require('./impressao.js') : root.RPC_IMPRESSAO;
   const RP = isNode ? require('./repac.js') : root.RPC_REPAC;
-  const VERSAO = '0.6.0';
+  const VERSAO = '0.6.2';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -3775,6 +3801,8 @@ ${FIM}`;
   }
 
   function gerar(wb, m, op, dados, extras) {
+    const T0 = Date.now(), tempos = {}; let tp = T0;
+    const marca = k => { const t = Date.now(); tempos[k] = (tempos[k] || 0) + (t - tp); tp = t; };
     const v = {};
     const log = [];
     const mAntes = m;
@@ -3793,26 +3821,33 @@ ${FIM}`;
       P.incluirPostos(wb, m, nv, log);
       m = L.ler(wb);                                        // as linhas mudaram de lugar
     }
+    marca('correcoes_e_postos_novos_ms');
     const res = OPERACOES[op].aplicar(wb, m, { ...dados, novos: [], _jaValidado: true });
+    marca('operacao_ms');
     if (op !== 'acrescimo') { const mm = L.ler(wb); m = mm; }
     res.validacao = v0;
     log.push(...res.log);
     // aprimoramentos que não mudam valor: arquivo mais leve, fórmulas com referência direta, macros de impressão
     const apr = { ligado: extras.aprimorar !== false, referencias: extras.referencias !== false, macros: extras.macros !== false };
+    marca('operacao_ms');
     if (apr.ligado) {
       const o = OT.aprimorar(wb); log.push(...o.log); apr.otimizar = o;
     }
+    marca('arquivo_mais_leve_ms');
     if (apr.referencias) {
       try { const r = RF.converter(wb, L.ler(wb)); log.push(...r.log); apr.conversao = r.st;
         const nao = (r.st.mantidas['código não encontrado'] || 0);
         if (nao) log.push(`Atenção: ${nao} busca(s) pelo código do posto não acham o código no intervalo pesquisado (devolvem o valor de outro posto ou erro) e ficaram como estavam: ` + r.st.naoAchou.slice(0, 40).join(', ') + (r.st.naoAchou.length > 40 ? '…' : '') + '.');
       } catch (e) { log.push('Fórmulas mantidas como estavam (não consegui converter: ' + e.message + ').'); }
     }
+    marca('referencias_diretas_ms');
     if (apr.macros) {
       try { apr.impressao = IMP.atualizarMacros(wb, m, VERSAO, log); } catch (e) { log.push('Macros mantidas como estavam (' + e.message + ').'); }
     }
     // o robô calcula a planilha inteira com as fórmulas dela (mesma lógica do Excel) e grava os resultados
+    marca('macros_ms');
     const calc = K.gravarValores(wb);
+    marca('calculo_ms');
     log.push(`Cálculo: ${calc.formulas.toLocaleString('pt-BR')} fórmulas calculadas pelo robô; ${calc.alteradas.toLocaleString('pt-BR')} resultados atualizados no arquivo.`);
     if (calc.errosNovos.length) log.push(`Atenção: ${calc.errosNovos.length} célula(s) passaram a dar erro: ` + calc.errosNovos.slice(0, 8).map(e => `${e.aba}!${e.ref} ${e.erro}`).join(', ') + (calc.errosNovos.length > 8 ? '…' : ''));
     const mDepois = L.ler(wb);
@@ -3851,8 +3886,12 @@ ${FIM}`;
     linhas.push([]);
     linhas.push(['O que foi alterado']);
     log.forEach((l, i) => linhas.push([i + 1, l]));
+    linhas.splice(4, 0, ['Tempo de processamento (s)', Math.round((Date.now() - T0) / 100) / 10]);
     wb.addSheet('Execução Robô', linhas, [12, 30, 40, 12, 12, 22, 22, 22]);
+    marca('controle_e_registro_ms');
     const bytes = wb.save();
+    marca('salvar_arquivo_ms'); tempos.total_ms = Date.now() - T0;
+    resultado.tempos = tempos; resultado.calculo = { formulas: calc.formulas, alteradas: calc.alteradas };
     resultado.tamanho = { antes: extras.tamanhoOriginal || null, depois: bytes.length };
     return { bytes, log, controle, resultado };
   }
@@ -3897,13 +3936,97 @@ ${FIM}`;
 
   const S = { bytes: null, nome: '', wb: null, m: null, d: null, op: null, dados: {}, mov: {}, restaurar: new Set(), correcoes: new Set(), apr: { leve: true, ref: true, mac: true } };
   Object.defineProperty(S, 'temMacros', { get: () => !!(S.m && S.m.temMacros) });
-  const PASSOS = ['Planilha', 'Operação', 'Preencher', 'Revisar e gerar'];
+
+  // ------------------------------------------------------------ relatório de diagnóstico
+  // Guarda o que o robô leu, o que fez, quanto tempo levou e os erros. Não guarda a planilha.
+  const DG = (() => {
+    const t00 = performance.now(), inicio = new Date();
+    const st = { eventos: [], erros: [], tempos: {}, arquivo: null, ultimo: null };
+    const seg = () => Math.round(performance.now() - t00) / 1000;
+    const api = {
+      ev(txt) { st.eventos.push([seg(), txt]); if (st.eventos.length > 400) st.eventos.splice(0, 100); },
+      erro(e, onde) { st.erros.push({ quando_s: seg(), onde: onde || '', erro: String(e && (e.stack || e.message) || e).slice(0, 3000) }); },
+      tempo(k, t0) { st.tempos[k] = Math.round(performance.now() - t0); },
+      async arquivo(f, bytes) {
+        st.arquivo = { nome: f.name, tamanho: bytes.length, modificado: f.lastModified ? new Date(f.lastModified).toISOString() : null };
+        try { const h = await crypto.subtle.digest('SHA-1', bytes); st.arquivo.sha1 = [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join(''); } catch (e) {}
+      },
+      set ultimo(v) { st.ultimo = v; },
+      montar() {
+        const m = S.m, d = S.d, D = S.dados || {}, r = st.ultimo, R = r && r.resultado;
+        const leitura = m ? {
+          reconhecida: m.reconhecida, estrutura: m.familiaNome || m.familia, contrato: m.contrato, pedido: m.pedido, valor_mensal: m.valorMensal,
+          com_macros: m.temMacros, abas_por_posto: m.abasPorPosto, abas: m.abas, totalizadoras: (m.blocos && m.blocos.tots || []).map(t => t.nome + (t.oculta ? ' (oculta)' : '')),
+          blocos: m.blocos ? Object.fromEntries(Object.entries(m.blocos).map(([k, b]) => [k, Array.isArray(b) ? b.length : b ? (b.sheet ? b.sheet.name : true) : null])) : null,
+          postos: (m.postos || []).map(p => [p.cod, p.posto, p.municipio, p.qtd, p.valorPosto == null ? null : Math.round(p.valorPosto * 100) / 100]),
+        } : null;
+        const diagnostico = d ? {
+          correcoes_conhecidas: d.correcoes.map(c => c.id + ' – ' + c.titulo), correcoes_marcadas: [...S.correcoes],
+          conferencias: d.cruzadas.map(c => `${c.nivel}: ${c.titulo}`), conferencia_planilha: d.conferencia.map(c => `${c.item}: ${c.resultado}`),
+          celulas_com_erro: d.erros.map(e => `${e.aba} (${e.n})`),
+          formulas: d.formulas.map(a => `${a.nivel} | ${a.aba} › ${a.coluna} | ${a.linhas.length} de ${a.total} | ${a.classe || ''}`),
+          formulas_marcadas_para_corrigir: S.restaurar.size,
+        } : null;
+        const A = S.rp;
+        const repac = S.op === 'repac' && A ? {
+          analise: A.ok ? { ccts: A.grupos.map(g => ({ registro: g.registro, sindicato: g.sindicato, data_base: g.dataBase, cargos: g.linhas.map(u => `${u.linha.cod}: ${u.linha.posto} – ${u.linha.municipio} (${u.postos.length} posto(s))`) })),
+            campos: A.campos.map(c => `${c.k} = ${c.col} "${c.rot}"${c.formula ? ' (conta)' : ''}`), cabecalho_linha: A.cad.hdr, ultima_linha: A.cad.ultimaLinha, proximo_codigo: A.proximoCod,
+            data_ref: A.dataRef, salario_minimo: A.salarioMinimo, postos_sem_cct: A.semCCT.map(p => p.cod) } : { erro: A.motivo },
+          preenchido: D.repac ? { salario_minimo: D.repac.salarioMinimo, atualizar_data_ref: D.repac.atualizarDataRef, grupos: D.repac.grupos.map(g => {
+            const G = A.ok && A.grupos.find(x => x.registro === g.registro);
+            const mud = {};
+            if (G) for (const u of G.linhas) { const v = g.valores[u.linha.cod] || {}; const dif = Object.entries(v).filter(([k, x]) => x !== '' && x != null && x !== (k.startsWith('desc_') ? u.linha.descontos[k.slice(5)] : u.linha.valores[k])); if (dif.length) mud[u.linha.cod] = Object.fromEntries(dif); }
+            return { registro: g.registro, incluir: g.incluir, novo: g.novo, pct: g.pct, valores_alterados: mud };
+          }) } : null,
+        } : null;
+        const acrescimo = S.op === 'acrescimo' ? { movimentos: S.mov, postos_novos: D.novos, rateios: D.rateioModo, atualizar_vt: D.atualizarVT, limite: D.limiteTxt, planilha_controle: S.ctrl ? S.ctrl.nome : null } : null;
+        const obj = {
+          relatorio: 'Diagnóstico do Robô Planilha de Custos', robo: O.VERSAO, gerado_em: new Date().toISOString(), sessao_iniciada_em: inicio.toISOString(), sessao_s: seg(),
+          navegador: navigator.userAgent, endereco: location.protocol === 'file:' ? 'arquivo local' : location.href, tela: `${innerWidth}x${innerHeight}`,
+          memoria_mb: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null,
+          operacao: S.op, passo_atual: ($('#steps .step.on') || {}).textContent || null,
+          arquivo: st.arquivo, tempos_ms: st.tempos, erros: st.erros,
+          leitura, diagnostico,
+          pedido: { planilha: D.planilha, proad: D.proad, vigencia: D.vigencia, data: D.dataPedido, motivo: D.motivo, observacoes: D.observacoes, demonstrativo: D.demonstrativo },
+          repac, acrescimo,
+          aprimoramentos_escolhidos: S.apr,
+          resultado: R ? {
+            valor_mensal_antes: R.mensalAntes, valor_mensal_correcoes: R.mensalCorr, valor_mensal_depois: R.mensalDepois,
+            postos_alterados: R.linhas.filter(l => l.novo || l.qtdAntes !== l.qtdDepois || Math.abs((l.valorPostoAntes || 0) - (l.valorPostoDepois || 0)) >= 0.005).map(l => [l.cod, l.posto, l.municipio, l.qtdAntes, l.qtdDepois, l.valorPostoAntes, l.valorPostoDepois]),
+            celulas_que_passaram_a_dar_erro: R.errosNovos, tamanho: R.tamanho, tempos_ms: R.tempos, calculo: R.calculo,
+            aprimoramentos: R.aprimoramentos && { referencias: R.aprimoramentos.conversao && { alteradas: R.aprimoramentos.conversao.alteradas, mantidas: R.aprimoramentos.conversao.mantidas }, macros: R.aprimoramentos.impressao && R.aprimoramentos.impressao.trocados },
+            registro: r.log,
+          } : null,
+          eventos: st.eventos,
+        };
+        // CPF nunca sai no relatório
+        return JSON.stringify(obj, null, 1).replace(/\b\d{3}\.?\d{3}\.?\d{3}-?(\d{2})\b/g, '***.***.***-$1');
+      },
+    };
+    window.addEventListener('error', e => api.erro(e.error || e.message, 'página'));
+    window.addEventListener('unhandledrejection', e => api.erro(e.reason, 'página (promessa)'));
+    api.ev('robô aberto, versão ' + O.VERSAO);
+    return api;
+  })();
+  $('#btnDiag').addEventListener('click', e => {
+    e.preventDefault();
+    let txt;
+    try { txt = DG.montar(); } catch (err) { txt = JSON.stringify({ relatorio: 'Diagnóstico do Robô Planilha de Custos', robo: O.VERSAO, falha_ao_montar: String(err && err.stack || err) }, null, 1); }
+    const base = (S.dados && S.dados.planilha) || (S.m && S.m.pedido && S.m.pedido.planilha) || 'sessao';
+    const nome = `Diagnostico Robo Planilha de Custos ${String(base).replace(/[^\w.\- ]+/g, '-').trim()}.json`;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json;charset=utf-8' })); a.download = nome;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+    DG.ev('relatório de diagnóstico baixado');
+  });
+  const PASSOS = ['Operação', 'Planilha', 'Preencher', 'Revisar e gerar'];
   function passo(n) {
     $('#steps').innerHTML = PASSOS.map((p, i) => `<span class="step ${i + 1 === n ? 'on' : i + 1 < n ? 'done' : ''}">${i + 1}. ${p}</span>`).join('');
     for (let i = 1; i <= 4; i++) $('#s' + i).classList.toggle('hidden', i !== n);
+    DG.ev('passo ' + n + ' (' + PASSOS[n - 1] + ')');
     window.scrollTo(0, 0);
   }
   passo(1);
+  setTimeout(() => montarOps(), 0);
   document.addEventListener('click', e => { const v = e.target.closest('[data-volta]'); if (v) passo(+v.dataset.volta); });
 
   // ------------------------------------------------------------ 1. leitura
@@ -3916,19 +4039,32 @@ ${FIM}`;
 
   async function abrir(f) {
     $('#erroLeitura').classList.add('hidden'); $('#lendo').classList.remove('hidden');
-    $('#ident').classList.add('hidden'); $('#diag').classList.add('hidden'); $('#bar1').classList.add('hidden');
+    $('#ident').classList.add('hidden'); $('#diag').classList.add('hidden'); $('#ir3').disabled = true;
     await new Promise(r => setTimeout(r, 30));
     try {
+      DG.ev('arquivo escolhido: ' + f.name);
+      let t0 = performance.now();
       S.bytes = new Uint8Array(await f.arrayBuffer()); S.nome = f.name;
+      DG.arquivo(f, S.bytes);
       S.wb = new X.Workbook(S.bytes);
       S.m = L.ler(S.wb);
+      DG.tempo('leitura_ms', t0); t0 = performance.now();
       S.d = S.m.reconhecida ? M.diagnosticar(S.wb, S.m) : null;
+      DG.tempo('diagnostico_ms', t0);
       S.correcoes = new Set(S.d ? S.d.correcoes.map(c => c.id) : []);
-      S.restaurar = new Set(); S.mov = {}; S.dados = {}; S.op = null; S.rp = null; S.ctrl = null;
+      S.restaurar = new Set(); S.mov = {}; S.dados = {}; S.rp = null; S.ctrl = null; S.pronto = null;
       mostrarIdent(); mostrarDiag();
+      if (S.m.reconhecida && S.op === 'repac') {
+        t0 = performance.now(); S.rp = window.RPC_REPAC.analisar(S.wb, S.m); DG.tempo('analise_cct_ms', t0);
+        $('#ident .card').insertAdjacentHTML('beforeend', S.rp.ok
+          ? `<div class="note info">Repactuação: ${S.rp.grupos.length} CCT(s) em uso nesta planilha (${S.rp.grupos.map(g => esc(g.registro || '(sem registro)')).join(', ')}); a Cadastro CCT tem ${S.rp.cad.linhas.length} linha(s) e o próximo código livre é ${S.rp.proximoCod}.</div>`
+          : `<div class="note bad">${esc(S.rp.motivo)}</div>`);
+      }
+      $('#ir3').disabled = !S.m.reconhecida || (S.op === 'repac' && S.rp && !S.rp.ok);
+      DG.ev('planilha lida: ' + (S.m.reconhecida ? 'reconhecida' : 'não reconhecida'));
     } catch (err) {
-      console.error(err);
-      $('#erroLeitura').textContent = 'Não consegui ler este arquivo: ' + err.message;
+      console.error(err); DG.erro(err, 'ler a planilha');
+      $('#erroLeitura').textContent = 'Não consegui ler este arquivo: ' + err.message + '. Baixe o Relatório de diagnóstico (no alto da página) e envie para correção.';
       $('#erroLeitura').classList.remove('hidden');
     } finally { $('#lendo').classList.add('hidden'); }
   }
@@ -4007,7 +4143,7 @@ ${FIM}`;
     if (info.length) h += `<details><summary>${info.length} coluna(s) com fórmula escrita de outro jeito em algumas linhas — confira se é regra própria do posto</summary>${info.map(a => itemFormula(a, false)).join('')}</details>`;
     if (forma.length) h += `<details><summary>${forma.length} coluna(s) de texto (tipo de serviço, município, posto) escritas de outra forma — não muda valor</summary>${forma.map(a => itemFormula(a, false)).join('')}</details>`;
     h += '</div>';
-    el.innerHTML = h; el.classList.remove('hidden'); $('#bar1').classList.remove('hidden');
+    el.innerHTML = h; el.classList.remove('hidden');
     $$('[data-corr]').forEach(c => c.addEventListener('change', () => c.checked ? S.correcoes.add(c.dataset.corr) : S.correcoes.delete(c.dataset.corr)));
     $$('[data-rest]').forEach(c => c.addEventListener('change', () => c.checked ? S.restaurar.add(c.dataset.rest) : S.restaurar.delete(c.dataset.rest)));
     $$('[data-grupo]').forEach(c => c.addEventListener('change', () => {
@@ -4026,7 +4162,6 @@ ${FIM}`;
       ${grupo ? `<label class="chk"><input type="checkbox" data-grupo="${esc(keys.join('§'))}" ${keys.every(k => S.restaurar.has(k)) ? 'checked' : ''}><span>Corrigir as ${a.linhas.length} fórmulas (intervalo fixo, com $)</span></label><details><summary>ver as fórmulas</summary>${a.linhas.map(l => linhaFormula(a, l, false)).join('')}</details>`
         : a.linhas.slice(0, 40).map(l => linhaFormula(a, l)).join('') + (a.linhas.length > 40 ? `<p class="muted small">… e mais ${a.linhas.length - 40}.</p>` : '')}</div>`;
   }
-  $('#ir2').addEventListener('click', () => { montarOps(); passo(2); });
 
   // ------------------------------------------------------------ 2. operação
   const ICON = {
@@ -4053,13 +4188,28 @@ ${FIM}`;
   ];
   function montarOps() {
     // enquanto só uma operação estiver pronta, ela já vem selecionada
-    const ativas = LISTA.filter(o => o.ativo);
-    if (!S.op && ativas.length === 1) S.op = ativas[0].id;
     $('#ops').innerHTML = LISTA.map(o => `<button class="op ${S.op === o.id ? 'sel' : ''}" data-op="${o.id}" ${o.ativo ? '' : 'disabled'}>${ICON[o.id]}<b>${o.nome}${o.ativo ? '' : '<span class="tag">em construção</span>'}</b><small>${o.desc}</small></button>`).join('');
-    $$('[data-op]').forEach(b => { b.addEventListener('click', () => { if (S.op !== b.dataset.op) { S.dados = {}; S.mov = {}; S.ctrl = null; S.pronto = null; } S.op = b.dataset.op; montarOps(); $('#ir3').disabled = false; }); b.addEventListener('dblclick', () => { S.op = b.dataset.op; $('#ir3').click(); }); });
-    $('#ir3').disabled = !S.op;
+    $$('[data-op]').forEach(b => { b.addEventListener('click', () => { if (S.op !== b.dataset.op) { S.dados = {}; S.mov = {}; S.ctrl = null; S.pronto = null; DG.ev('operação escolhida: ' + b.dataset.op); } S.op = b.dataset.op; montarOps(); $('#ir2').disabled = false; }); b.addEventListener('dblclick', () => { S.op = b.dataset.op; $('#ir3').click(); }); });
+    $('#ir2').disabled = !S.op;
   }
-  $('#ir3').addEventListener('click', () => { if (S.op === 'repac') montarRepac(); else montarAcrescimo(); passo(3); });
+  const DICA_PLAN = {
+    acrescimo: 'Envie a planilha vigente (o último TA). O robô parte dela para incluir, suprimir ou implantar postos.',
+    repac: 'Envie a planilha vigente antes da CCT nova (o último TA). O robô mostra as CCTs em uso nela para você informar os valores novos.',
+  };
+  $('#ir2').addEventListener('click', () => {
+    const o = LISTA.find(x => x.id === S.op);
+    $('#tPlan').textContent = `2. Planilha mais recente do contrato — ${o ? o.nome : ''}`;
+    $('#dicaPlan').textContent = DICA_PLAN[S.op] || '';
+    $('#ir3').disabled = !(S.m && S.m.reconhecida);
+    passo(2);
+  });
+  $('#ir3').addEventListener('click', () => {
+    const t0 = performance.now();
+    try { if (S.op === 'repac') montarRepac(); else montarAcrescimo(); }
+    catch (e) { DG.erro(e, 'montar o passo 3'); throw e; }
+    finally { DG.tempo('montar_passo3_ms', t0); }
+    passo(3);
+  });
 
   // ------------------------------------------------------------ 3. acréscimo, supressão, postos novos
   const P = window.RPC_POSTONOVO, CT = window.RPC_CONTROLE;
@@ -4392,6 +4542,9 @@ ${FIM}`;
       ${A.semCCT.length ? `<div class="note warn">${A.semCCT.length} posto(s) da Resumo CCT apontam para um código que não existe na Cadastro CCT (${A.semCCT.slice(0, 6).map(p => p.cod).join(', ')}); eles ficam como estão.</div>` : ''}
       <div id="gruposCCT">${A.grupos.map(grupoHTML).join('')}</div>
     </div>
+    ${A.dataRef ? `<div class="card"><h2>Data-base de referência</h2>
+      <label class="chk"><input type="checkbox" id="fDataRef"><span id="txtDataRef"></span></label>
+    </div>` : ''}
     ${A.salarioMinimo ? `<div class="card"><h2>Salário mínimo</h2>
       <div class="row"><div><label class="f">Salário mínimo (Resumo CCT!${A.salarioMinimo.ref})</label><input type="text" id="fSM" value="${esc(n2(D.repac.salarioMinimo))}" ${A.salarioMinimo.formula ? 'disabled' : ''}><span class="muted small">Hoje: R$ ${n2(A.salarioMinimo.valor)}. Usado nos adicionais calculados sobre o mínimo (insalubridade, por exemplo).</span></div></div>
     </div>` : ''}
@@ -4409,6 +4562,12 @@ ${FIM}`;
       lerPedido(); motivoAuto();
       const falta = O.validarPedido(D);
       $('#faltaPedido').innerHTML = falta.length ? `<div class="note warn">Para avançar, preencha: <b>${falta.map(esc).join(', ')}</b>.</div>` : '';
+      if ($('#fDataRef')) {
+        const fl = RP.postosARepactuar(A, { ...D, repac: { ...D.repac, atualizarDataRef: true } });
+        if (!D.repac.dataRefManual) D.repac.atualizarDataRef = D.repac.grupos.every(g => g.incluir) || !fl.n;
+        $('#fDataRef').checked = D.repac.atualizarDataRef !== false;
+        $('#txtDataRef').innerHTML = fl.data ? `Atualizar a data-base de referência da Resumo CCT (${esc(A.dataRef.ref)}, hoje ${esc(fmtData(A.dataRef.valor))}) para <b>${esc(fmtData(fl.data))}</b>. Postos com CCT anterior a essa data aparecem como "A REPACTUAR" na Resumo CCT e na Totalizadora${fl.n ? ` — <b>${fl.n} posto(s)</b> de CCTs não marcadas acima ficariam assim` : ''}.` : 'Informe a data-base da CCT nova.';
+      }
       const v = RP.validar(m, D, A);
       $('#avisosRepac').innerHTML = v.erros.map(e => `<div class="note bad">${esc(e)}</div>`).join('') + v.avisos.slice(0, 12).map(e => `<div class="note warn">${esc(e)}</div>`).join('');
       $('#ir4').disabled = !!falta.length || !!v.erros.length;
@@ -4417,6 +4576,7 @@ ${FIM}`;
     $('#fMotivo').addEventListener('input', () => { D.motivoManual = true; $('#motivoAuto').checked = false; D.motivo = $('#fMotivo').value; atualizarRepac(); });
     $('#motivoAuto').addEventListener('change', e => { D.motivoManual = !e.target.checked; atualizarRepac(); });
     for (const id of ['fPlan', 'fProad', 'fVig', 'fData', 'fObs', 'fDem', 'fDemAno', 'fSM']) if ($('#' + id)) $('#' + id).addEventListener('input', atualizarRepac);
+    if ($('#fDataRef')) $('#fDataRef').addEventListener('change', e => { D.repac.dataRefManual = true; D.repac.atualizarDataRef = e.target.checked; atualizarRepac(); });
     const redesenhar = gi => { const box = $(`#gruposCCT [data-g="${gi}"]`); box.outerHTML = grupoHTML(A.grupos[gi], gi); ligar(gi); atualizarRepac(); };
     const ligar = gi => {
       const box = $(`#gruposCCT [data-g="${gi}"]`), g = D.repac.grupos[gi], G = A.grupos[gi];
@@ -4478,7 +4638,7 @@ ${FIM}`;
       </tbody></table>
       <h3>O que mais vai para a planilha</h3>
       <ul class="small">
-        <li>Resumo CCT: os postos dessas CCTs passam a usar os códigos novos; a data-base de referência é atualizada.</li>
+        <li>Resumo CCT: os postos dessas CCTs passam a usar os códigos novos; a data-base de referência ${D.repac.atualizarDataRef === false ? 'fica como está' : 'é atualizada'}.</li>
         ${A.salarioMinimo && D.repac.salarioMinimo !== '' && +D.repac.salarioMinimo !== A.salarioMinimo.valor ? `<li>Salário mínimo: R$ ${n2(A.salarioMinimo.valor)} → R$ ${n2(D.repac.salarioMinimo)}.</li>` : ''}
         <li>Cadastro Transporte: se alguma célula estiver digitada no lugar da fórmula da coluna, a fórmula volta, para acompanhar o salário novo.</li>
         ${D.demonstrativo && D.demonstrativo.numero ? `<li>Demonstrativo de Cálculo nº ${esc(D.demonstrativo.numero)}/${esc(D.demonstrativo.ano)} nas Totalizadoras.</li>` : ''}
@@ -4599,7 +4759,12 @@ ${FIM}`;
     const op = S.op === 'repac' ? 'repac' : 'acrescimo';
     const extras = { correcoes: [...S.correcoes], restaurar: restaurarLista().map(x => ({ achado: x.achado, linha: x.linha })), aprimorar: S.apr.leve, referencias: S.apr.ref, macros: S.temMacros && S.apr.mac, tamanhoOriginal: S.bytes.length };
     if (op === 'acrescimo' && S.ctrl) extras.controle = { wb: new X.Workbook(S.ctrl.bytes.slice()), info: { nomeTA: D.ctrlNome || D.planilha, descricao: D.motivo, proad: D.proad, numeroDem: D.ctrlDem, anoDem: (D.demonstrativo && D.demonstrativo.ano) || new Date().getFullYear(), valorAtualRotulo: (m.pedido && m.pedido.planilha) || '' } };
-    S.pronto = O.gerar(wb, m, op, dados, extras);
+    const t0 = performance.now();
+    DG.ev('cálculo da planilha gerada: início');
+    try { S.pronto = O.gerar(wb, m, op, dados, extras); }
+    catch (e) { DG.erro(e, 'calcular a planilha gerada'); throw e; }
+    DG.tempo('calculo_planilha_gerada_ms', t0); DG.ultimo = S.pronto;
+    DG.ev(`cálculo da planilha gerada: fim (valor mensal ${brl(S.pronto.resultado.mensalAntes)} → ${brl(S.pronto.resultado.mensalDepois)})`);
     return S.pronto;
   }
   function resumoApr(R) {
@@ -4642,9 +4807,10 @@ ${FIM}`;
       }
       h += `<details open><summary>O que foi alterado (${r.log.length})</summary><ol class="log small">${r.log.map(l => `<li>${esc(l)}</li>`).join('')}</ol></details>`;
       $('#resultado').innerHTML = h;
+      DG.ev('planilha baixada: ' + nome + (r.controle ? ' (e planilha de controle)' : ''));
     } catch (err) {
-      console.error(err);
-      $('#resultado').innerHTML = `<div class="note bad">Não consegui gerar: ${esc(err.message)}</div>`;
+      console.error(err); DG.erro(err, 'gerar a planilha');
+      $('#resultado').innerHTML = `<div class="note bad">Não consegui gerar: ${esc(err.message)}. Baixe o Relatório de diagnóstico (no alto da página) e envie para correção.</div>`;
     } finally { btn.disabled = false; btn.textContent = S.ctrl ? 'Gerar planilhas' : 'Gerar planilha'; }
   }
   function restaurarLista() {
