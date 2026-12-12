@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SIGEO - Robô Conta Vinculada
 // @namespace    http://tampermonkey.net/
-// @version      0.8.14.6
+// @version      0.8.14.7
 // @updateURL    https://raw.githubusercontent.com/thiago-gmartins/scripts-equipe/main/SLDST/SIGEO-Robo-ContaVinculada.user.js
 // @downloadURL  https://raw.githubusercontent.com/thiago-gmartins/scripts-equipe/main/SLDST/SIGEO-Robo-ContaVinculada.user.js
 // @description  v0.8.14.5: comprovante escaneado aceito só com CPF, nome, pagador, autenticação, data e valor coincidentes com o TRCT confirmado; data de afastamento do pedido/ateste quando não lida no TRCT; páginas ilegíveis não derrubam TRCT corroborado pelo comprovante; orientação da janela externa. v0.8.14.4: OCR automático nas pendências, janela de progresso e certidão assistida. PaddleOCR (PP-OCRv4) embutido lê os valores do TRCT no próprio computador, com conferência pelo Tesseract e níveis de confiança; leituras parciais não invalidam TRCT fechado; janela flutuante com percentual e aviso ao concluir. v0.8.13: FGTS independente do TRCT, revisão de OCR e tempos em segundo plano. v0.8.12: OCR por células no TRCT, diagnóstico por pessoa e proteção contra saldos duplicados. v0.8.11: corrige o modelo SGCV embutido (o Excel reparava os comentários). v0.8.10: modelo SGCV de rescisão embutido (planilha preenchida em um clique); leitura assistida de TRCT pelo Chat-JT; falha de OCR deixa o trabalhador pendente, sem indeferir. v0.8.9: rescisão com cálculo independente por trabalhador e rubrica (devido, pago, retido, liberável), saldo SIGEC, remuneração por vigência e modelo SGCV preenchido (Remuneração, pagos, retidos, justificativas). v0.8.8: rescisão com releitura OCR de tabelas, ateste por contrato e período, folha analítica independente, pagamentos e custos rastreáveis e modelo SGCV com entradas verificadas. v0.8.6: rescisão com revisão OCR local, certidão e demonstrativo. v0.8.5: rescisão — leitura TRCT por códigos, conferência individual, fontes e alertas de datas. v0.8.4: aviso de atualização no PROAD, sem bloquear a conferência. v0.8.0: piloto de rescisão, extração do pedido e memória auxiliar com fórmulas, preservando o módulo 13º. v0.7.33: libera seleção após identificação inicial; seleção efetiva coerente com finalidade; leitura documental independente para outros resgates sem cálculo automático. v0.7.32: tabelas de PDF giradas; atestes com contratos sucessivos; relatório anual de INSS da empresa separado do S-5001, com consenso OCR; comprovante eletrônico SISBB e detecção de glifos codificados. v0.7.31: INSS anual não aplicável à primeira parcela identificado no Excel; FGTS consolidado classificado como documentação pendente; avisos de revisão humana separados de falha de leitura. v0.7.30: manifestações da empresa selecionadas como esclarecimento; corte de avos vinculado à CI da gestão; complementos informados separados de pagamento comprovado; CCT e FGTS com motivo específico no resumo. v0.7.29: fontes de documentos mistos selecionadas pelo conteúdo; relatório de pagamentos por NSU e retorno BB; FGTS mensal com 13º consolidado tratado como pendência de separação; revisão de saldo com continuação e recortes. v0.7.28: revisão de saldo retomável; prazos e interrupção nas etapas de PDF/OCR; leitor encerrado não é reconfigurado; leituras e consensos preservados. v0.7.27: avos explícitos da empresa/INSS em esclarecimento da gestão; CPF sem pontuação no ateste; autenticação Itaú com barra introduzida pelo OCR, exigindo transferência efetuada, data e identidade. v0.7.26: folha Pessoal+ (Rio Minas) volta a ser lida quando o layout 'Funcionário' acha blocos por engano. v0.7.25: aplica consenso ao principal FGTS já lido com erro; reavalia leituras guardadas do SIGEC com TotalRetido; preserva valores anteriores e fontes. v0.7.24: custos com contrato na Totalizadora e abreviação INSAL; saldos e FGTS com releitura dirigida; comprovantes BB, Caixa e Itaú; diagnóstico de S-5001 sem identificação individual. v0.7.23: pendências bancárias e ausências do FGTS no resumo, painel e exportações; retorno do Bradesco identificado como evidência sem liquidação confirmada; situação do cálculo separada da conferência. v0.7.22: reconhecimento de retorno efetivado da Caixa com erros de OCR no status e nome truncado; vínculo por prefixo único e líquido conferido, sem aprovar retorno sem inconsistência como crédito efetivado. v0.7.21: usa a releitura da própria folha quando ela resolve salário-base acima da rubrica básica proporcional, mantendo CPF, exercício e fechamento de rubricas/bases/líquido. v0.7.20: identidade canônica do empregado nas releituras bancárias; reaplicação do OCR já confirmado após recuperar a folha, sem repetir a leitura da imagem. v0.7.19: releitura automática da folha analítica na imagem original; números monetários sem truncamento; recuperação de tabelas bancárias; retorno efetivado tem prioridade; revisão por linha com consenso entre modos OCR. v0.7.18: contratos com ponto/hífen e memória de custos equivalentes; ateste marcado com x; cifras de fonte codificada recuperadas por mapa único validado pelos CPFs; S-5001 anual separado das remunerações por período e com continuação entre páginas; CPF com pontuação de OCR no lote bancário. v0.7.17: contrato em formatos equivalentes; ateste com CPF em outra linha; transferência única das duas parcelas; CAIXA TEV/Pix; PER/DCOMP com acréscimos separado do principal; página branca sem OCR. v0.7.16: técnico com palavra separada no ateste; associação exata de custos pelo posto atestado; vigência de aplicação explicada na pendência. v0.7.15: pedido ajustado mais recente; PER/DCOMP com fonte codificada lida sem novo OCR; separadores do total SIGEC; diagnóstico por causa e memória dos encargos. v0.7.14: CPF com pontuação a mais no SIGEC digitalizado; posto do ateste com outra redação. v0.7.13: SIGEC digitalizado com mais de uma faixa de RAT; acúmulo de função como adicional; retorno com 'PAGAMENTO EFETUADO'. v0.7.12: S-5001 analítico digitalizado (OCR); rubrica '13º Salário Integral' reconhecida como básica. v0.7.11: a conferência não para esperando confirmação quando falta uma fonte; segue e aponta a falta. v0.7.10: comprovantes da CAIXA (SIACC), de carga bancária e recibos; nomes de comprovante abreviados ou com erro; texto embaralhado vai para OCR. v0.7.9: relatório do SIGEC digitalizado aceito quando o cabeçalho sai com erro de OCR. v0.7.8: PROAD de fiscalização da conta vinculada é reconhecido e o 13º é conferido só no seu bloco; a leitura dos demais documentos não faz OCR de peças posteriores à SGCV e tem prazo. v0.7.7: o OCR guardado sai por tempo sem uso, não por ordem de gravação; documento só entra pelo conteúdo quando tem a estrutura da fonte. v0.7.6: ao abrir, mostra do que se trata o pedido e o período (resumo do PROAD, nomes dos documentos e solicitação); lê também os documentos que ficavam de fora; confere a folha digitalizada com S-5001 e GFD quando o OCR troca dígitos; liga comprovantes com nome cortado ou abreviado, do lote e do comprovante digitalizado do BB; cada pendência indica a causa (leitura, documento, divergência ou revisão). v0.7.5: assunto e exercício ao abrir o pedido; resultado explicado por etapa e trabalhador; detecta comprovantes com texto parcial; leitura Pessoal+ com colunas e antecipação; OCR com fundo cinza tratado, cache incremental e revisão sem repetição improdutiva. Preserva coleta, custos, memória Excel e comparação independente com a SGCV.
@@ -41,7 +41,7 @@
     'use strict';
     if (window !== window.top) return;
 
-    const VERSAO = '0.8.14.6';
+    const VERSAO = '0.8.14.7';
     const LOG = '[Robô CV]';
 
     // v0.8.4: aviso de atualização independente da conferência e do PROAD.
@@ -11499,7 +11499,6 @@ SOFTWARE.
         // fora do navegador, o aviso do Windows ao concluir e o percentual no título da aba continuam valendo.
         const dica=doc.createElement('small');dica.hidden=true;dica.style.cssText='display:block;margin-top:6px;color:#805112;font-size:12px;line-height:1.35';
         card.appendChild(dica);m.dica=dica;
-        cvNaBateria().then(sim=>{if(sim&&cvMini===m&&!m.done){dica.textContent=CV_DICA_ENERGIA;dica.hidden=false;}});
     }
     function cvPintarProgresso() {
         try{cvMiniUpdate();}catch(_){}
@@ -12409,12 +12408,12 @@ SOFTWARE.
     }
     // Remuneração do posto na data do afastamento (decisão do usuário: última vigência; demais ficam na memória).
     const cvRChavePosto=s=>tokensPosto(s||'').replace(/\b(\w+)eira\b/g,'$1eiro').replace(/\bgarconete\b/g,'garcom').replace(/\b(encarregad|auxiliar administrativ|recepcionist)a\b/g,'$1o');
-    function cvRRemuneracao(r,linha,dataIso){
+    function cvRRemuneracao(r,linha,dataIso,contrato){
         const dm=linha.dadosModelo||{},posto=cvRChavePosto(dm.posto),mun=cvChaveMunicipio(dm.localidade||'');
         if(!posto||!mun||!dataIso)return {custo:null,estado:'Posto, localidade ou data de referência não identificados no pedido.'};
         const cnpjs=cvUnique((r.atestes||[]).map(a=>a.cnpj).filter(Boolean)),cnpjsCustos=cvUnique((r.custosRescisao||[]).map(c=>c.cnpj).filter(Boolean));
         const cnpj=cnpjs.length===1?cnpjs[0]:cnpjsCustos.length===1?cnpjsCustos[0]:null;
-        const ch=cvChaveContrato(r.pedido.contrato);const cand=[];const todas=[];
+        const ch=cvChaveContrato(contrato||r.pedido.contrato);const cand=[];const todas=[];
         for(const c of r.custosRescisao||[]){if(c.leituraLimitada||(cnpj&&c.cnpj&&c.cnpj!==cnpj))continue;if(c.contrato&&ch&&cvChaveContrato(c.contrato)!==ch)continue;
             for(const reg of c.registros||[]){if(cvRChavePosto(reg.posto)!==posto||cvChaveMunicipio(reg.municipio)!==mun)continue;
                 for(const v of c.periodos||[]){todas.push({...reg,vigencia:v,arquivo:c.fonte,contratoPlanilha:c.contrato||''});if(v.inicio<=dataIso&&(!v.fim||v.fim>=dataIso))cand.push({...reg,vigencia:v,arquivo:c.fonte,contratoPlanilha:c.contrato||''});}}}
@@ -12449,6 +12448,16 @@ SOFTWARE.
             const at=(m.atestes||[]).filter(a=>a.identidadeConfirmada!==false);let ini=ds[0],fim=ds[1],fontePeriodo='pedido (ateste não reconhecido)';
             if(at.length){const i0=at.map(a=>Date.parse(a.inicio)).sort((a,b)=>a-b)[0],f0=at.map(a=>Date.parse(a.fim)).sort((a,b)=>b-a)[0];ini=i0;fim=f0;fontePeriodo='ateste ('+at.map(a=>cvFonteTxt(a.fonte)).join('; ')+')';
                 if(ds[0]!=null&&ds[0]!==i0)avisos.push('Início no TRT: pedido '+cvRIso(ds[0])+' × ateste '+cvRIso(i0)+'. Usado o ateste.');if(ds[1]!=null&&ds[1]!==f0)avisos.push('Fim no TRT: pedido '+cvRIso(ds[1])+' × ateste '+cvRIso(f0)+'. Usado o ateste.');}
+            // v0.8.14.7: ateste com uma página por contrato. Cada contrato tem sua conta vinculada e suas planilhas de custos:
+            // o devido é calculado por trecho, com a remuneração do contrato do trecho. Período repetido em dois contratos é pendência.
+            const porCt=new Map();for(const a of at){const k=cvChaveContrato(a.contrato||'');if(!k||!Number.isFinite(Date.parse(a.inicio))||!Number.isFinite(Date.parse(a.fim)))continue;if(!porCt.has(k))porCt.set(k,{contrato:a.contrato,trechos:[]});porCt.get(k).trechos.push(a);}
+            let segmentos=null;const br=t=>cvRIso(t).split('-').reverse().join('/');
+            if(porCt.size>1){
+                const segs=[...porCt.values()].map(g=>({contrato:g.contrato,inicio:Math.min(...g.trechos.map(a=>Date.parse(a.inicio))),fim:Math.max(...g.trechos.map(a=>Date.parse(a.fim))),fonte:g.trechos.map(a=>cvFonteTxt(a.fonte)).join('; ')})).sort((a,b)=>a.inicio-b.inicio);
+                const sobre=[];for(let i=0;i<segs.length;i++)for(let j=i+1;j<segs.length;j++)if(segs[i].inicio<=segs[j].fim&&segs[j].inicio<=segs[i].fim)sobre.push([segs[i],segs[j]]);
+                if(sobre.length)causas.push('Ateste: o mesmo período aparece em mais de um contrato ('+sobre.map(([a,b])=>a.contrato+' de '+br(a.inicio)+' a '+br(a.fim)+' e '+b.contrato+' de '+br(b.inicio)+' a '+br(b.fim)).join('; ')+'). Provável erro de cópia no ateste: confirmar com o gestor em qual contrato o trabalhador esteve antes de calcular.');
+                else segmentos=segs;
+            }
             for(const a of at){const x=String(a.texto||'').match(/contrato\s+([\d.\/-]+)\s+a\s+partir\s+de\s+(\d{2}\/\d{2}\/\d{4})/i);if(x)avisos.push('Ateste: absorção pelo contrato '+x[1]+' a partir de '+x[2]+'. O saldo retido neste contrato pode não cobrir todo o período; conferir no SIGEC.');}
             if(ini==null||fim==null)causas.push('Período de prestação no TRT não identificado.');
             const afast=cvRData(m.declarado?.afastamento)??ds[3];if(fim!=null&&afast!=null&&fim>afast)avisos.push('Fim da prestação ('+cvRIso(fim)+') posterior ao afastamento ('+cvRIso(afast)+'). Conferir o ateste.');
@@ -12463,6 +12472,22 @@ SOFTWARE.
                 else if(adm!=null&&fim!=null){const a=new Date(adm);let ano=new Date(fim).getUTCFullYear(),x;do{x=Date.UTC(ano,a.getUTCMonth(),a.getUTCDate());ano--;}while(x>fim&&ano>=a.getUTCFullYear());aqP=Math.max(x,adm);avisos.push('Início do período proporcional deduzido da admissão ('+cvRIso(aqP)+'). Conferir com o TRCT.');}}
             const avosFP=aqP!=null?cvRAvosProporcionais(aqP,ini,fim):null,avosFV=cvRAvosVencidas(aqVi,aqVf,ini,fim),dias=Number.isInteger(dm.diasVencidas)?dm.diasVencidas:(aqVi!=null?30:null),avos13=cvRAvos13(ini,fim);
             const devido={fv:M!=null&&avosFV!=null&&dias!=null?cvRArred(M/12*avosFV/30*dias):(sol.fv===0?0:null),fp:M!=null&&avosFP!=null?cvRArred(M/12*avosFP):(sol.fp===0?0:null),decimo:M!=null&&avos13!=null?cvRArred(M/12*avos13):null,multa:null};
+            if(segmentos){
+                const avos13Trecho=(i,f)=>{if(fim==null)return null;const ano=new Date(fim).getUTCFullYear(),de=Math.max(i,Date.UTC(ano,0,1));if(de>f)return 0;return cvRAvosPropostos(de,f).find(x=>x.ano===ano)?.avos??0;};
+                for(const g of segmentos){
+                    const ref=cvRIso(afast!=null&&afast>=g.inicio&&afast<=g.fim?afast:g.fim);
+                    let rg=cvRRemuneracao(r,l,ref,g.contrato);
+                    if(!rg.custo)for(const a of at){if(!a.posto||cvChaveContrato(a.contrato)!==cvChaveContrato(g.contrato))continue;const alt=cvRRemuneracao(r,{...l,dadosModelo:{...dm,posto:a.posto,localidade:a.localidade||dm.localidade}},ref,g.contrato);if(alt.custo){rg=alt;break;}}
+                    const Mg=rg.custo?.total??null;
+                    g.remuneracao=Mg;g.estadoRemuneracao=rg.estado;
+                    g.avos={fv:cvRAvosVencidas(aqVi,aqVf,g.inicio,g.fim),fp:aqP!=null?cvRAvosProporcionais(aqP,g.inicio,g.fim):null,decimo:avos13Trecho(g.inicio,g.fim)};
+                    g.devido={fv:Mg!=null&&g.avos.fv!=null&&dias!=null?cvRArred(Mg/12*g.avos.fv/30*dias):null,fp:Mg!=null&&g.avos.fp!=null?cvRArred(Mg/12*g.avos.fp):null,decimo:Mg!=null&&g.avos.decimo!=null?cvRArred(Mg/12*g.avos.decimo):null};
+                    if(Mg==null)causas.push('Remuneração do contrato '+g.contrato+' ('+br(g.inicio)+' a '+br(g.fim)+'): '+rg.estado+' Inclua as planilhas de custos desse contrato.');
+                }
+                for(const k of ['fv','fp','decimo']){const vs=segmentos.map(g=>g.devido[k]);devido[k]=vs.every(v=>v!=null)?vs.reduce((a,b)=>a+b,0):(sol[k]===0?0:null);}
+                if(segmentos.every(g=>g.remuneracao!=null))for(let i=causas.length-1;i>=0;i--)if(causas[i].startsWith('Remuneração: '))causas.splice(i,1);
+                avisos.push('Prestação em '+segmentos.length+' contratos ('+segmentos.map(g=>g.contrato+': '+br(g.inicio)+' a '+br(g.fim)).join('; ')+'). Devido calculado por contrato, com a remuneração de cada um. O modelo da SGCV tem uma linha por trabalhador: conferir a divisão e o saldo de cada conta vinculada no SIGEC.');
+            }
             if(sol.fv>0&&aqVi==null)causas.push('Férias vencidas sem período aquisitivo no pedido.');if(sol.fp>0&&aqP==null)causas.push('Férias proporcionais sem início do período aquisitivo (nem admissão para deduzi-lo).');
             devido.terco=devido.fv!=null&&devido.fp!=null?cvRArred((devido.fv+devido.fp)/3):null;
             // Pago: rubricas do TRCT com CPF confirmado e totais fechando (bruto − deduções = líquido).
@@ -12499,6 +12524,7 @@ SOFTWARE.
                 if((sol.fv||0)>0&&(sol.fp||0)>0){const tot=sol.fv+sol.fp;ret.fv=cvRArred(fer*sol.fv/tot);ret.fp=fer-ret.fv;avisos.push('Saldo de férias do SIGEC repartido entre vencidas e proporcionais na proporção do pedido. Conferir.');}
                 else if((sol.fv||0)>0){ret.fv=fer;ret.fp=0;}else{ret.fp=fer;ret.fv=0;}}
             if(!s)causas.push('Saldo retido por rubrica não informado (importe o relatório do SIGEC).');
+            else if(segmentos)causas.push('Saldo retido: o extrato do SIGEC informado é de uma só conta vinculada e a prestação foi em '+segmentos.length+' contratos. Conferir o saldo de cada contrato.');
             const rub={};
             for(const k of ['fv','fp','terco','decimo','multa']){const lim=[['pago',pago[k]],['retido',ret[k]]];if(k!=='multa')lim.push(['devido',devido[k]]);
                 const x=cvRLimitar(sol[k],lim);rub[k]={solicitado:sol[k],devido:devido[k]??null,pago:pago[k],retido:ret[k],proposta:x.faltam.length?null:x.valor,teto:x.valor,limitante:x.limitante,faltam:x.faltam};}
@@ -12541,6 +12567,7 @@ SOFTWARE.
             const ajustes=CVR_CHAVES.filter(k=>rub[k].propostaFinal!=null&&rub[k].solicitado!=null&&rub[k].propostaFinal<rub[k].solicitado).map(k=>CVR_NOMES[k]+' limitado ao '+(bloqueios.length?'bloqueio documental':rub[k].limitante)+' ('+cvRs(rub[k].solicitado)+' → '+cvRs(rub[k].propostaFinal)+')');
             const justificativa=[bloqueios.length?'Pedido indeferido, por ora, em razão de: '+bloqueios.join('; ')+'.':'',ajustes.length?'Ajustes: '+ajustes.join('; ')+'.':'',causas.length?'Pendências: '+cvUnique(causas).join(' '):'',pendDoc.join(' '),avisos.join(' ')].filter(Boolean).join(' ');
             return {cpf:m.cpf,proporcionalDeduzido:dm.proporcionalInicio?null:(aqP!=null&&(sol.fp||0)>0?aqP:null),nome:dm.nome||m.identificacao,posto:dm.posto,localidade:dm.localidade,inicioTRT:cvRIso(ini),fimTRT:cvRIso(fim),fontePeriodo,afastamento:cvRIso(afast),
+                porContrato:segmentos?segmentos.map(g=>({contrato:g.contrato,inicio:cvRIso(g.inicio),fim:cvRIso(g.fim),fonte:g.fonte,remuneracao:g.remuneracao,estadoRemuneracao:g.estadoRemuneracao,avos:g.avos,devido:g.devido})):null,
                 remuneracao:M,base:rem.custo?.base??null,custo:rem.custo,estadoRemuneracao:rem.estado,vigenciasPosto:rem.todas||[],taxa,avos:{fv:avosFV,diasFV:dias,fp:avosFP,decimo:avos13},rubricas:rub,bloqueios,causas:cvUnique(causas),avisos,pendDoc,
                 totalSolicitado:totSol,totalLiberavel:totLib,totalIndeferido:totLib==null?null:totSol-totLib,estado,justificativa};
         });
@@ -12564,6 +12591,11 @@ SOFTWARE.
         for(const col of [9,17,18,19,20,21,22])ws.getColumn(col).numFmt='#,##0.00';ws.getColumn(15).numFmt='0.00%';
         const z=r.calculoResumo;ws.addRow([]);ws.addRow(['Totais','','','','','','','','','','','','','','','Solicitado',reais(z.solicitado),'','','','Liberável proposto',reais(z.liberavel),'Indeferido proposto',reais(z.indeferido),'Pendentes: '+z.pendentes,'Valor pendente: '+cvRs(z.pendenteValor)]);
         if(r.saldosSigec?.avisos?.length){ws.addRow([]);for(const a of r.saldosSigec.avisos)ws.addRow(['SIGEC',a]);}
+        const pc=(r.calculo||[]).filter(c=>c.porContrato?.length);
+        if(pc.length){const ct=wb.addWorksheet('Cálculo por contrato');ct.addRow(['Prestação em mais de um contrato: devido de cada trecho com a remuneração do contrato do trecho.']);ct.addRow([]);
+            ct.addRow(['CPF','Trabalhador','Contrato','Início','Fim','Fonte (ateste)','Remuneração (R$)','Situação da remuneração','Avos FV','Avos FP','Avos 13º','Devido FV','Devido FP','Devido 13º']);
+            for(const c of pc)for(const g of c.porContrato)ct.addRow([cvFmtCpf(c.cpf),c.nome,g.contrato,g.inicio,g.fim,g.fonte,reais(g.remuneracao),g.estadoRemuneracao,g.avos.fv,g.avos.fp,g.avos.decimo,reais(g.devido.fv),reais(g.devido.fp),reais(g.devido.decimo)]);
+            for(const col of [7,12,13,14])ct.getColumn(col).numFmt='#,##0.00';}
         const vg=wb.addWorksheet('Vigências de custo');vg.addRow(['CPF','Posto (pedido)','Localidade (pedido)','Vigência início','Vigência fim','Salário-base','Remuneração total','CCT','Contrato na planilha','Arquivo']);
         for(const c of r.calculo)for(const v of c.vigenciasPosto)vg.addRow([cvFmtCpf(c.cpf),c.posto,c.localidade,v.vigencia?.inicio,v.vigencia?.fim||'em diante',reais(v.base),reais(v.total),v.cct||'',v.contratoPlanilha||'não informado',cvFonteTxt(v.arquivo)]);
         vg.getColumn(6).numFmt='#,##0.00';vg.getColumn(7).numFmt='#,##0.00';
@@ -12779,8 +12811,8 @@ ${usadas.length?`<p class="cv-ajuda">Transcrições em uso: ${usadas.map(t=>esc(
             const bytes=arquivo?await arquivo.arrayBuffer():cvRDeBase64(cvRModeloEmbutido());
             const saida=await cvRModeloOficial(r,bytes);
             if(CV.rescisao!==r||CV.invalidacao||CV.ocupado)throw new Error('A conferência mudou durante a exportação. Refaça a análise.');
-            baixarBlob(saida,'Analise_Resgate_CV_Rescisao_PROAD_'+proadNoArquivo(r.proad)+'_robo.xlsm');
-            cvMensagem('Planilha SGCV gerada com a proposta do robô. Células vazias indicam dado não comprovado (o modelo trata pago vazio como zero e ignora retido vazio). Revise BM/BN, custos, saldos e documentos antes de concluir.');
+            baixarBlob(saida,'Analise_Resgate_CV_Rescisao_PROAD_'+proadNoArquivo(r.proad)+(r.previaSemSigec?'_robo_PREVIA_sem_saldo_SIGEC.xlsm':'_robo.xlsm'));
+            cvMensagem((r.previaSemSigec?'PRÉVIA: sem o extrato do SIGEC, os valores que a planilha mostra como indeferidos são pendentes. Importe o extrato e gere de novo. ':'')+'Planilha SGCV gerada com a proposta do robô. Células vazias indicam dado não comprovado (o modelo trata pago vazio como zero e ignora retido vazio). Revise BM/BN, custos, saldos e documentos antes de concluir.');
         }catch(e){cvMensagem('Modelo oficial: '+e.message);}
     }
     const CV_DICA_ENERGIA='Notebook na bateria: com a Economia de energia do Chrome ligada, a análise para quando você sai desta aba por mais de 5 min. Para evitar, ligue o carregador ou inclua proad.trt3.jus.br em Configurações › Desempenho › Sempre manter estes sites ativos.';
@@ -12876,7 +12908,7 @@ ${usadas.length?`<p class="cv-ajuda">Transcrições em uso: ${usadas.map(t=>esc(
             // Sem início do período proporcional no pedido, as colunas Y/Z do modelo não calculam: usa a dedução do robô, registrada em BN.
             const ded=(r.calculo||[]).find(c=>c.cpf===l.cpf)?.proporcionalDeduzido;if(ded!=null&&!entradas.has('N'+(12+i)))entradas.set('N'+(12+i),(ded-Date.UTC(1899,11,30))/86400000);
         }
-        const certidao=new Map(),analise=new Map(),formulas=new Map(),check=new Map(),folhaModelo=new Map(),remuneracao=new Map(),log=[];
+        const certidao=new Map(),analise=new Map(),formulas=new Map(),check=new Map(),folhaModelo=new Map(),remuneracao=new Map(),log=[],impressao=new Map();r.previaSemSigec=false;
         // Remuneração!C3 alimenta a coluna J (ano usado nos avos de 13º); C4 = instrumento; C5 = % encargos da solicitação.
         const anos=cvUnique((r.calculo||[]).map(c=>(c.afastamento||c.fimTRT||'').slice(0,4)).filter(Boolean));if(anos.length)remuneracao.set('C3',Number(anos.sort().at(-1)));
         if(anos.length>1)log.push({cpf:'*',msg:'Afastamentos em anos diferentes ('+anos.join(', ')+'): a aba Remuneração usa um único ano (C3) para os avos de 13º.'});
@@ -12903,6 +12935,7 @@ ${usadas.length?`<p class="cv-ajuda">Transcrições em uso: ${usadas.map(t=>esc(
                 // Sem saldo informado, grava 0 PROVISÓRIO e registra em BN; a analista substitui pelo saldo do SIGEC.
                 const provisorios=[];
                 for(const [k,col] of Object.entries(CVR_RETIDO)){const x=c.rubricas[k],v=x.retido;if(Number.isInteger(v))analise.set(col+n,v/100);else if((x.solicitado||0)>0){analise.set(col+n,0);provisorios.push(CVR_NOMES[k]);}}
+                if(provisorios.length)r.previaSemSigec=true;
                 if(provisorios.length)log.push({cpf:l.cpf,msg:'Saldo retido não informado para '+provisorios.join(', ')+': lançado 0 PROVISÓRIO nas colunas de retido para impedir liberação sem comprovação do saldo; substituir pelo saldo do SIGEC.'});
                 const ajustados=[];
                 for(const [k,[lib,a,b]] of Object.entries(CVR_LIBERADO)){const x=c.rubricas[k];if(x.propostaFinal==null||x.solicitado==null||x.propostaFinal>=x.solicitado)continue;
@@ -12923,6 +12956,8 @@ ${usadas.length?`<p class="cv-ajuda">Transcrições em uso: ${usadas.map(t=>esc(
             if(rev.confirmado&&fonte&&['Sim','Não'].includes(rev.estado))certidao.set((rev.estado==='Sim'?'D':'E')+linha,'X');
             if(fonte||rev.estado==='Não se aplica')certidao.set('F'+linha,(rev.confirmado?'':'Sugestão ('+rev.estado+') — ')+(rev.estado==='Não se aplica'?'Não se aplica — ':'')+fonte);
         }
+        // v0.8.14.7: sem extrato do SIGEC o retido vai com 0 provisório e o modelo mostraria o pendente como indeferido.
+        if(r.previaSemSigec){const aviso='PRÉVIA — saldo do SIGEC não informado: o retido está com 0 provisório, por isso os valores "indeferidos" desta planilha são PENDENTES, não indeferimento. Importe o extrato do SIGEC e gere a planilha de novo.';analise.set('K2',aviso);impressao.set('D4',aviso);}
         const partes=[], dec=new TextDecoder();
         for (const [i,path] of arquivo.FullPaths.entries()) {
             const nome=path.replace(/^Root Entry\//,''), membro=arquivo.FileIndex[i];
@@ -12936,6 +12971,7 @@ ${usadas.length?`<p class="cv-ajuda">Transcrições em uso: ${usadas.map(t=>esc(
                 dados=cvRSubstituirCelulas(dados,analise,formulas);
             }
             if(nome==='xl/worksheets/sheet10.xml'&&check.size)dados=cvRSubstituirCelulas(dec.decode(dados),check);
+            if(nome==='xl/worksheets/sheet12.xml'&&impressao.size)dados=cvRSubstituirCelulas(dec.decode(dados),impressao);
             if(nome==='xl/worksheets/sheet11.xml'&&certidao.size)dados=cvRSubstituirCelulas(dec.decode(dados),certidao);
             if(nome==='xl/workbook.xml')dados=dec.decode(dados).replace('<calcPr calcId="191029"/>','<calcPr calcId="191029" calcMode="auto" fullCalcOnLoad="1" forceFullCalc="1"/>');
             // CORRESP no Calc não localiza o cabeçalho CPF com quebra de linha.
