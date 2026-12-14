@@ -1,5 +1,5 @@
 /*
- * SIGEO - Robô SIAFI (NP e rascunhos) · v0.8.7.1 · VERSÃO SEM TAMPERMONKEY
+ * SIGEO - Robô SIAFI (NP e rascunhos) · v0.8.7.2 · VERSÃO SEM TAMPERMONKEY
  * Gerado por SIAFI/robo-np/fonte/gerar.py a partir do userscript do Tampermonkey.
  * Mesma lógica do robô; muda só o "encanamento":
  *   GM_getValue/GM_setValue  -> localStorage do site do SIAFI (prefixo "sigeo-robo:")
@@ -1738,7 +1738,7 @@ if(window.top!==window.self){console.warn('[Robô SIAFI] No console, deixe o sel
 const recoveryMode=!document.getElementById('frmMenu')&&/ER0580/.test(document.body?.textContent||'');
 if(!document.getElementById('frmMenu')&&!recoveryMode){console.warn('[Robô SIAFI] Abra o Painel do Usuário do SIAFI e execute de novo.');return;}
 if(document.getElementById('sigeo-siafi-robo')){console.info('[Robô SIAFI] O painel já está aberto nesta página (se o Tampermonkey ainda estiver ativo, desative o script nele).');return;}
-const VERSION='0.8.7.1',DEFAULT_UG='080008',QUEUE_SLOT='sigeoSiafiNetworkQueueV2',TRACE_SLOT='sigeoSiafiTraceV3',UI_SLOT='sigeoSiafiUiV3',RETURN_SLOT='sigeoSiafiReturnV3',SUPPLIERS_KEY='siafi_robo_fornecedores_v1',HISTORY_KEY='siafi_robo_rascunhos_v1',REGISTERED_KEY='siafi_robo_nps_registradas_v1';
+const VERSION='0.8.7.2',DEFAULT_UG='080008',QUEUE_SLOT='sigeoSiafiNetworkQueueV2',TRACE_SLOT='sigeoSiafiTraceV3',UI_SLOT='sigeoSiafiUiV3',RETURN_SLOT='sigeoSiafiReturnV3',SUPPLIERS_KEY='siafi_robo_fornecedores_v1',HISTORY_KEY='siafi_robo_rascunhos_v1',REGISTERED_KEY='siafi_robo_nps_registradas_v1';
 const originalPage=typeof unsafeWindow!=='undefined'?unsafeWindow:window;
 const requestFetch=originalPage.fetch.bind(originalPage);
 let parseTimer,documents=[],prepared=null,running=false,stopped=false,syncing=false,blocked=false,session=null,currentPhase='',tabState={},leaseKey='',leaseTimer=null,queue=null,ready=false;

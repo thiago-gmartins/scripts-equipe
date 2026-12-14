@@ -1,5 +1,5 @@
 /*
- * ROBÔ SIAFI v0.8.7.1 (sem Tampermonkey) — INSTALADOR PELO CONSOLE (plano B)
+ * ROBÔ SIAFI v0.8.7.2 (sem Tampermonkey) — INSTALADOR PELO CONSOLE (plano B)
  * Use só se a página de instalação não funcionar no seu navegador:
  * https://thiago-gmartins.github.io/scripts-equipe/SIAFI/robo-np/
  * Cole este conteúdo no Console (F12) com o Painel do SIAFI aberto e aperte Enter.
@@ -11,10 +11,10 @@
 (function(){
  'use strict';
  if(location.hostname!=='siafi.tesouro.gov.br'){console.warn('[Robô SIAFI] Abra o SIAFI (siafi.tesouro.gov.br) e execute nessa aba.');return;}
- const VERSAO='0.8.7.1';
+ const VERSAO='0.8.7.2';
  const CODIGO=[
 "/*",
-" * SIGEO - Rob\u00f4 SIAFI (NP e rascunhos) \u00b7 v0.8.7.1 \u00b7 VERS\u00c3O SEM TAMPERMONKEY",
+" * SIGEO - Rob\u00f4 SIAFI (NP e rascunhos) \u00b7 v0.8.7.2 \u00b7 VERS\u00c3O SEM TAMPERMONKEY",
 " * Gerado por SIAFI/robo-np/fonte/gerar.py a partir do userscript do Tampermonkey.",
 " * Mesma l\u00f3gica do rob\u00f4; muda s\u00f3 o \"encanamento\":",
 " *   GM_getValue/GM_setValue  -> localStorage do site do SIAFI (prefixo \"sigeo-robo:\")",
@@ -1753,7 +1753,7 @@
 "const recoveryMode=!document.getElementById('frmMenu')&&/ER0580/.test(document.body?.textContent||'');",
 "if(!document.getElementById('frmMenu')&&!recoveryMode){console.warn('[Rob\u00f4 SIAFI] Abra o Painel do Usu\u00e1rio do SIAFI e execute de novo.');return;}",
 "if(document.getElementById('sigeo-siafi-robo')){console.info('[Rob\u00f4 SIAFI] O painel j\u00e1 est\u00e1 aberto nesta p\u00e1gina (se o Tampermonkey ainda estiver ativo, desative o script nele).');return;}",
-"const VERSION='0.8.7.1',DEFAULT_UG='080008',QUEUE_SLOT='sigeoSiafiNetworkQueueV2',TRACE_SLOT='sigeoSiafiTraceV3',UI_SLOT='sigeoSiafiUiV3',RETURN_SLOT='sigeoSiafiReturnV3',SUPPLIERS_KEY='siafi_robo_fornecedores_v1',HISTORY_KEY='siafi_robo_rascunhos_v1',REGISTERED_KEY='siafi_robo_nps_registradas_v1';",
+"const VERSION='0.8.7.2',DEFAULT_UG='080008',QUEUE_SLOT='sigeoSiafiNetworkQueueV2',TRACE_SLOT='sigeoSiafiTraceV3',UI_SLOT='sigeoSiafiUiV3',RETURN_SLOT='sigeoSiafiReturnV3',SUPPLIERS_KEY='siafi_robo_fornecedores_v1',HISTORY_KEY='siafi_robo_rascunhos_v1',REGISTERED_KEY='siafi_robo_nps_registradas_v1';",
 "const originalPage=typeof unsafeWindow!=='undefined'?unsafeWindow:window;",
 "const requestFetch=originalPage.fetch.bind(originalPage);",
 "let parseTimer,documents=[],prepared=null,running=false,stopped=false,syncing=false,blocked=false,session=null,currentPhase='',tabState={},leaseKey='',leaseTimer=null,queue=null,ready=false;",
