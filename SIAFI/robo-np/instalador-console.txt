@@ -1,6 +1,7 @@
 /*
- * ROBÔ SIAFI v0.8.7 (sem Tampermonkey) — INSTALADOR PELO CONSOLE (plano B)
- * Use só se a página de instalação não funcionar no seu navegador.
+ * ROBÔ SIAFI v0.8.7.1 (sem Tampermonkey) — INSTALADOR PELO CONSOLE (plano B)
+ * Use só se a página de instalação não funcionar no seu navegador:
+ * https://thiago-gmartins.github.io/scripts-equipe/SIAFI/robo-np/
  * Cole este conteúdo no Console (F12) com o Painel do SIAFI aberto e aperte Enter.
  * Cada execução: 1) guarda/atualiza o robô neste navegador, só para siafi.tesouro.gov.br;
  *                2) abre o robô (se o Painel do Usuário estiver aberto);
@@ -10,18 +11,17 @@
 (function(){
  'use strict';
  if(location.hostname!=='siafi.tesouro.gov.br'){console.warn('[Robô SIAFI] Abra o SIAFI (siafi.tesouro.gov.br) e execute nessa aba.');return;}
- const VERSAO='0.8.7';
+ const VERSAO='0.8.7.1';
  const CODIGO=[
 "/*",
-" * SIGEO - SIAFI XML para Rascunho \u00b7 v0.8.7 \u00b7 VERS\u00c3O SEM TAMPERMONKEY",
-" * Mesma l\u00f3gica da v0.8.7 do Tampermonkey; muda s\u00f3 o \"encanamento\":",
+" * SIGEO - Rob\u00f4 SIAFI (NP e rascunhos) \u00b7 v0.8.7.1 \u00b7 VERS\u00c3O SEM TAMPERMONKEY",
+" * Gerado por SIAFI/robo-np/fonte/gerar.py a partir do userscript do Tampermonkey.",
+" * Mesma l\u00f3gica do rob\u00f4; muda s\u00f3 o \"encanamento\":",
 " *   GM_getValue/GM_setValue  -> localStorage do site do SIAFI (prefixo \"sigeo-robo:\")",
 " *   GM_getTab/GM_saveTab     -> sessionStorage (estado por aba, sobrevive \u00e0 recarga da p\u00e1gina)",
 " *   GM_getResourceText       -> pdf.js baixado de cdn.jsdelivr.net e conferido por SHA-256",
 " *   unsafeWindow             -> window (o c\u00f3digo roda direto na p\u00e1gina)",
-" * Como usar: abra o Painel do Usu\u00e1rio do SIAFI, abra o DevTools (F12) e execute este arquivo",
-" * (Snippet no Chrome/Edge; Console no Firefox). Execute de novo sempre que a p\u00e1gina recarregar.",
-" * Desative o script no Tampermonkey para n\u00e3o haver dois rob\u00f4s na mesma p\u00e1gina.",
+" * Abre pelo favorito \"Rob\u00f4 SIAFI\": https://thiago-gmartins.github.io/scripts-equipe/SIAFI/robo-np/",
 " */",
 "",
 "(function(){",
@@ -68,10 +68,10 @@
 " }",
 " if(callback)callback();",
 "}",
-"// Leitor de PDF: os mesmos arquivos e as mesmas somas SHA-256 que o Tampermonkey usava.",
+"// Leitor de PDF: os mesmos arquivos e as mesmas somas SHA-256 declarados no @resource do Tampermonkey.",
 "const PDF_RESOURCES={",
-" pdfjs:{url:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js',sha256:'5b5799e6f8c680663207ac5b42ee14eed2a406fa7af48f50c154f0c0b1566946'},",
-" pdfjsWorker:{url:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js',sha256:'feabdf309770ed24bba31a5467836cdc8cf639c705af27d52b585b041bb8527b'}",
+" pdfjs:{url:\"https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js\",sha256:\"5b5799e6f8c680663207ac5b42ee14eed2a406fa7af48f50c154f0c0b1566946\"},",
+" pdfjsWorker:{url:\"https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js\",sha256:\"feabdf309770ed24bba31a5467836cdc8cf639c705af27d52b585b041bb8527b\"}",
 "};",
 "const PDF_CACHE={};",
 "function GM_getResourceText(name){return PDF_CACHE[name]||'';}",
@@ -1753,7 +1753,7 @@
 "const recoveryMode=!document.getElementById('frmMenu')&&/ER0580/.test(document.body?.textContent||'');",
 "if(!document.getElementById('frmMenu')&&!recoveryMode){console.warn('[Rob\u00f4 SIAFI] Abra o Painel do Usu\u00e1rio do SIAFI e execute de novo.');return;}",
 "if(document.getElementById('sigeo-siafi-robo')){console.info('[Rob\u00f4 SIAFI] O painel j\u00e1 est\u00e1 aberto nesta p\u00e1gina (se o Tampermonkey ainda estiver ativo, desative o script nele).');return;}",
-"const VERSION='0.8.7',DEFAULT_UG='080008',QUEUE_SLOT='sigeoSiafiNetworkQueueV2',TRACE_SLOT='sigeoSiafiTraceV3',UI_SLOT='sigeoSiafiUiV3',RETURN_SLOT='sigeoSiafiReturnV3',SUPPLIERS_KEY='siafi_robo_fornecedores_v1',HISTORY_KEY='siafi_robo_rascunhos_v1',REGISTERED_KEY='siafi_robo_nps_registradas_v1';",
+"const VERSION='0.8.7.1',DEFAULT_UG='080008',QUEUE_SLOT='sigeoSiafiNetworkQueueV2',TRACE_SLOT='sigeoSiafiTraceV3',UI_SLOT='sigeoSiafiUiV3',RETURN_SLOT='sigeoSiafiReturnV3',SUPPLIERS_KEY='siafi_robo_fornecedores_v1',HISTORY_KEY='siafi_robo_rascunhos_v1',REGISTERED_KEY='siafi_robo_nps_registradas_v1';",
 "const originalPage=typeof unsafeWindow!=='undefined'?unsafeWindow:window;",
 "const requestFetch=originalPage.fetch.bind(originalPage);",
 "let parseTimer,documents=[],prepared=null,running=false,stopped=false,syncing=false,blocked=false,session=null,currentPhase='',tabState={},leaseKey='',leaseTimer=null,queue=null,ready=false;",
@@ -2197,12 +2197,82 @@
 " }catch(error){publicMessage='N\u00e3o foi poss\u00edvel preparar o rob\u00f4: '+error.message;log(publicMessage,'erro');}",
 " render();",
 "})();",
+"// BEGIN ATUALIZADOR",
+"// Vers\u00e3o do navegador (sem Tampermonkey): avisa quando h\u00e1 vers\u00e3o nova publicada no GitHub,",
+"// mostra a vers\u00e3o atual e a nova e s\u00f3 atualiza com a autoriza\u00e7\u00e3o de quem est\u00e1 usando.",
+"// Roda dentro do RUNTIME do rob\u00f4, por isso enxerga running, syncing, blocked, handedOff, reading, panel e log.",
+"(()=>{",
+" const BASE='https://thiago-gmartins.github.io/scripts-equipe/SIAFI/robo-np/',KEY='sigeo-robo:',store=window.localStorage;",
+" const read=key=>{try{return store.getItem(KEY+key);}catch(_){return null;}};",
+" const installed=read('codigo-versao')||VERSION;",
+" const busy=()=>running||syncing||blocked||handedOff||!!reading;",
+" const card=id=>{",
+"  document.getElementById(id)?.remove();",
+"  const box=make('div');box.id=id;box.setAttribute('role','dialog');box.setAttribute('aria-live','polite');",
+"  box.style.cssText='position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:2147483647;width:470px;max-width:calc(100vw - 24px);background:#fff;color:#183c34;border:2px solid #075c51;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.25);padding:16px 18px;font:14px/1.45 system-ui,\"Segoe UI\",Arial,sans-serif;text-align:left';",
+"  for(const type of ['click','keydown','mousedown'])box.addEventListener(type,event=>event.stopPropagation());",
+"  document.body.appendChild(box);return box;",
+" };",
+" const line=(box,text,css)=>{const el=make('div',null,text);el.style.cssText=css||'margin:0 0 6px';box.appendChild(el);return el;};",
+" const row=box=>{const el=make('div');el.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin-top:10px';box.appendChild(el);return el;};",
+" const btn=(parent,text,primary,fn)=>{const b=make('button',null,text);b.type='button';b.style.cssText=(primary?'background:#075c51;color:#fff;border:1px solid #075c51;font-weight:700;':'background:#fff;color:#075c51;border:1px solid #075c5155;')+'border-radius:8px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer';b.addEventListener('click',fn);parent.appendChild(b);return b;};",
+" // 1) Aviso depois de instalar ou atualizar (uma vez s\u00f3).",
+" const from=read('atualizado-de');",
+" if(from!==null){",
+"  try{store.removeItem(KEY+'atualizado-de');}catch(_){}",
+"  const notes=read('novidades')||'',box=card('sigeo-robo-atualizado');",
+"  line(box,from?'\u2713 Rob\u00f4 SIAFI atualizado da vers\u00e3o '+from+' para a vers\u00e3o '+installed+'.':'\u2713 Rob\u00f4 SIAFI instalado \u00b7 vers\u00e3o '+installed+'.','font-weight:700;font-size:15px;color:#075c51;margin:0 0 6px');",
+"  if(notes)line(box,'Novidades: '+notes);",
+"  btn(row(box),'OK',true,()=>box.remove());",
+"  log(from?'Rob\u00f4 atualizado da vers\u00e3o '+from+' para a '+installed+'.':'Rob\u00f4 instalado na vers\u00e3o '+installed+'.');",
+" }",
+" // 2) Verificar se h\u00e1 vers\u00e3o nova e perguntar antes de atualizar.",
+" (async()=>{",
+"  if(recoveryMode)return;",
+"  let info=null;",
+"  try{",
+"   const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),8000);",
+"   const response=await fetch(BASE+'versao.json',{cache:'no-store',credentials:'omit',signal:ctl.signal});clearTimeout(timer);",
+"   if(response.ok)info=await response.json();",
+"  }catch(_){log('N\u00e3o foi poss\u00edvel verificar se h\u00e1 vers\u00e3o nova do rob\u00f4 (sem acesso ao GitHub).');return;}",
+"  if(!info||!info.robo||!info.arquivo||!/^[0-9a-f]{64}$/.test(info.sha256||'')||info.robo===installed)return;",
+"  const box=card('sigeo-robo-atualizacao');",
+"  line(box,'Nova vers\u00e3o do Rob\u00f4 SIAFI dispon\u00edvel','font-weight:700;font-size:15px;color:#075c51;margin:0 0 6px');",
+"  line(box,'Voc\u00ea est\u00e1 na vers\u00e3o '+installed+'. A vers\u00e3o publicada \u00e9 a '+info.robo+'.');",
+"  if(info.novidades)line(box,'Novidades: '+info.novidades);",
+"  const msg=line(box,'Deseja atualizar agora?','margin:4px 0 0;font-weight:600');",
+"  const actions=row(box);",
+"  const yes=btn(actions,'Atualizar agora',true,async()=>{",
+"   if(busy()){msg.textContent='Termine a s\u00e9rie em andamento antes de atualizar.';return;}",
+"   yes.disabled=true;later.disabled=true;msg.textContent='Baixando a vers\u00e3o '+info.robo+'\u2026';",
+"   let code;",
+"   try{",
+"    const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),30000);",
+"    const response=await fetch(BASE+info.arquivo+'?v='+encodeURIComponent(info.robo),{cache:'no-store',credentials:'omit',signal:ctl.signal});clearTimeout(timer);",
+"    if(!response.ok)throw new Error('HTTP '+response.status);",
+"    const bytes=await response.arrayBuffer(),digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));let hex='';",
+"    for(let i=0;i<digest.length;i++)hex+=digest[i].toString(16).padStart(2,'0');",
+"    if(hex!==info.sha256)throw new Error('o arquivo baixado n\u00e3o conferiu');",
+"    if(busy())throw new Error('uma s\u00e9rie foi iniciada; atualize depois');",
+"    code=new TextDecoder('utf-8').decode(bytes);",
+"    store.setItem(KEY+'codigo',code);store.setItem(KEY+'codigo-versao',info.robo);store.setItem(KEY+'novidades',String(info.novidades||''));store.setItem(KEY+'atualizado-de',installed);",
+"   }catch(error){msg.textContent='N\u00e3o foi poss\u00edvel atualizar agora ('+error.message+'). Voc\u00ea continua na vers\u00e3o '+installed+'.';yes.disabled=false;later.disabled=false;return;}",
+"   // Troca do rob\u00f4 na pr\u00f3pria p\u00e1gina: s\u00f3 com o rob\u00f4 parado; a vers\u00e3o nova monta o pr\u00f3prio painel.",
+"   box.remove();panel.remove();",
+"   window.__sigeoRoboOk=0;",
+"   try{const tag=document.createElement('script');tag.textContent='window.__sigeoRoboOk=1;\\n'+code;(document.head||document.documentElement).appendChild(tag);tag.remove();}catch(_){}",
+"   if(window.__sigeoRoboOk!==1){try{(0,eval)(code);}catch(error){alert('Rob\u00f4 SIAFI atualizado para a vers\u00e3o '+info.robo+'. Clique de novo no favorito Rob\u00f4 SIAFI para abri-lo.');}}",
+"  });",
+"  const later=btn(actions,'Agora n\u00e3o',false,()=>{box.remove();log('Atualiza\u00e7\u00e3o para a vers\u00e3o '+info.robo+' adiada. O rob\u00f4 vai perguntar de novo no pr\u00f3ximo uso.');});",
+" })();",
+"})();",
+"// END ATUALIZADOR",
 "console.info('[Rob\u00f4 SIAFI] v'+VERSION+' (sem Tampermonkey) carregado. O painel est\u00e1 no canto inferior direito.');",
 "// END RUNTIME",
 "})();",
 ""
 ].join("\n");
- const FAVORITO="javascript:void((async function(){var H='siafi.tesouro.gov.br',K='sigeo-robo:',B='https://thiago-gmartins.github.io/scripts-equipe/SIAFI/robo-np/';if(location.hostname!==H){alert('Abra o SIAFI (siafi.tesouro.gov.br), entre no Painel do Usu\\u00e1rio e clique de novo no favorito Rob\\u00f4 SIAFI.');return;}var c=localStorage.getItem(K+'codigo'),v=localStorage.getItem(K+'codigo-versao')||'';try{var a=new AbortController(),t=setTimeout(function(){a.abort();},8000);var j=await(await fetch(B+'versao.json',{cache:'no-store',credentials:'omit',signal:a.signal})).json();if(j&&j.robo&&j.arquivo&&(j.robo!==v||!c)){var b=await(await fetch(B+j.arquivo+'?v='+encodeURIComponent(j.robo),{cache:'no-store',credentials:'omit',signal:a.signal})).arrayBuffer();var d=new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x='';for(var i=0;i<d.length;i++)x+=(d[i]<16?'0':'')+d[i].toString(16);if(x===j.sha256){c=new TextDecoder('utf-8').decode(b);localStorage.setItem(K+'codigo',c);localStorage.setItem(K+'codigo-versao',j.robo);console.info('[Rob\\u00f4 SIAFI] Atualizado para a vers\\u00e3o '+j.robo+'.');}else console.warn('[Rob\\u00f4 SIAFI] O arquivo baixado n\\u00e3o conferiu; usando a c\\u00f3pia guardada.');}clearTimeout(t);}catch(e){console.warn('[Rob\\u00f4 SIAFI] Sem acesso ao GitHub agora; usando a c\\u00f3pia guardada.');}if(!c){alert('N\\u00e3o foi poss\\u00edvel baixar o Rob\\u00f4 SIAFI do GitHub e n\\u00e3o h\\u00e1 c\\u00f3pia guardada neste navegador. Use o instalador pelo console (F12).');return;}window.__sigeoRoboOk=0;try{var s=document.createElement('script');s.textContent='window.__sigeoRoboOk=1;\\n'+c;(document.head||document.documentElement).appendChild(s);s.remove();}catch(e){}if(window.__sigeoRoboOk!==1){try{(0,eval)(c);}catch(e){alert('O navegador bloqueou o rob\\u00f4 nesta p\\u00e1gina ('+e.message+').');}}})());";
+ const FAVORITO="javascript:void((async function(){var H='siafi.tesouro.gov.br',K='sigeo-robo:',B='https://thiago-gmartins.github.io/scripts-equipe/SIAFI/robo-np/';if(location.hostname!==H){alert('Abra o SIAFI (siafi.tesouro.gov.br), entre no Painel do Usu\\u00e1rio e clique de novo no favorito Rob\\u00f4 SIAFI.');return;}var c=localStorage.getItem(K+'codigo');if(!c||c.indexOf('BEGIN ATUALIZADOR')<0){var antes=c?(localStorage.getItem(K+'codigo-versao')||'anterior').replace('-navegador',''):'';try{var a=new AbortController(),t=setTimeout(function(){a.abort();},15000);var j=await(await fetch(B+'versao.json',{cache:'no-store',credentials:'omit',signal:a.signal})).json();var b=await(await fetch(B+j.arquivo+'?v='+encodeURIComponent(j.robo),{cache:'no-store',credentials:'omit',signal:a.signal})).arrayBuffer();clearTimeout(t);var d=new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x='';for(var i=0;i<d.length;i++)x+=(d[i]<16?'0':'')+d[i].toString(16);if(x!==j.sha256)throw new Error('o arquivo baixado n\\u00e3o conferiu');c=new TextDecoder('utf-8').decode(b);localStorage.setItem(K+'codigo',c);localStorage.setItem(K+'codigo-versao',j.robo);localStorage.setItem(K+'novidades',j.novidades||'');localStorage.setItem(K+'atualizado-de',antes);}catch(e){if(!c){alert('N\\u00e3o foi poss\\u00edvel baixar o Rob\\u00f4 SIAFI do GitHub ('+e.message+'). Use o instalador pelo console, indicado na p\\u00e1gina de instala\\u00e7\\u00e3o.');return;}}}window.__sigeoRoboOk=0;try{var s=document.createElement('script');s.textContent='window.__sigeoRoboOk=1;\\n'+c;(document.head||document.documentElement).appendChild(s);s.remove();}catch(e){}if(window.__sigeoRoboOk!==1){try{(0,eval)(c);}catch(e){alert('O navegador bloqueou o rob\\u00f4 nesta p\\u00e1gina ('+e.message+').');}}})());";
  const K='sigeo-robo:';
  // 1) Instalar / atualizar
  try{localStorage.setItem(K+'codigo',CODIGO);localStorage.setItem(K+'codigo-versao',VERSAO);}
@@ -2213,7 +2283,7 @@
  try{const s=document.createElement('script');s.textContent='window.__sigeoRoboOk=1;\n'+CODIGO;(document.head||document.documentElement).appendChild(s);s.remove();}catch(_){}
  if(window.__sigeoRoboOk!==1){try{(0,eval)(CODIGO);}catch(e){console.error('[Robô SIAFI] Não foi possível abrir o robô: '+e.message);}}
  // 3) Botão para a barra de favoritos
- if(localStorage.getItem(K+'favorito-ok-v2')==='1'||document.getElementById('sigeo-robo-favorito'))return;
+ if(localStorage.getItem(K+'favorito-ok-v3')==='1'||document.getElementById('sigeo-robo-favorito'))return;
  const el=(tag,css,text)=>{const e=document.createElement(tag);if(css)e.style.cssText=css;if(text!=null)e.textContent=text;return e;};
  const box=el('div','position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:2147483647;width:440px;max-width:calc(100vw - 24px);background:#fff;color:#183c34;border:2px solid #075c51;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.25);padding:16px 18px;font:14px/1.45 system-ui,Segoe UI,Arial,sans-serif;text-align:left');
  box.id='sigeo-robo-favorito';box.setAttribute('role','dialog');box.setAttribute('aria-label','Adicionar o Robô SIAFI aos favoritos');
@@ -2225,7 +2295,7 @@
  link.addEventListener('click',ev=>{ev.preventDefault();msg.textContent='Não é para clicar: segure o botão com o mouse e arraste até a barra de favoritos.';});
  const row=el('div','display:flex;gap:8px;flex-wrap:wrap');
  const btn=(label,primary,fn)=>{const b=el('button',(primary?'background:#e8f3ef;font-weight:700;':'background:#fff;')+'border:1px solid #075c5155;color:#075c51;border-radius:8px;padding:7px 10px;font:inherit;font-size:12.5px;cursor:pointer',label);b.type='button';b.addEventListener('click',ev=>{ev.stopPropagation();fn();});row.appendChild(b);return b;};
- btn('Já arrastei — não mostrar mais',true,()=>{try{localStorage.setItem(K+'favorito-ok-v2','1');}catch(_){}box.remove();});
+ btn('Já arrastei — não mostrar mais',true,()=>{try{localStorage.setItem(K+'favorito-ok-v3','1');}catch(_){}box.remove();});
  btn('Copiar endereço (plano B)',false,async()=>{
   try{await navigator.clipboard.writeText(FAVORITO);msg.textContent='Copiado. Crie um favorito chamado "Robô SIAFI" e cole no campo URL.';}
   catch(_){const t=el('textarea','position:fixed;left:-9999px');t.value=FAVORITO;document.body.appendChild(t);t.select();let ok=false;try{ok=document.execCommand('copy');}catch(__){}t.remove();msg.textContent=ok?'Copiado. Crie um favorito chamado "Robô SIAFI" e cole no campo URL.':'Não foi possível copiar automaticamente.';}

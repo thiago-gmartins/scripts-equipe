@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robô SIAFI · instalação</title>
+<style>
+:root{--green:#075c51;--green2:#13866d;--ink:#16231f;--muted:#5d6f69;--line:#d6e0da;--paper:#f6f4ee;--card:#fffdf8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 "Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:720px;margin:0 auto;padding:36px 22px 60px}
+h1{font-size:26px;margin:0 0 4px;color:var(--green)}
+.versao{color:var(--muted);margin:0 0 26px;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin:0 0 18px}
+h2{font-size:17px;margin:0 0 10px}
+ol{margin:0;padding-left:22px}li{margin:0 0 10px}
+kbd{font:13px/1 ui-monospace,Consolas,monospace;background:#fff;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:2px 6px}
+.botao{display:block;text-align:center;background:var(--green);color:#fff;text-decoration:none;font-weight:700;font-size:19px;padding:16px;border-radius:12px;margin:14px 0 6px;cursor:grab;user-select:none}
+.botao:focus-visible{outline:3px solid var(--green2);outline-offset:3px}
+.dica{font-size:14px;color:var(--muted);margin:0}
+.aviso{font-size:14px;color:#82552b;min-height:20px;margin:6px 0 0}
+a{color:var(--green)}
+small{color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<h1>Robô SIAFI · NP e rascunhos</h1>
+<p class="versao" id="versao">Versão publicada: carregando…</p>
+
+<section class="card">
+<h2>Instalar (uma vez em cada navegador)</h2>
+<ol>
+<li>Mostre a barra de favoritos: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>.</li>
+<li><strong>Segure e arraste</strong> o botão verde abaixo até a barra de favoritos e solte.</li>
+</ol>
+<a class="botao" id="favorito" href="__FAVORITO__" title="Arraste este botão para a barra de favoritos">⭐ Robô SIAFI</a>
+<p class="dica">Não é para clicar aqui: arraste o botão. Funciona no Edge, no Chrome e no Firefox (em janela normal, não anônima).</p>
+<p class="aviso" id="aviso" aria-live="polite"></p>
+</section>
+
+<section class="card">
+<h2>Usar</h2>
+<ol>
+<li>Entre no SIAFI e abra o <strong>Painel do Usuário</strong>.</li>
+<li>Clique em <strong>Robô SIAFI</strong> na barra de favoritos. O painel do robô aparece no canto inferior direito.</li>
+</ol>
+<p class="dica">Na primeira vez, o favorito baixa o robô e guarda uma cópia no navegador. Depois, quando houver versão nova, o robô avisa na tela qual é a sua versão e qual é a nova, e só atualiza se você autorizar. Se o GitHub não responder, ele abre normalmente com a cópia guardada.</p>
+</section>
+
+<section class="card">
+<h2>Já usava o robô?</h2>
+<ul>
+<li>Se você já tinha um favorito <strong>Robô SIAFI</strong> criado antes de 14/12/2026 às 12h, apague o antigo (botão direito → Excluir) e arraste o novo. Os antigos não avisam sobre versões novas.</li>
+<li>Se o robô ainda estiver ativo no Tampermonkey, desative-o lá, para não abrirem dois robôs.</li>
+<li>Se você registrava NPs pelo Tampermonkey, traga o histórico (ele evita NP duplicada) com o <a href="importar-historico-tampermonkey.txt">importador de histórico</a>, uma vez em cada navegador.</li>
+</ul>
+</section>
+
+<section class="card">
+<h2>Se o favorito não funcionar</h2>
+<p class="dica">Use o <a href="instalador-console.txt">instalador pelo console</a>: com o Painel do SIAFI aberto, aperte <kbd>F12</kbd>, vá em Console, cole o conteúdo do arquivo e aperte Enter. Ele já traz o robô dentro e mostra o mesmo botão para arrastar.</p>
+</section>
+
+<p><small>Equipe SIGEO · arquivos em <a href="https://github.com/thiago-gmartins/scripts-equipe/tree/main/SIAFI/robo-np">github.com/thiago-gmartins/scripts-equipe</a></small></p>
+</main>
+<script>
+document.getElementById('favorito').addEventListener('click',function(e){e.preventDefault();document.getElementById('aviso').textContent='Segure o botão com o mouse e arraste até a barra de favoritos.';});
+fetch('versao.json',{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){document.getElementById('versao').textContent='Versão publicada: '+j.robo+(j.publicado?' · '+j.publicado.split('-').reverse().join('/'):'');}).catch(function(){document.getElementById('versao').textContent='';});
+</script>
+</body>
+</html>
