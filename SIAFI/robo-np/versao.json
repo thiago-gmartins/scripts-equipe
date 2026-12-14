@@ -1,6 +1,7 @@
 {
- "robo": "0.8.7",
+ "robo": "0.8.7.1",
  "arquivo": "robo-siafi.js",
- "sha256": "18d5fa9b815ab6f3c83e05dec1ae14f9cb936860a0b9d2a60e0a6452cfa0c968",
- "publicado": "2026-12-14"
+ "sha256": "1cf2fecc40ead7bad72cef1d22b6d28479a6fec76b0791da826c296daaa41ff1",
+ "publicado": "2026-12-14",
+ "novidades": "O robô passa a avisar na tela quando houver versão nova, mostrando a versão atual e a nova, e só atualiza com a sua autorização."
 }
