@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         SIGEO - Robô Terceirizados
 // @namespace    http://tampermonkey.net/
-// @version      2.5.62
-// @description  v2.5.62: a planilha da SEGEST passa a ser opcional quando houver a planilha da dif repac (faturamento só da diferença): as notas são cruzadas direto com a dif repac e a colagem sai só com o bloco da dif repac. v2.5.61: endereço do prestador limitado ao município (nome/IBGE). v2.5.60: conferência separada do tomador (BH/MG) e prestador (cadastro SIGEO). v2.5.59: o resumo do que foi importado (SEGEST e dif repac) fica fixo no alto da página, no lugar do aviso verde, em vez de ao lado dos botões. v2.5.58: botão "Dif repac" ao lado de "Importar SEGEST", resumo discreto do que foi importado junto aos botões, leitura leve das planilhas (sem travar com planilha grande). v2.5.57: dif repac — aceita a nossa planilha da diferença de repactuação e cola o bloco "AAAA-MM dif repac" (uma linha por posto e mês) nas mesmas NFs do mensal; formato v8, macro 2.0.8. v2.5.56: UF da nota — sufixo de país ("MG - BR") não é mais lido como UF; UF fora de MG vira alerta, e só é erro quando o ISSQN é retido pelo tomador. v2.5.55: cópia da liquidação com confirmação real via GM_setClipboard, identificação explícita do formato e download TXT idêntico à colagem; múltiplos TAs em v7, períodos únicos em v6. v2.5.54: colagem de Liquidação separada por TA, preservando a consolidação previdenciária e os totais de cada NF; requer macro 2.0.4. v2.5.53: PROAD da colagem para o Relatório SLDST — passa a ser lido também do nome da pasta escolhida em "Juntar pasta" (antes só vinha da pasta do PDF aberto direto no navegador), sem confundir o número do contrato com o ano (ex.: "PROAD 35103 10031 2025"), com ano sugerido pela competência quando a pasta não traz o ano; campo PROAD editável na aba "Checklist do relatório" e aviso na cópia quando ele estiver vazio. v2.5.52: Fator Qualidade escrito "IMR NÃO AVALIADO" (com o prefixo IMR, ex.: Nevada 23SR001 10/2026, Lavras) é aceito como os demais textos de não avaliado e não bloqueia mais a importação da SEGEST; comprovante do Bradesco Multipag ("Crédito em Conta Real Time", Favorecido Caixa) passa a ter valor, data, pagador e favorecido lidos (ex.: Suricate 10/2026), só quando nenhum leitor anterior leu a página; "Detalhe da Guia a Ser Emitida" do FGTS Digital (prévia impressa antes de emitir a GFD, sem número da guia, ex.: Village 10/2025) passa a ser lido como o detalhe da guia, com informação de que é a prévia; os totais continuam conferidos com a GFD (GFD3), e a prévia só é ligada à GFD quando empregador, competência, vencimento e total da guia são os mesmos. Ocorrências da SEGEST: CPF formatado seguido de ponto final e do número da linha seguinte (ex.: "CPF 092.878.236-00.\n31/10-Feriado") não é mais lido como CPF inválido "092.878.236-00.31". DARF só de PIS/COFINS/IRPJ/CSLL, sem nº de recibo, com nenhum código entre os débitos da DCTFWeb e esses tributos zerados na declaração (ex.: Village 10/2025, DARF 5856/6912 de PIS/COFINS não cumulativo) não entra mais na soma do DARF 4: vira informação, sem "pagamentos superam o saldo". Liquidação: no XML do Atende.Net (ex.: Suricate, São José/SC), a UF do local da prestação e do município de incidência do ISSQN passa a ser lida quando o código do local da prestação é o mesmo da cidade do tomador e o ISS não é do município do prestador (UF do tomador; o código IBGE de cLocalidadeIncid entra só se for da mesma UF), e o "Cód. IBGE ISSQN" é preenchido nesse caso; centro de custo com diferença só de arredondamento (o ateste do SIGEO aplica o rateio da Área Administrativa sobre o total, como a planilha da SEGEST, e a Liquidação linha a linha) vira alerta explicado em amarelo, não divergência. v2.5.51: comprovante Pix do Sicoob em que a marca é só imagem (cooperativa no lugar do nome, ex.: "CC CREDIBOM", Brigada 10/2026) passa a ter o valor lido (antes: "valor pago não identificado"), com o mesmo layout e as mesmas regras de vínculo já aceitos ("Comprovante de envio Pix", Recebedor, Pagador, Detalhes do pagamento, "Transferido em"); só entra quando nenhum leitor anterior leu a página. Fora da SEGEST: quem está no relatório do INSS em outro serviço/lotação do TRT, diferente do de todos os terceirizados da SEGEST, ganha essa observação (continua "Verificar"). v2.5.50: DCTFWeb com linhas do Relatório de Débitos ilegíveis no OCR (ex.: Plansul 10/2026, código 1162-01 lido como "116207"): quando a diferença para o total do recibo é explicada exatamente pelas linhas do Resumo de Débitos que faltaram, sem saldo a pagar, vira informação e as PER/DCOMP voltam a ser conciliadas; sem essa explicação exata, o aviso continua. v2.5.49: novos layouts da MFC (10/2026): folha "Folha de Pagamento" com Cód/Nome/Função; "Demonstrativo eSocial – Evento S-5001" por trabalhador; GFD escaneada (OCR) reconhecida e ligada ao detalhe da guia só quando empregador, competência, total e número da guia (lido por OCR) conferem. Cada leitor novo só entra quando os anteriores não leram nada. v2.5.48: folha analítica da Interfort com "Adm issão" partido no texto do PDF volta a ser lida (mesma normalização que o layout Senior já fazia); sem a palavra partida, a leitura é a mesma. v2.5.47: Fator Qualidade "Sem resposta" (IMR sem avaliação, ex.: Rio Minas 10/2026, Patos de Minas) é aceito como os demais textos de não avaliado: vira aviso e não bloqueia a importação da SEGEST. v2.5.46: aba de correção de mês anterior com CPF e coluna "Diferença a corrigir" (ex.: "Correção Cesta Setembro" da Trabiserv) passa a ser lida; a diferença do posto igual à do mesmo CPF vai para OUTROS, como as correções já reconhecidas. v2.5.45: Comprovante BB com título, valor, data e ID separados por espaço comum (sem letras espaçadas) passa a ser lido; relatório do INSS sem CPF liga pelo nome também quando só as partículas (de, da, do, das, dos, e) diferem, ou pelo CPF de cobertura citado na SEGEST, apenas quando a regra anterior não liga e a identificação é única. v2.5.44: recupera linhas da Relação de Bases do INSS com taxa deformada pelo OCR e distingue total informado, linhas lidas e vínculos no tomador. v2.5.43: reconhece períodos de TA com início aberto (A partir de dd/mm/aaaa) na SEGEST, preservando a consolidação e as travas existentes. v2.5.42: reconhece o campo real contribuintePrevReceita do SIGEO; consulta complementar pela rota de fornecedores/query/jt, com conferência estrita do CNPJ e sem inferir pelo valor retido. v2.5.41: usa o indicador de contribuinte CPRB do cadastro do fornecedor para a retenção de INSS a 3,5%; cadastro explicitamente desmarcado usa 11%; sem indicador confirmado preserva a regra anterior, sem inferir pela retenção. Mantém as travas da macro e a conferência por serviço. v2.5.40: DCTFWeb reconhece recibos com digitos separados pelo OCR; PER/DCOMP de debito unico recupera valores ilegíveis somente com confirmação pelo total do extrato e recibo; preserva a conferência por código e demais módulos. v2.5.39: novo layout de faturamento com Valor Total a Faturar, TR, reembolsos e diárias; valida composição e IMR global sem inventar rateios. Preserva os layouts anteriores. v2.5.38: confere separadamente a UF do local da prestação e do município de incidência do ISSQN; esperado MG, com alerta de UF diferente ou não identificada, inclusive no DANFSe v2. Preserva a macro e as demais conferências. v2.5.37: versão de teste da atualização automática (sem mudanças no robô). v2.5.36: atualização automática pelo GitHub e aviso de nova versão no SIGEO. v2.5.35: retira apenas o botão Prev./FGTS da barra de ações do SIGEO; módulo previdenciário preservado, com acesso pelo menu do Tampermonkey e pelos PDFs locais. v2.5.34: folha Pessoal+ separa o demonstrativo mensal do adiantamento de férias pelo mesmo CPF e matrícula; resumos do departamento não entram nos valores individuais; soma bases e rubricas mensais repetidas; afastamentos com FGTS zero impresso têm justificativa documental, mantendo bases de INSS ausentes como pendência; observação do DARF distingue compensação de pagamento. v2.5.33: comprovante de DARF em que o banco não escreve "DARF" nem "Receita Federal" (ex.: Banco do Brasil, "Comprovante de pagamento de Inst. Nacional de Seguro Social") passa a ser reconhecido pela linha digitável da Receita Federal (código de barras de arrecadação com 0385) e vinculado ao DARF pelo número do documento que o código de barras contém; "Data de pagamento" lida como data do pagamento. v2.5.32: Relatório da Declaração Completa da DCTFWeb lido por OCR — as linhas "Número do Processo|… Tipo|DComp Valor|…" e "Descrição|…" (barras e letras trocadas pelo OCR) voltam a ser reconhecidas; sem isso a compensação ficava "sem nº da DComp" e a PER/DCOMP era tratada como posterior, comparada com saldo zero. CPRB (códigos 2985 e 2991) passa a contar no grupo CP Patronal, como no total do recibo da DCTFWeb. v2.5.31: comprovante lido por OCR com o "R$" trocado por "RS", "R5", "R§" ou "R $" (ex.: Pix do Sicoob) volta a ter o valor reconhecido — no DARF, o pagamento passa a ser vinculado pelo número do documento no identificador do Pix; na GFD, a observação traz valor, data, pagador e recebedor; data do Pix ("Transferido em") lida no comprovante do DARF; CPF da SEGEST com dígito verificador inválido é apontado, e o CPF provável dos documentos entra na observação do FGTS3. v2.5.30: consolida a base anexada (macro v2.0.2, períodos/aditivos) com a conciliação correta de PER/DCOMP posterior. Inclui pastas e subpastas, botão Juntar pasta e PDFs individuais do INSS identificados pela matrícula/nome do arquivo, validados com a folha; acumula todos os empregados e mantém a origem da identificação, sem associação por valores. v2.5.29: integração com macro v2.0.2 — envia metadados opcionais dos períodos para a conferência de Valor a Pagar, sem mudar as posições dos campos anteriores. v2.5.28: SEGEST com períodos e termos aditivos distintos na mesma aba; reconhece os cabeçalhos mesclados, soma dias e glosas, calcula o valor mensal equivalente ponderado e mantém uma linha por trabalhador. Preserva o Valor Total original, registra a composição nas Observações e mantém as validações para duplicações ambíguas. Base desta atualização: v2.5.26 anexada. v2.5.26: leitura mais robusta para qualquer empresa — antes do OCR, as linhas das tabelas são apagadas da imagem (bordas viravam "|", "/" e embaralhavam colunas); a orientação da página é escolhida pela confiança do OCR, não pelo tamanho do texto; página com texto embaralhado (sem nenhuma palavra de verdade) vai ao OCR; sobras de borda entre valores são ignoradas; o OCR guardado das versões anteriores é refeito uma vez. DARF/DCTFWeb: a compensação que a DCTFWeb não mostra sai numa frase só, com todas as DComp. v2.5.25: o robô não bloqueia a cópia; com a competência da planilha da SEGEST diferente da dos documentos, a confirmação de "Copiar para a planilha" abre com um alerta explicando o efeito na macro (aba do mês errado, ninguém na amostra). v2.5.23: checklist do Relatório SLDST editável na tela (FGTS Digital 1 a 5, DARF 1 a 3, GFD 1 a 4), já preenchido com o resultado do robô e a observação no padrão do relatório; a colagem (formato v5, macro mConferenciaPrev v3.0.0) leva o que estiver na tela, a quantidade da amostragem (20% da SEGEST, editável) e todos os terceirizados; a macro escolhe a amostra começando por quem ainda não foi conferido no ano. v2.5.22: conferência do DARF, da DCTFWeb e da PER/DCOMP (seção "Análise do DARF e da DCTFWeb" do POP_SLDST_002, itens DARF 1 a 6: dados da contratada, competência, número do recibo, saldo a pagar × DARFs pagos, PER/DCOMP juntada e valores compensados), com observação objetiva e o detalhe na aba DCTFWeb da memória; comprovante de DARF com fonte sem texto vai ao OCR; alerta de competência diferente em destaque; detalhe do FGTS Digital sem "Página X de Y": páginas diferentes com o mesmo tamanho de texto não são mais descartadas como cópia. v2.5.21: telas do portal do eSocial também em PDF com texto (letras separadas pelo navegador, ex. "T otalizador"); comprovante Pix do SISBB (Banco do Brasil); comprovante de vale-alimentação não é mais pré-marcado como FGTS. v2.5.20: lê o S-5001 impresso das telas do portal do eSocial ("Consulta Totalizador da Contribuição Previdenciária"); avisos de OCR e de consignado viram informação, não "Atenção". v2.5.19: leitura por OCR não gera mais pendência nem "Verificar" — só a observação de quais documentos foram lidos por OCR; página com texto ilegível (fonte sem mapeamento) vai ao OCR; comprovante do Banco do Brasil com letras espaçadas; vínculo do comprovante sem vencimento pelo pagamento dentro do prazo da guia. v2.5.18: valor lido por OCR que bate exatamente com documento digital (guia do FGTS, S-5001) não deixa o item pendente; fica registrado como lido por OCR e confirmado. Pendência de OCR passa a dizer quem e em que página. v2.5.17: pendências de OCR por fonte utilizada; comprovante Sicoob; rubricas e orientação do OCR; parcelas e totais rescisórios; conflitos de identificação e diagnóstico de leitura. Preserva notas, retenções, SEGEST, CSV, macro e formato PREVFGTS v4.
+// @version      2.5.64
+// @description  v2.5.64: TRD com segundo período parcial e aviso de ajuste previdenciário. v2.5.63: destinatário e incidência do ISSQN no mesmo município de MG na retenção pelo tomador. Faturamento em dois meses confirmado pelo resumo da NF, sem RAP. IMR de teste não incidente. v2.5.62: a planilha da SEGEST passa a ser opcional quando houver a planilha da dif repac (faturamento só da diferença): as notas são cruzadas direto com a dif repac e a colagem sai só com o bloco da dif repac. v2.5.61: endereço do prestador limitado ao município (nome/IBGE). v2.5.60: conferência separada do tomador (BH/MG) e prestador (cadastro SIGEO). v2.5.59: o resumo do que foi importado (SEGEST e dif repac) fica fixo no alto da página, no lugar do aviso verde, em vez de ao lado dos botões. v2.5.58: botão "Dif repac" ao lado de "Importar SEGEST", resumo discreto do que foi importado junto aos botões, leitura leve das planilhas (sem travar com planilha grande). v2.5.57: dif repac — aceita a nossa planilha da diferença de repactuação e cola o bloco "AAAA-MM dif repac" (uma linha por posto e mês) nas mesmas NFs do mensal; formato v8, macro 2.0.8. v2.5.56: UF da nota — sufixo de país ("MG - BR") não é mais lido como UF; UF fora de MG vira alerta, e só é erro quando o ISSQN é retido pelo tomador. v2.5.55: cópia da liquidação com confirmação real via GM_setClipboard, identificação explícita do formato e download TXT idêntico à colagem; múltiplos TAs em v7, períodos únicos em v6. v2.5.54: colagem de Liquidação separada por TA, preservando a consolidação previdenciária e os totais de cada NF; requer macro 2.0.4. v2.5.53: PROAD da colagem para o Relatório SLDST — passa a ser lido também do nome da pasta escolhida em "Juntar pasta" (antes só vinha da pasta do PDF aberto direto no navegador), sem confundir o número do contrato com o ano (ex.: "PROAD 35103 10031 2025"), com ano sugerido pela competência quando a pasta não traz o ano; campo PROAD editável na aba "Checklist do relatório" e aviso na cópia quando ele estiver vazio. v2.5.52: Fator Qualidade escrito "IMR NÃO AVALIADO" (com o prefixo IMR, ex.: Nevada 23SR001 10/2026, Lavras) é aceito como os demais textos de não avaliado e não bloqueia mais a importação da SEGEST; comprovante do Bradesco Multipag ("Crédito em Conta Real Time", Favorecido Caixa) passa a ter valor, data, pagador e favorecido lidos (ex.: Suricate 10/2026), só quando nenhum leitor anterior leu a página; "Detalhe da Guia a Ser Emitida" do FGTS Digital (prévia impressa antes de emitir a GFD, sem número da guia, ex.: Village 10/2025) passa a ser lido como o detalhe da guia, com informação de que é a prévia; os totais continuam conferidos com a GFD (GFD3), e a prévia só é ligada à GFD quando empregador, competência, vencimento e total da guia são os mesmos. Ocorrências da SEGEST: CPF formatado seguido de ponto final e do número da linha seguinte (ex.: "CPF 092.878.236-00.\n31/10-Feriado") não é mais lido como CPF inválido "092.878.236-00.31". DARF só de PIS/COFINS/IRPJ/CSLL, sem nº de recibo, com nenhum código entre os débitos da DCTFWeb e esses tributos zerados na declaração (ex.: Village 10/2025, DARF 5856/6912 de PIS/COFINS não cumulativo) não entra mais na soma do DARF 4: vira informação, sem "pagamentos superam o saldo". Liquidação: no XML do Atende.Net (ex.: Suricate, São José/SC), a UF do local da prestação e do município de incidência do ISSQN passa a ser lida quando o código do local da prestação é o mesmo da cidade do tomador e o ISS não é do município do prestador (UF do tomador; o código IBGE de cLocalidadeIncid entra só se for da mesma UF), e o "Cód. IBGE ISSQN" é preenchido nesse caso; centro de custo com diferença só de arredondamento (o ateste do SIGEO aplica o rateio da Área Administrativa sobre o total, como a planilha da SEGEST, e a Liquidação linha a linha) vira alerta explicado em amarelo, não divergência. v2.5.51: comprovante Pix do Sicoob em que a marca é só imagem (cooperativa no lugar do nome, ex.: "CC CREDIBOM", Brigada 10/2026) passa a ter o valor lido (antes: "valor pago não identificado"), com o mesmo layout e as mesmas regras de vínculo já aceitos ("Comprovante de envio Pix", Recebedor, Pagador, Detalhes do pagamento, "Transferido em"); só entra quando nenhum leitor anterior leu a página. Fora da SEGEST: quem está no relatório do INSS em outro serviço/lotação do TRT, diferente do de todos os terceirizados da SEGEST, ganha essa observação (continua "Verificar"). v2.5.50: DCTFWeb com linhas do Relatório de Débitos ilegíveis no OCR (ex.: Plansul 10/2026, código 1162-01 lido como "116207"): quando a diferença para o total do recibo é explicada exatamente pelas linhas do Resumo de Débitos que faltaram, sem saldo a pagar, vira informação e as PER/DCOMP voltam a ser conciliadas; sem essa explicação exata, o aviso continua. v2.5.49: novos layouts da MFC (10/2026): folha "Folha de Pagamento" com Cód/Nome/Função; "Demonstrativo eSocial – Evento S-5001" por trabalhador; GFD escaneada (OCR) reconhecida e ligada ao detalhe da guia só quando empregador, competência, total e número da guia (lido por OCR) conferem. Cada leitor novo só entra quando os anteriores não leram nada. v2.5.48: folha analítica da Interfort com "Adm issão" partido no texto do PDF volta a ser lida (mesma normalização que o layout Senior já fazia); sem a palavra partida, a leitura é a mesma. v2.5.47: Fator Qualidade "Sem resposta" (IMR sem avaliação, ex.: Rio Minas 10/2026, Patos de Minas) é aceito como os demais textos de não avaliado: vira aviso e não bloqueia a importação da SEGEST. v2.5.46: aba de correção de mês anterior com CPF e coluna "Diferença a corrigir" (ex.: "Correção Cesta Setembro" da Trabiserv) passa a ser lida; a diferença do posto igual à do mesmo CPF vai para OUTROS, como as correções já reconhecidas. v2.5.45: Comprovante BB com título, valor, data e ID separados por espaço comum (sem letras espaçadas) passa a ser lido; relatório do INSS sem CPF liga pelo nome também quando só as partículas (de, da, do, das, dos, e) diferem, ou pelo CPF de cobertura citado na SEGEST, apenas quando a regra anterior não liga e a identificação é única. v2.5.44: recupera linhas da Relação de Bases do INSS com taxa deformada pelo OCR e distingue total informado, linhas lidas e vínculos no tomador. v2.5.43: reconhece períodos de TA com início aberto (A partir de dd/mm/aaaa) na SEGEST, preservando a consolidação e as travas existentes. v2.5.42: reconhece o campo real contribuintePrevReceita do SIGEO; consulta complementar pela rota de fornecedores/query/jt, com conferência estrita do CNPJ e sem inferir pelo valor retido. v2.5.41: usa o indicador de contribuinte CPRB do cadastro do fornecedor para a retenção de INSS a 3,5%; cadastro explicitamente desmarcado usa 11%; sem indicador confirmado preserva a regra anterior, sem inferir pela retenção. Mantém as travas da macro e a conferência por serviço. v2.5.40: DCTFWeb reconhece recibos com digitos separados pelo OCR; PER/DCOMP de debito unico recupera valores ilegíveis somente com confirmação pelo total do extrato e recibo; preserva a conferência por código e demais módulos. v2.5.39: novo layout de faturamento com Valor Total a Faturar, TR, reembolsos e diárias; valida composição e IMR global sem inventar rateios. Preserva os layouts anteriores. v2.5.38: confere separadamente a UF do local da prestação e do município de incidência do ISSQN; esperado MG, com alerta de UF diferente ou não identificada, inclusive no DANFSe v2. Preserva a macro e as demais conferências. v2.5.37: versão de teste da atualização automática (sem mudanças no robô). v2.5.36: atualização automática pelo GitHub e aviso de nova versão no SIGEO. v2.5.35: retira apenas o botão Prev./FGTS da barra de ações do SIGEO; módulo previdenciário preservado, com acesso pelo menu do Tampermonkey e pelos PDFs locais. v2.5.34: folha Pessoal+ separa o demonstrativo mensal do adiantamento de férias pelo mesmo CPF e matrícula; resumos do departamento não entram nos valores individuais; soma bases e rubricas mensais repetidas; afastamentos com FGTS zero impresso têm justificativa documental, mantendo bases de INSS ausentes como pendência; observação do DARF distingue compensação de pagamento. v2.5.33: comprovante de DARF em que o banco não escreve "DARF" nem "Receita Federal" (ex.: Banco do Brasil, "Comprovante de pagamento de Inst. Nacional de Seguro Social") passa a ser reconhecido pela linha digitável da Receita Federal (código de barras de arrecadação com 0385) e vinculado ao DARF pelo número do documento que o código de barras contém; "Data de pagamento" lida como data do pagamento. v2.5.32: Relatório da Declaração Completa da DCTFWeb lido por OCR — as linhas "Número do Processo|… Tipo|DComp Valor|…" e "Descrição|…" (barras e letras trocadas pelo OCR) voltam a ser reconhecidas; sem isso a compensação ficava "sem nº da DComp" e a PER/DCOMP era tratada como posterior, comparada com saldo zero. CPRB (códigos 2985 e 2991) passa a contar no grupo CP Patronal, como no total do recibo da DCTFWeb. v2.5.31: comprovante lido por OCR com o "R$" trocado por "RS", "R5", "R§" ou "R $" (ex.: Pix do Sicoob) volta a ter o valor reconhecido — no DARF, o pagamento passa a ser vinculado pelo número do documento no identificador do Pix; na GFD, a observação traz valor, data, pagador e recebedor; data do Pix ("Transferido em") lida no comprovante do DARF; CPF da SEGEST com dígito verificador inválido é apontado, e o CPF provável dos documentos entra na observação do FGTS3. v2.5.30: consolida a base anexada (macro v2.0.2, períodos/aditivos) com a conciliação correta de PER/DCOMP posterior. Inclui pastas e subpastas, botão Juntar pasta e PDFs individuais do INSS identificados pela matrícula/nome do arquivo, validados com a folha; acumula todos os empregados e mantém a origem da identificação, sem associação por valores. v2.5.29: integração com macro v2.0.2 — envia metadados opcionais dos períodos para a conferência de Valor a Pagar, sem mudar as posições dos campos anteriores. v2.5.28: SEGEST com períodos e termos aditivos distintos na mesma aba; reconhece os cabeçalhos mesclados, soma dias e glosas, calcula o valor mensal equivalente ponderado e mantém uma linha por trabalhador. Preserva o Valor Total original, registra a composição nas Observações e mantém as validações para duplicações ambíguas. Base desta atualização: v2.5.26 anexada. v2.5.26: leitura mais robusta para qualquer empresa — antes do OCR, as linhas das tabelas são apagadas da imagem (bordas viravam "|", "/" e embaralhavam colunas); a orientação da página é escolhida pela confiança do OCR, não pelo tamanho do texto; página com texto embaralhado (sem nenhuma palavra de verdade) vai ao OCR; sobras de borda entre valores são ignoradas; o OCR guardado das versões anteriores é refeito uma vez. DARF/DCTFWeb: a compensação que a DCTFWeb não mostra sai numa frase só, com todas as DComp. v2.5.25: o robô não bloqueia a cópia; com a competência da planilha da SEGEST diferente da dos documentos, a confirmação de "Copiar para a planilha" abre com um alerta explicando o efeito na macro (aba do mês errado, ninguém na amostra). v2.5.23: checklist do Relatório SLDST editável na tela (FGTS Digital 1 a 5, DARF 1 a 3, GFD 1 a 4), já preenchido com o resultado do robô e a observação no padrão do relatório; a colagem (formato v5, macro mConferenciaPrev v3.0.0) leva o que estiver na tela, a quantidade da amostragem (20% da SEGEST, editável) e todos os terceirizados; a macro escolhe a amostra começando por quem ainda não foi conferido no ano. v2.5.22: conferência do DARF, da DCTFWeb e da PER/DCOMP (seção "Análise do DARF e da DCTFWeb" do POP_SLDST_002, itens DARF 1 a 6: dados da contratada, competência, número do recibo, saldo a pagar × DARFs pagos, PER/DCOMP juntada e valores compensados), com observação objetiva e o detalhe na aba DCTFWeb da memória; comprovante de DARF com fonte sem texto vai ao OCR; alerta de competência diferente em destaque; detalhe do FGTS Digital sem "Página X de Y": páginas diferentes com o mesmo tamanho de texto não são mais descartadas como cópia. v2.5.21: telas do portal do eSocial também em PDF com texto (letras separadas pelo navegador, ex. "T otalizador"); comprovante Pix do SISBB (Banco do Brasil); comprovante de vale-alimentação não é mais pré-marcado como FGTS. v2.5.20: lê o S-5001 impresso das telas do portal do eSocial ("Consulta Totalizador da Contribuição Previdenciária"); avisos de OCR e de consignado viram informação, não "Atenção". v2.5.19: leitura por OCR não gera mais pendência nem "Verificar" — só a observação de quais documentos foram lidos por OCR; página com texto ilegível (fonte sem mapeamento) vai ao OCR; comprovante do Banco do Brasil com letras espaçadas; vínculo do comprovante sem vencimento pelo pagamento dentro do prazo da guia. v2.5.18: valor lido por OCR que bate exatamente com documento digital (guia do FGTS, S-5001) não deixa o item pendente; fica registrado como lido por OCR e confirmado. Pendência de OCR passa a dizer quem e em que página. v2.5.17: pendências de OCR por fonte utilizada; comprovante Sicoob; rubricas e orientação do OCR; parcelas e totais rescisórios; conflitos de identificação e diagnóstico de leitura. Preserva notas, retenções, SEGEST, CSV, macro e formato PREVFGTS v4.
 // @match        https://exe.sigeo.jt.jus.br/*
 // @match        https://proad.trt3.jus.br/*
 // @match        file:///*
@@ -876,6 +876,8 @@
         const dps = primeiroFilho(infNFSe, 'DPS');
         const infDPS = primeiroFilho(dps, 'infDPS');
         const toma = primeiroFilho(infDPS, 'toma');
+        const dest = primeiroFilho(infDPS, 'dest');
+        const indDest = textoEl(primeiroFilho(infDPS, 'indDest'));
         const serv = primeiroFilho(infDPS, 'serv');
         const locPrest = primeiroFilho(serv, 'locPrest');
         const cServ = primeiroFilho(serv, 'cServ');
@@ -924,7 +926,9 @@
             codigoMunicipioPrestador: (textoEl(primeiroFilho(primeiroFilho(emit, 'enderNac'), 'cMun')) || '').replace(/\D/g, '') || null,
 
             tomadorCnpj: textoEl(primeiroFilho(toma, 'CNPJ')) || null,
-            enderecosPartes: { prestador: enderecoXmlParte(emit), tomador: enderecoXmlParte(toma) },
+            indDest, temDestinatario: !!dest,
+            enderecosPartes: { prestador: enderecoXmlParte(emit), tomador: enderecoXmlParte(toma),
+                destinatario: dest ? enderecoXmlParte(dest) : null },
             tomadorNome: textoEl(primeiroFilho(toma, 'xNome')) || null,
 
             // ---- Campos pedidos para o robô de Terceirizados ----
@@ -1036,6 +1040,8 @@
 
         const dados = {
             layoutXML: 'abrasf',
+            tipoRetencaoIss: issRetidoFlag === '2' ? '1' : issRetidoFlag === '1'
+                ? (t(servico, 'ResponsavelRetencao') === '2' ? '3' : '2') : null,
             localidadesUFNota: {
                 prestacao: { codigoIBGE: textoEl(primeiroFilhoDireto(servico, 'CodigoMunicipio')) },
                 incidencia: { codigoIBGE: textoEl(primeiroFilhoDireto(servico, 'MunicipioIncidencia')) },
@@ -1160,7 +1166,7 @@
 
     function extrairLocalidadesUFNotaPDF(texto, estrutura = []) {
         const ehPrestacao = s => /\bLOCAL\s+(?:(?:DA|DE)\s+)?PRESTACAO\b|\bLOCAL\s+DOS\s+SERVICOS\b/.test(s);
-        const ehIncidencia = s => /\bMUNICIPIO\b.{0,100}\bINCIDENCIA\b|\bLOCAL\s+(?:DE\s+)?INCIDENCIA\s+(?:DO\s+)?ISS(?:QN)?\b/.test(s);
+        const ehIncidencia = s => !/CODIGO IBGE INCIDENCIA/.test(s) && /\bMUNICIPIO\b.{0,100}\bINCIDENCIA\b|\bLOCAL\s+(?:DE\s+)?INCIDENCIA\s+(?:DO\s+)?ISS(?:QN)?\b/.test(s);
         const ehIBSCBS = s => /\bIBS\b|\bCBS\b/.test(s);
         const ehLimite = s => /^(?:DESCRICAO\s+DO\s+SERVICO|TRIBUTACAO\s+(?:MUNICIPAL|FEDERAL|IBS)|INFORMACOES\s+COMPLEMENTARES|VALOR\s+TOTAL|BENEFICIO\s+MUNICIPAL|BASE\s+DE\s+CALCULO|BC\s+ISSQN)/.test(s);
         const limpar = s => String(s || '').replace(/\s+/g, ' ').trim();
@@ -1203,7 +1209,11 @@
                     && !/^(?:SIGLA\s+UF|UF|PAIS|DE\s+INCIDENCIA|DO\s+ISSQN)\b/.test(normalizarBuscaPDF(x.texto)));
                 for (let j = i + 1; j < Math.min(i + 5, estrutura.length); j++) {
                     const abaixo = estrutura[j];
-                    if (abaixo.pagina !== linha.pagina || Math.abs(linha.y - abaixo.y) > 34 || ehLimite(normalizarBuscaPDF(abaixo.texto))) break;
+                    // O título lateral do quadro de ISSQN fica entre rótulo e valores no DANFSe v2.
+                    if (abaixo.pagina !== linha.pagina || Math.abs(linha.y - abaixo.y) > 34) break;
+                    if (campo === 'incidencia' && /^TRIBUTACAO MUNICIPAL\b/.test(normalizarBuscaPDF(abaixo.texto))
+                        && abaixo.itens.every(x => Number(x.x) < Number(item.x) - 7)) continue;
+                    if (ehLimite(normalizarBuscaPDF(abaixo.texto))) break;
                     const valor = limpar((abaixo.itens || []).filter(x => Number(x.x) >= Number(item.x) - 7
                         && (!direita || Number(x.x) < Number(direita.x) - 7)).map(x => x.texto).join(' '));
                     if (!valor || /^(?:SIGLA\s+UF|UF\s*\/|PAIS|DE\s+INCIDENCIA|DO\s+ISSQN)/.test(normalizarBuscaPDF(valor))) continue;
@@ -1250,11 +1260,12 @@
         const txt = normalizarBuscaPDF(String(d?.pdf?.retencaoIssTexto ?? d?.retencaoIssTexto ?? ''));
         if (txt) {
             if (/\bNAO\s*RETID/.test(txt) || /INTERMEDI/.test(txt)) return false;
-            if (/RETID/.test(txt)) return true;
+            if (/RETID.*TOMADOR|TOMADOR.*RETID/.test(txt)) return true;
         }
         const v = [d?.issqnRetido, d?.xml?.issqnRetido, d?.pdf?.issqnRetido].find(x => x !== null && x !== undefined && x !== '');
         if (v === undefined) return null;
-        return Number(v) > 0;
+        // O valor isolado não distingue tomador de intermediário.
+        return Number(v) > 0 ? null : false;
     }
 
     // v2.5.60 — dados exclusivos das partes. Nunca usar local do serviço ou do ISS.
@@ -1281,13 +1292,15 @@
     function enderecosPdfPartes(estrutura, texto) {
         const linhas = estrutura.length ? estrutura : String(texto || '').split(/\r?\n/).map(texto=>({texto}));
         const ler = tipo => {
-            const ini = linhas.findIndex(l => tipo === 'tomador' ? /^TOMADOR\b|^DADOS DO TOMADOR\b/.test(normalizarBuscaPDF(l.texto)) :
+            const ini = linhas.findIndex(l => tipo === 'destinatario'
+                ? /^(?:DADOS DO )?DESTINATARIO\b/.test(normalizarBuscaPDF(l.texto)) && !/PROPRIO TOMADOR/.test(normalizarBuscaPDF(l.texto))
+                : tipo === 'tomador' ? /^TOMADOR\b|^DADOS DO TOMADOR\b/.test(normalizarBuscaPDF(l.texto)) :
                 /^(PRESTADOR\b|EMITENTE DA NFS|DADOS DO PRESTADOR)/.test(normalizarBuscaPDF(l.texto)));
             if (ini < 0) return {};
             let mun='', uf='', ibge='', cep='', rua='', numero='', bairro='', cnpj='';
             for(let j=ini;j<Math.min(ini+18,linhas.length);j++){
                 const l=linhas[j], t=normalizarBuscaPDF(l.texto);
-                if(j>ini && /^(TOMADOR|DADOS DO TOMADOR|SERVICO PRESTADO|DISCRIMINACAO|DESCRICAO DO SERVICO|DESTINATARIO|INTERMEDIARIO|TRIBUTACAO|DADOS DO SERVICO|LOCAL DA PRESTACAO)\b/.test(t)) break;
+                if(j>ini && /^(TOMADOR|DADOS DO TOMADOR|SERVICO PRESTADO|DISCRIMINACAO|DESCRICAO DO SERVICO|(?:O |DADOS DO )?DESTINATARIO|INTERMEDIARIO|TRIBUTACAO|DADOS DO SERVICO|LOCAL DA PRESTACAO)\b/.test(t)) break;
                 const prox = linhas[j+1], cs = l.colunas || [];
                 if (/CNPJ/.test(t)) {
                     const id = (l.texto+' '+(prox?.texto||'')).match(/\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/);
@@ -1295,7 +1308,7 @@
                 }
                 const idx = cs.findIndex(c=>/^MUNICIPIO\b/.test(normalizarBuscaPDF(c)));
                 const val = idx>=0 ? prox?.colunas?.[idx] : '';
-                const m = String(val||'').match(/^(.+?)\s*[-–\/]\s*([a-z]{2})$/i) ||
+                const m = String(val||'').replace(/\s*[/–-]\s*(?:BR|BRASIL)$/i,'').match(/^(.+?)\s*[-–\/]\s*([a-z]{2})$/i) ||
                     l.texto.match(/(?:Munic[ií]pio|Cidade)\s*:\s*(.+?)\s+(?:UF\s*:\s*|[-\/]\s*)([A-Z]{2})\b/i);
                 if(m){mun=m[1];uf=m[2];}
                 if(idx>=0 && !m && val && !/\d|@/.test(val)) mun=val;
@@ -1309,7 +1322,7 @@
             }
             return {...enderecoParte(mun,uf,ibge,cep,rua,numero,bairro),cnpj};
         };
-        return {tomador:ler('tomador'),prestador:ler('prestador')};
+        return {tomador:ler('tomador'),prestador:ler('prestador'),destinatario:ler('destinatario')};
     }
     function validarPartes(d, fontes) {
         const reg=d.registro||{}, fornecedor=reg.contratacao?.contaBancaria?.fornecedor;
@@ -1357,15 +1370,79 @@
         return {tomador:analisar('tomador',enderecoParte('Belo Horizonte','MG','3106200')),prestador:analisar('prestador',padrao)};
     }
 
+    // Só fontes da própria NF. O endereço fixo do TRT e a incidência de IBS/CBS
+    // não completam o município do destinatário nem o do ISS.
+    function conferirDestinoIss(fontes) {
+        const separado = fontes.some(([,x]) => x.temDestinatario || x.indDest === '1' ||
+            !!(x.enderecosPartes?.destinatario?.ibge || x.enderecosPartes?.destinatario?.municipio));
+        const destinos = [], locais = [], erros = [], pendencias = [];
+        for (const [fonte,x] of fontes) {
+            const partes = x.enderecosPartes || {};
+            const a = separado ? partes.destinatario : partes.tomador;
+            if (a && (a.ibge || a.municipio || a.uf)) destinos.push({
+                ...interpretarLocalidadeUFNota({texto:a.municipio, codigoIBGE:a.ibge, uf:a.uf}), fonte
+            });
+            const loc = x.localidadesUFNota?.incidencia;
+            if (loc && x.layoutXML !== 'atende-net') locais.push({...interpretarLocalidadeUFNota(loc),fonte});
+        }
+        if (separado && fontes.some(([,x]) => x.indDest === '0')) erros.push('indicação contraditória de destinatário distinto e próprio tomador');
+        const unicos = l => [...new Set(l.filter(Boolean))];
+        const grupo = (lista,rotulo) => {
+            const codigos = unicos(lista.filter(i => i.ufCodigo).map(i => i.codigoIBGE));
+            const nomes = unicos(lista.map(i => normalizarMunicipio(i.municipio).replace(/[^A-Z0-9]/g, '')));
+            const ufs = unicos(lista.flatMap(i => [i.uf, i.ufCodigo]));
+            if (codigos.length > 1 || nomes.length > 1) erros.push('município ' + rotulo + ' divergente entre as fontes');
+            if (!ufs.length) pendencias.push('UF ' + rotulo + ' não identificada');
+            if (ufs.some(u => u !== 'MG')) erros.push('UF ' + rotulo + ' fora de MG');
+            const resumo = [...unicos(lista.map(i=>i.municipio)),...ufs].join('/') +
+                (codigos.length ? ' (IBGE ' + codigos.join('/') + ')' : '');
+            return {codigos,nomes,resumo:resumo.trim() || 'não identificado'};
+        };
+        const a = grupo(destinos,'do destinatário'), b = grupo(locais,'da incidência');
+        const porCodigo = a.codigos.length && b.codigos.length;
+        const porNome = a.nomes.length && b.nomes.length;
+        if (porCodigo && a.codigos[0] !== b.codigos[0]) erros.push('códigos IBGE diferentes');
+        if (porNome && a.nomes[0] !== b.nomes[0]) erros.push('nomes dos municípios diferentes');
+        if (!porCodigo && !porNome) pendencias.push('sem códigos ou nomes comparáveis');
+        const status = erros.length ? 'diverge' : pendencias.length ? 'ausente' : 'ok';
+        const resumo = a.resumo;
+        const mensagem = 'ISSQN retido pelo tomador. Destinatário' + (separado ? '' : ' (tomador)') +
+            ': ' + resumo + '. Incidência do ISSQN: ' + b.resumo +
+            '. Esperado o mesmo município em MG. ' + (status === 'ok' ? 'Conferido por ' +
+            (porCodigo ? 'código IBGE.' : 'nome e UF.') : 'Conferir: ' + [...erros,...pendencias].join(', ') + '.');
+        return {status, resumo, mensagem};
+    }
+
     function conferirUFsNota(d) {
         const resultado = { erros: [], alertas: [], campos: {} };
-        const retidoTomador = issRetidoPeloTomadorNota(d);
+
         const fontes = [];
-        if (d?.xml && !d.xmlNumeroDivergente) fontes.push(['XML', d.xml]);
+
         const numero = v => String(v || '').replace(/\D/g, '').replace(/^0+/, '');
+        const esperada = numero(d?.numero || d?.registro?.numero);
+        if (d?.xml && !d.xmlNumeroDivergente && (!esperada || !numero(d.xml.numero) || numero(d.xml.numero) === esperada))
+            fontes.push(['XML', d.xml]);
         const pdfOutraNota = numero(d?.pdf?.numero) && numero(d?.numero || d?.registro?.numero)
             && numero(d.pdf.numero) !== numero(d.numero || d.registro?.numero);
         if (d?.pdf && !pdfOutraNota) fontes.push([d.pdf.extraidoViaOCR ? 'PDF/OCR' : 'PDF', d.pdf]);
+        const validas = {xml: fontes.find(([f]) => f === 'XML')?.[1], pdf: fontes.find(([f]) => f !== 'XML')?.[1]};
+        const retidoTomador = issRetidoPeloTomadorNota(d?.xml || d?.pdf ? validas : d);
+        const textoRet = normalizarBuscaPDF(validas.pdf?.retencaoIssTexto);
+        const tp = validas.xml?.tipoRetencaoIss;
+        if ((tp === '2' && /NAO\s*RETID|INTERMEDI/.test(textoRet)) ||
+            ((tp === '1' || tp === '3') && /RETID.*TOMADOR/.test(textoRet) && !/NAO\s*RETID/.test(textoRet))) {
+            resultado.erros.push('XML e PDF divergem sobre a retenção do ISSQN pelo tomador. Conferir a nota.');
+        }
+        if (retidoTomador === null && (textoRet.includes('RETID') || Number(validas.xml?.issqnRetido ?? validas.pdf?.issqnRetido) > 0)) {
+            resultado.alertas.push('Responsável pela retenção de ISSQN não identificado. Conferir o destinatário e a incidência manualmente.');
+            resultado.retencaoPendente = true;
+        }
+        if (retidoTomador === true) {
+            const ver = conferirDestinoIss(fontes);
+            resultado.campos.destinatario = ver;
+            if (ver.status === 'diverge') resultado.erros.push(ver.mensagem);
+            if (ver.status === 'ausente') resultado.alertas.push(ver.mensagem);
+        }
         for (const [campo, rotulo] of [['prestacao', 'Local da prestação'], ['incidencia', 'Município de incidência do ISSQN']]) {
             const evidencias = fontes.map(([fonte, dados]) => {
                 const valor = dados.localidadesUFNota?.[campo];
@@ -1397,12 +1474,19 @@
         }
         if (d?.partes) resultado.alertas.push(...d.partes.tomador.avisos, ...d.partes.prestador.avisos);
         const sts = Object.values(resultado.campos).map(c => c.status);
-        resultado.status = resultado.erros.length ? 'diverge' : sts.includes('ausente') ? 'ausente' : sts.includes('fora') ? 'fora' : 'ok';
+        resultado.status = resultado.erros.length ? 'diverge' : (resultado.retencaoPendente || sts.includes('ausente')) ? 'ausente' : sts.includes('fora') ? 'fora' : 'ok';
         return resultado;
     }
 
     function celulaUFNota(d, campo, rowspan = 1) {
-        const ver = conferirUFsNota(d).campos[campo];
+        const conferencia = conferirUFsNota(d), ver = conferencia.campos[campo];
+        if (campo === 'destinatario') {
+            const rs = rowspan > 1 ? ' rowspan="' + rowspan + '"' : '';
+            if (!ver) return '<td' + rs + ' class="ter-quebra">' + (conferencia.retencaoPendente ? 'Conferir retenção' : '—') + '</td>';
+            const cor = ver.status === 'ok' ? CORES.VERDE_CLARO : ver.status === 'diverge' ? CORES.VERMELHO_CLARO : CORES.AMARELO_CLARO;
+            return '<td' + rs + ' class="ter-quebra" style="background:' + cor + ';min-width:145px;max-width:235px" title="' + escaparXml(ver.mensagem) + '">' +
+                escaparXml(ver.resumo) + '<br><small>' + (ver.status === 'ok' ? '✅ Mesmo município em MG' : ver.status === 'diverge' ? '⚠️ Divergência' : 'Conferir município e UF') + '</small></td>';
+        }
         const rs = rowspan > 1 ? ` rowspan="${rowspan}"` : '';
         const cor = ver.status === 'ok' ? CORES.VERDE_CLARO : ver.status === 'diverge' ? CORES.VERMELHO_CLARO : ver.status === 'fora' ? '#f1f3f4' : CORES.AMARELO_CLARO;
         const icone = ver.status === 'ok' ? '✅' : ver.status === 'diverge' ? '⚠️' : 'ℹ️';
@@ -2510,6 +2594,10 @@
                     : parsearTextoPDF(textoCompleto, estruturaPDF);
             dados.localidadesUFNota = extrairLocalidadesUFNotaPDF(textoCompleto, estruturaPDF);
             dados.enderecosPartes = enderecosPdfPartes(estruturaPDF, textoCompleto);
+            const textoPartes = normalizarBuscaPDF(textoCompleto);
+            dados.temDestinatario = !!Object.keys(dados.enderecosPartes.destinatario).length;
+            dados.indDest = /DESTINATARIO (?:NAO E |DIFERENTE D)/.test(textoPartes) ? '1'
+                : /DESTINATARIO E O PROPRIO TOMADOR/.test(textoPartes) ? '0' : '';
             if (dados.enderecosPartes.tomador.cnpj) dados.tomadorCnpj = dados.enderecosPartes.tomador.cnpj;
             const ep = dados.enderecosPartes.prestador;
             if (ep.ibge) dados.codigoMunicipioPrestador = ep.ibge;
@@ -4514,6 +4602,83 @@ ${fonteReferencia}: ${referencia}`;
             && (!d.localidade || normalizarTextoSegest(d.localidade) === local)) || null;
     }
 
+    // IMR simulado: exige indicação expressa, total de glosa zero e reconciliação
+    // individual sem o fator. Uma inconsistência permanece visível na conferência.
+    function aplicarImrDeTeste(matriz, aba) {
+        if (!aba.linhas.length || !aba.colunas || aba.colunas._periodos) return;
+        const teste = matriz.slice(0,15).some(r => r.some(v => /^IMR\b.*NAO INCIDE GLOSA/.test(normalizarTextoSegest(v))));
+        if (!teste) return;
+        const totais = matriz.filter(r => r.some(v => /^GLOSA DE IMR$/.test(normalizarTextoSegest(v))));
+        if (totais.length !== 1 || numeroSegest(totais[0][aba.colunas.valorTotal]) !== 0) return;
+        const afetadas = aba.linhas.filter(l => l.fatorRedutor > 0);
+        if (!afetadas.length || !afetadas.every(l => conferirGlosasPostoSegest({...l,fatorRedutor:0}) === 0)) return;
+        for (const l of afetadas) {
+            l.imrTeste = l.fatorRedutor;
+            l.fatorRedutor = 0;
+        }
+        aba.avisos.push('IMR de teste sem incidência em ' + afetadas.length + ' postos. A glosa de IMR no resumo é zero.');
+    }
+
+    // Habilitar o segundo mês só quando o quadro Valor Nota Fiscal vincula
+    // expressamente os dois parciais às respectivas abas. Não somar abas por tentativa.
+    function localizarSegundoMes(workbook, abas, sg) {
+        if (!abas.some(a=>a.competencia && a.competencia!==sg.competencia)) return null;
+        const nome = workbook.SheetNames.find(n => normalizarTextoSegest(n) === 'VALOR NOTA FISCAL');
+        if (!nome || !sg.competencia || !sg.cnpj || !sg.contrato) return null;
+        const ws = workbook.Sheets[nome];
+        if (!ws?.['!ref']) return null;
+        const m = XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null,blankrows:true});
+        const id = lerIdentificacaoSegest(m);
+        if (id.cnpj !== sg.cnpj || id.contrato !== sg.contrato) return null;
+        const h = m.find(r=>r.some(c=>normalizarTextoSegest(c).includes('VALOR PARCIAL DA NOTA FISCAL')));
+        const ini = h?.findIndex(c=>normalizarTextoSegest(c).includes('VALOR PARCIAL DA NOTA FISCAL'));
+        const fim = h?.findIndex(c=>normalizarTextoSegest(c).includes('VALOR TOTAL DA NOTA FISCAL'));
+        if (!h || fim !== ini+2) return null;
+        const candidatas = [];
+        for (let r=0;r<m.length;r++) {
+            const linha=m[r];
+            const total=centavos(numeroSegest(linha[fim]));
+            if (!(total>0)) continue;
+            const parciais = [ini,ini+1].map(c=>{
+                const f=ws[XLSX.utils.encode_cell({r,c})]?.f || '';
+                const ref=f.match(/^=?('(?:[^']|'')+'|[^!]+)!\$?[A-Z]+\$?\d+$/i);
+                if (!ref) return;
+                const nomeAba=ref[1].replace(/^'|'$/g,'').replace(/''/g,"'");
+                const aba=abas.find(a=>a.aba===nomeAba);
+                if (!aba?.linhas.length || !aba.competencia || !aba.mesmaEmpresa ||
+                    /\b(RAP|RESTOS A PAGAR|CORRECAO|ESTIMATIVA|REPAC)\b/.test(normalizarTextoSegest(nomeAba))) return;
+                const valor=aba.linhas.reduce((s,l)=>s+centavos(l.valorTotal),0);
+                if (valor>0 && valor===centavos(numeroSegest(linha[c]))) return {aba,valor};
+            });
+            const [a,b]=parciais;
+            if (!a || !b || a.valor+b.valor!==total || a.aba.competencia!==sg.competencia) continue;
+            const [ano,mes]=sg.competencia.split('-').map(Number);
+            if (new Date(Date.UTC(ano,mes,1)).toISOString().slice(0,7)!==b.aba.competencia) continue;
+            if (abas.filter(k=>k.linhas.length && (!k.competencia || k.competencia===sg.competencia)).length!==1) continue;
+            candidatas.push({aba:b.aba,total});
+        }
+        return candidatas.length===1 ? candidatas[0] : null;
+    }
+
+    function faturamentoDoLote(sg, docs) {
+        const par=sg?.segundoMes;
+        if (!par || !sg.linhas?.length || DIFREPAC.linhas?.length || docs.length!==1 || docs[0].status==='erro' ||
+            centavos(docs[0].valor)!==par.total) return sg;
+        const cnpj = digEndereco(docs[0].registro?.fornecedor?.documento || docs[0].xml?.cnpj || docs[0].pdf?.cnpj);
+        if (cnpj!==sg.cnpj) return sg;
+        const contrato = docs[0].numeroContrato || docs[0].registro?.contratacao?.codigoContrato;
+        const limpar = v => normalizarTextoSegest(v).replace(/[^A-Z0-9]/g,'');
+        if (contrato && limpar(contrato)!==limpar(sg.contrato)) return sg;
+        const b=par.aba;
+        const meses=[sg.competencia,b.competencia];
+        const linhas=[...sg.linhas.map(l=>({...l,mesFaturado:sg.competencia})),...b.linhas.map(l=>({...l,mesFaturado:b.competencia}))];
+        if (linhas.reduce((s,l)=>s+centavos(l.valorTotal),0)!==par.total) return sg;
+        return {...sg,linhas,meses,abas:[...sg.abas,{nome:b.aba,linhas:b.linhas.length}],
+            abasIgnoradas:sg.abasIgnoradas.filter(a=>a.nome!==b.aba),
+            correcoes:sg.correcoes.filter(a=>a.aba!==b.aba),
+            avisos:[...sg.avisos,...(b.avisos||[])],avisosColagem:[...sg.avisosColagem,...(b.avisosColagem||[])]};
+    }
+
     function lerPlanilhaSegest(workbook, nomeArquivo = '') {
         const resultado = { nomeArquivo, linhas: [], competencia: '', abas: [], avisos: [], abasIgnoradas: [], correcoes: [], devolucoesImr: [], correcoesDiferenca: [], avisosColagem: [], cnpj: '', empresa: '', contrato: '' };
         const lidas = [], errosAbas = [];
@@ -4543,6 +4708,13 @@ ${fonteReferencia}: ${referencia}`;
             }
             // v1.9.3: junta os erros de TODAS as abas antes de recusar a planilha
             if (aba.erros?.length) { errosAbas.push(...aba.erros.map(e => `Aba "${nomeAba}": ${e}`)); continue; }
+            const ident = lerIdentificacaoSegest(matriz);
+            aba.mesmaEmpresa = ident.cnpj === resultado.cnpj && ident.contrato === resultado.contrato;
+            const periodo = matriz.slice(0,12).find(l=>l.some(c=>normalizarTextoSegest(c).startsWith('PERIODO')));
+            const datas = [...(periodo || []).join(' ').matchAll(/(\d{1,2})\/(\d{2})\/(20\d{2})/g)];
+            if (datas.length===2 && datas.every(m=>m[3]+'-'+m[2]===aba.competencia))
+                aba.diasPeriodo = datas.map(m=>Number(m[1]));
+            aplicarImrDeTeste(matriz, aba);
             lidas.push(aba);
         }
         if (errosAbas.length) {
@@ -4554,12 +4726,15 @@ ${fonteReferencia}: ${referencia}`;
         // (ex.: "Correção fat maio", período 01/05 a 31/05) são demonstrativos de correção:
         // não entram na nota do mês e ficam fora da conciliação.
         resultado.competencia = (lidas.find(a => a.linhas.length && a.competencia) || {}).competencia || '';
+        resultado.segundoMes = localizarSegundoMes(workbook,lidas,resultado);
         for (const aba of lidas) {
             if (resultado.competencia && aba.competencia && aba.competencia !== resultado.competencia) {
                 resultado.abasIgnoradas.push({ nome: aba.aba, competencia: aba.competencia, linhas: aba.linhas.length });
                 // v1.9.3: guardada só para explicar acréscimos/descontos de meses anteriores (OUTROS)
-                resultado.correcoes.push({ aba: aba.aba, competencia: aba.competencia, linhas: aba.linhas });
-                console.log(`[SIGEO-Terceirizados] SEGEST: aba "${aba.aba}" ignorada (período ${aba.competencia}, faturamento ${resultado.competencia}).`);
+                if (aba !== resultado.segundoMes?.aba && !/\b(RAP|RESTOS A PAGAR)\b/.test(normalizarTextoSegest(aba.aba)))
+                    resultado.correcoes.push({ aba: aba.aba, competencia: aba.competencia, linhas: aba.linhas });
+                if (aba === resultado.segundoMes?.aba) console.log('[SIGEO-Terceirizados] SEGEST: segunda parcela condicionada ao total da NF.', aba.aba);
+                else console.log(`[SIGEO-Terceirizados] SEGEST: aba "${aba.aba}" ignorada (período ${aba.competencia}, faturamento ${resultado.competencia}).`);
                 continue;
             }
             resultado.abas.push({ nome: aba.aba, linhas: aba.linhas.length });
@@ -4704,7 +4879,7 @@ ${fonteReferencia}: ${referencia}`;
         const somaCent = ls => ls.reduce((s, l) => s + (centavos(l.valorTotal) || 0), 0);
         const notas = docs.map(d => {
             const uf = d.status === 'erro' ? { erros: [], alertas: [] } : conferirUFsNota(d);
-            return { doc: d, numero: String(d.numero ?? '').trim(), municipio: '', linhas: [], grupos: [], alertas: [...uf.alertas], erros: [...uf.erros] };
+            return { doc: d, numero: String(d.numero ?? '').trim(), municipio: '', linhas: [], grupos: [], conferirDestino: !!uf.retencaoPendente || uf.campos?.destinatario?.status === 'ausente', alertas: [...uf.alertas], erros: [...uf.erros] };
         });
         const candidatas = new Map();
         const selecionadosPorMunicipio = new Map();
@@ -4806,6 +4981,19 @@ ${fonteReferencia}: ${referencia}`;
         const fat = ler(new RegExp(RE_FATURAMENTO + N, 'i'));
         if (fat === null) add('Faturamento', 'ausente');
         else if (perto(fat, vs) || (material && perto(fat, vs - material))) add('Faturamento', 'ok');
+        else if (segest?.meses && nota.valorNF === nota.somaSegest) {
+            // Não confundir a primeira parcela antes das glosas com o total da nota.
+            const prim = nota.linhas.filter(l=>l.mesFaturado===segest.meses[0]);
+            const seg = nota.linhas.filter(l=>l.mesFaturado===segest.meses[1]);
+            const bruto = prim.reduce((s,l)=>s+centavos(l.valorEmpregado),0);
+            const parcial = ls=>ls.reduce((s,l)=>s+centavos(l.valorTotal),0);
+            const vals = Array.from(t.matchAll(/R\$\s*([\d.]+,\d{2})/gi),m=>centavos(valorLivre(m[1])));
+            const idx = vals.indexOf(parcial(seg),1);
+            if (idx>0 && vals[0]===centavos(fat) && (vals[0]===bruto || vals[0]===parcial(prim)) &&
+                vals[0]-vals.slice(1,idx).reduce((s,v)=>s+v,0)===parcial(prim) && parcial(prim)+parcial(seg)===centavos(vs))
+                add('Faturamento','ok','As parcelas e glosas citadas fecham com a nota.');
+            else add('Faturamento','diverge','Conferir as parcelas e glosas dos dois períodos na descrição da nota.');
+        }
         else add('Faturamento', 'diverge', `a observação cita R$ ${fmt(fat)}, mas a nota é de R$ ${fmt(vs)}${material ? ` (R$ ${fmt(vs - material)} sem o material)` : ''}.`);
 
         // 2. retenções e valor líquido citados × XML
@@ -4877,7 +5065,8 @@ ${fonteReferencia}: ${referencia}`;
             if (!citados.length) add('Mês de referência', 'ausente');
             else if (!mesComp) add('Mês de referência', 'ausente', 'competência da SEGEST não lida');
             else {
-                const outros = citados.filter(n => nomes.indexOf(n) + 1 !== mesComp);
+                const meses = segest.meses?.map(m => Number(m.slice(5))) || [mesComp];
+                const outros = citados.filter(n => !meses.includes(nomes.indexOf(n) + 1));
                 if (!outros.length) add('Mês de referência', 'ok');
                 else add('Mês de referência', 'diverge', `a observação cita ${outros.map(n => n.charAt(0) + n.slice(1).toLowerCase()).join(' e ')}, mas a competência é ${String(segest.competencia).split('-').reverse().join('/')}.`);
             }
@@ -4960,9 +5149,11 @@ ${fonteReferencia}: ${referencia}`;
     }
 
     function conciliarSegest(docs, segest) {
+        // Não duplicar pessoas na conferência previdenciária, que é mensal.
+        segest = faturamentoDoLote(segest,docs);
         for (const d of segest?.devolucoesImr || []) d.usada = false; // v2.3.9
         for (const c of segest?.correcoesDiferenca || []) c.usada = false; // v2.5.46
-        const res = { notas: [], linhasSemNota: [], alertas: [], linhasSaida: [], competencia: segest?.competencia || '' };
+        const res = { faturamento: segest, notas: [], linhasSemNota: [], alertas: [], linhasSaida: [], competencia: segest?.competencia || '' };
         // v2.5.62: sem a SEGEST e com a planilha da dif repac (faturamento só da diferença), as notas são
         // cruzadas direto com as linhas da dif repac. Com a SEGEST, nada muda: a dif repac acompanha o mensal.
         const soDifRepac = !segest?.linhas?.length && !!DIFREPAC.linhas?.length;
@@ -5206,6 +5397,8 @@ ${fonteReferencia}: ${referencia}`;
                     }
                 }
             }
+            if (segest.meses) nota.alertas.push('NF com dois períodos: ' + segest.meses.map(m => m + ' R$ ' +
+                fmtCent(somaCent(nota.linhas.filter(l=>l.mesFaturado===m)))).join(' e ') + '. Confira Ano/Mês após a colagem.');
             for (const it of conferirObservacaoNota(nota, d, soDifRepac ? { contrato: DIFREPAC.contrato, competencia: '' } : segest)) {
                 if (it.estado === 'diverge') nota.alertas.push(`Observação da nota — ${it.item}: ${it.detalhe}`);
             }
@@ -5274,7 +5467,7 @@ ${fonteReferencia}: ${referencia}`;
                         : chaveOrdemColagem(l, segest),
                     difRepac: ehDif ? 'Sim' : '',
                     mesRepac: ehDif ? l.mesRepac : '',
-                    competencia: segest.competencia || '',
+                    competencia: l.mesFaturado || segest.competencia || '',
                     contrato: contratoAtualDoFornecedor(d.registro?.fornecedor?.documento || d.xml?.cnpj || d.pdf?.cnpj, d.numeroContrato || d.registro?.contratacao?.codigoContrato),
                     contratoOrigem: d.numeroContratoOrigem || d.numeroContrato || d.registro?.contratacao?.codigoContrato || '',
                     cnpjFornecedor: String(d.registro?.fornecedor?.documento || d.xml?.cnpj || d.pdf?.cnpj || '').replace(/\D/g, ''),
@@ -5303,7 +5496,8 @@ ${fonteReferencia}: ${referencia}`;
                     valorNF: d.valorServico ?? d.valor ?? null,
                     cpf: l.cpf,
                     nome: l.nome,
-                    obs: l.ocorrencias ?? '',
+                    obs: [l.mesFaturado ? 'Faturamento ' + l.mesFaturado + ' (' + l.aba + ').' : '',
+                        l.imrTeste ? 'IMR de teste sem glosa.' : '',l.ocorrencias].filter(Boolean).join(' '),
                     municipio: l.localidade,
                     classificacao: classificacaoLiquidacao(l.tipoServico),
                     valorEmpregado: l.valorEmpregado,
@@ -5319,7 +5513,7 @@ ${fonteReferencia}: ${referencia}`;
                     situacaoInss: l._planoInss ? 'OK' : '', 
                     alvoIss: reaisDeCentavos(l._alvoIss ?? null),
                     alvoDivs: reaisDeCentavos(l._alvoDivs ?? null),
-                    situacao: nota.erros.length ? 'CONFERIR' : 'OK',
+                    situacao: nota.erros.length || nota.conferirDestino ? 'CONFERIR' : 'OK',
                     // v2.3.2: o que o painel mostra em amarelo/vermelho segue na colagem para a macro exibir
                     alertasNF: [...nota.erros.map(e => 'ERRO: ' + e), ...nota.alertas].join(' | '),
                     cc1: d.ateste ? d.ateste.valorPrimeiroGrau : null,
@@ -5566,10 +5760,11 @@ ${fonteReferencia}: ${referencia}`;
                 return;
             }
             Object.assign(SEGEST, lido);
-            const total = lido.linhas.reduce((s, l) => s + (centavos(l.valorTotal) || 0), 0) / 100;
-            console.log(`[SIGEO-Terceirizados] SEGEST importada: ${lido.linhas.length} posto(s), R$ ${Formatacao.formatarValorBrasileiro(total)}, competência ${lido.competencia || '?'}.`, lido.abas);
+            const lote = faturamentoDoLote(lido,documentosProcessados);
+            const total = lote.linhas.reduce((s, l) => s + (centavos(l.valorTotal) || 0), 0) / 100;
+            console.log(`[SIGEO-Terceirizados] SEGEST importada: ${lote.linhas.length} posto(s), R$ ${Formatacao.formatarValorBrasileiro(total)}, competência ${lido.competencia || '?'}.`, lido.abas);
             lido.avisos.forEach(a => console.warn('[SIGEO-Terceirizados] SEGEST:', a));
-            mostrarSucessoSnackbar(`SEGEST importada: ${lido.linhas.length} postos (R$ ${Formatacao.formatarValorBrasileiro(total)}).`);
+            mostrarSucessoSnackbar(`SEGEST importada: ${lote.linhas.length} linhas (R$ ${Formatacao.formatarValorBrasileiro(total)}).`);
             atualizarBotaoSegest();
             atualizarTelaFinal();
         } catch (e) {
@@ -5633,7 +5828,8 @@ ${fonteReferencia}: ${referencia}`;
     }
 
     function rotuloBotaoSegest() {
-        return SEGEST.linhas.length ? `📥 SEGEST ✓ (${SEGEST.linhas.length})` : '📥 Importar SEGEST';
+        const fat = faturamentoDoLote(SEGEST,documentosProcessados);
+        return fat.linhas.length ? `📥 SEGEST ✓ (${fat.linhas.length})` : '📥 Importar SEGEST';
     }
 
     function rotuloBotaoDifRepac() {
@@ -5653,8 +5849,9 @@ ${fonteReferencia}: ${referencia}`;
         const mesBR = m => (/^\d{4}-\d{2}$/.test(m || '') ? `${m.slice(5, 7)}/${m.slice(0, 4)}` : '?');
         const out = [];
         if (SEGEST.linhas.length) {
-            const tot = SEGEST.linhas.reduce((s, l) => s + (centavos(l.valorTotal) || 0), 0) / 100;
-            out.push({ texto: `SEGEST importada: ${SEGEST.linhas.length} postos (R$ ${fmt(tot)}) · ${mesBR(SEGEST.competencia)}`
+            const fat = faturamentoDoLote(SEGEST,documentosProcessados);
+            const tot = fat.linhas.reduce((s, l) => s + (centavos(l.valorTotal) || 0), 0) / 100;
+            out.push({ texto: `SEGEST importada: ${fat.linhas.length} linhas (R$ ${fmt(tot)}) · ${fat.meses?.map(mesBR).join(" e ") || mesBR(SEGEST.competencia)}`
                 + (SEGEST.difRepac ? ` · com dif repac de R$ ${fmt(SEGEST.difRepac.total)}` : ''), titulo: SEGEST.nomeArquivo });
         }
         if (DIFREPAC.linhas.length) {
@@ -5802,6 +5999,8 @@ ${fonteReferencia}: ${referencia}`;
         for (const l of conc.linhasSaida) {
             const nf = Number(l.nf) || null;
             const v = info?.porNota.get(nf);
+            if (v?.trd?.ajustePrevSldst && !(l.alertasNF || '').includes('ajuste pela SLDST'))
+                l.alertasNF = [l.alertasNF,'TRD prevê ajuste pela SLDST na retenção previdenciária do SIGEO. Confira o valor atualizado.'].filter(Boolean).join(' | ');
             l.compTRD = p?.competencia || '';
             if (conc.soDifRepac) l.competencia = p?.competencia || ''; // v2.5.62: sem SEGEST, a competência é a do TRD
             l.proadTRD = p ? (p.proadProvidencia || p.processo || '') : '';
@@ -5908,6 +6107,7 @@ ${fonteReferencia}: ${referencia}`;
         const info = analisarTRD();
         if (conc) completarLinhasComTRD(conc, info);
         _ultimaConciliacao = conc;
+        if (SEGEST.segundoMes) atualizarBotaoSegest();
         // v2.3.7: a aba "Dados das notas" é montada antes da conciliação; atualiza só as células de observação
         for (const d of documentosProcessados) {
             const celula = d.uuid ? document.getElementById(`ter-obs-${d.uuid}`) : null;
@@ -6002,7 +6202,8 @@ ${fonteReferencia}: ${referencia}`;
                 if (n.cc?.erro) alertas.push(`NF ${n.numero}: ${n.cc.erro}`);
             }
             if (conc.linhasSemNota.length) erros.push(`Postos da SEGEST sem nota neste lote (não entram na colagem): ${conc.linhasSemNota.map(s => `${s.localidade} (${s.quantidade} posto(s), R$ ${Formatacao.formatarValorBrasileiro(s.valor)})`).join('; ')}.`);
-            for (const a of SEGEST.avisos) alertas.push(`Planilha da SEGEST: ${a}`);
+            for (const a of (conc.faturamento || SEGEST).avisos) alertas.push(`Planilha da SEGEST: ${a}`);
+            if (conc.faturamento?.meses) alertas.push('Duas competências na mesma NF. Confira se a macro preservou os dois meses na coluna Ano/Mês. A competência do TRD permanece a original.');
             alertas.push(...avisosDifRepac(conc));
         }
         return { erros, alertas };
@@ -6035,7 +6236,7 @@ ${fonteReferencia}: ${referencia}`;
         }
         else if (conc.soDifRepac) {
             // v2.5.62: faturamento só da dif repac, sem a SEGEST
-            const notasOk = conc.notas.filter(n => n.linhas.length && !n.erros.length).length;
+            const notasOk = conc.notas.filter(n => n.linhas.length && !n.erros.length && !n.conferirDestino).length;
             s2 = notasOk === conc.notas.length ? 'ok' : 'erro';
             c2 = `<b>${notasOk} de ${conc.notas.length}</b> nota(s) conferem · <b>só dif repac</b> (sem SEGEST)`
                 + `<div class="ter-mini">${escaparXml(DIFREPAC.nomeArquivo)} · ${DIFREPAC.linhas.length} linha(s) · ${DIFREPAC.meses.map(m => m.mes).join(', ')} · R$ ${Formatacao.formatarValorBrasileiro(DIFREPAC.total)}</div>`
@@ -6043,12 +6244,13 @@ ${fonteReferencia}: ${referencia}`;
             b2 = '<button class="ter-btn ter-sec" data-acao="segest">📥 Juntar SEGEST (mensal)</button><button class="ter-btn ter-sec" data-acao="difrepac">Trocar dif repac</button><button class="ter-btn ter-sec" data-acao="difrepac-limpar">Sem dif repac</button>';
         }
         else {
-            const notasOk = conc.notas.filter(n => n.linhas.length && !n.erros.length).length;
-            const totalSegest = SEGEST.linhas.reduce((s, l) => s + (centavos(l.valorTotal) || 0), 0);
+            const notasOk = conc.notas.filter(n => n.linhas.length && !n.erros.length && !n.conferirDestino).length;
+            const fat = conc.faturamento || SEGEST;
+            const totalSegest = fat.linhas.reduce((s, l) => s + (centavos(l.valorTotal) || 0), 0);
             s2 = notasOk === conc.notas.length && !conc.linhasSemNota.length ? 'ok' : 'erro';
-            c2 = `<b>${notasOk} de ${conc.notas.length}</b> nota(s) conferem · competência ${escaparXml(SEGEST.competencia || '?')}`
-                + `<div class="ter-mini">${escaparXml(SEGEST.nomeArquivo)} · ${SEGEST.linhas.length} postos · R$ ${fmtCent(totalSegest)}</div>`
-                + ((SEGEST.abasIgnoradas || []).length ? `<div class="ter-mini">Aba(s) de outro período ignorada(s): ${escaparXml(SEGEST.abasIgnoradas.map(a => `${a.nome} (${a.competencia})`).join(', '))}</div>` : '');
+            c2 = `<b>${notasOk} de ${conc.notas.length}</b> nota(s) conferem · competência ${escaparXml(fat.meses?.join(' e ') || fat.competencia || '?')}`
+                + `<div class="ter-mini">${escaparXml(fat.nomeArquivo)} · ${fat.linhas.length} linhas · R$ ${fmtCent(totalSegest)}</div>`
+                + ((fat.abasIgnoradas || []).length ? `<div class="ter-mini">Aba(s) de outro período ignorada(s): ${escaparXml(fat.abasIgnoradas.map(a => `${a.nome} (${a.competencia})`).join(', '))}</div>` : '');
             b2 = '<button class="ter-btn ter-sec" data-acao="segest">Trocar planilha</button>';
         }
         // v2.5.57: nossa planilha da dif repac (opcional)
@@ -6071,12 +6273,12 @@ ${fonteReferencia}: ${referencia}`;
         else {
             const p = info.principal;
             s3 = avisos.erros.length ? 'erro' : (avisos.alertas.length || TRD.estado !== 'ok' ? 'atencao' : 'ok');
-            c3 = `<b>${conc.linhasSaida.length} linhas</b> · competência ${escaparXml(p?.competencia || SEGEST.competencia || '?')} · PROAD ${escaparXml(p ? (p.proadProvidencia || p.processo) : '(a macro pergunta)')}`
+            c3 = `<b>${conc.linhasSaida.length} linhas</b> · competência ${escaparXml(conc.faturamento?.meses?.join(' e ') || p?.competencia || SEGEST.competencia || '?')} · PROAD ${escaparXml(p ? (p.proadProvidencia || p.processo) : '(a macro pergunta)')}`
                 + `<div class="ter-mini">No Excel: clique na primeira linha de destino e no botão <b>Colar robô</b>.</div>`;
             b3 = `<button class="ter-btn ter-princ" data-acao="copiar">📋 Copiar para Liquidação</button>`;
             const multi=conc.linhasSaida.some(l=>l._periodosColagem?.length>1 || Number(l.qtdPeriodosSegest)>1);
             const nDif=conc.linhasSaida.filter(l=>l.difRepac).length;
-            c3 += `<div class="ter-mini"><b>Robô v2.5.62 · ${nDif?(conc.soDifRepac?`v8 — só dif repac: ${nDif} linha(s) (macro 2.0.8)`:`v8 — mensal + ${nDif} linha(s) de dif repac (macro 2.0.8)`):multi?'v7 — TAs separados':'v6 — colagem convencional'}</b></div>`;
+            c3 += `<div class="ter-mini"><b>Robô v2.5.64 · ${nDif?(conc.soDifRepac?`v8 — só dif repac: ${nDif} linha(s) (macro 2.0.8)`:`v8 — mensal + ${nDif} linha(s) de dif repac (macro 2.0.8)`):multi?'v7 — TAs separados':conc.faturamento?.meses?'v6 — dois meses, confira Ano/Mês no Excel':'v6 — colagem convencional'}</b></div>`;
         }
 
         // v1.9.5: CSV com exatamente as linhas e colunas da colagem (mesmas travas do botão Copiar)
@@ -6163,6 +6365,7 @@ ${fonteReferencia}: ${referencia}`;
                 ${celulaMunicipioPrestador(d)}
                 ${celulaUFNota(d, 'prestacao')}
                 ${celulaUFNota(d, 'incidencia')}
+                ${celulaUFNota(d, 'destinatario')}
                 <td>${fmtOuVazio(d.valor)}</td>
                 ${celulaTRD(numeroNF(d), info)}
                 <td>${Formatacao.formatarDataBrasileira(d.ateste?.dataAteste || '')}</td>
@@ -6171,7 +6374,7 @@ ${fonteReferencia}: ${referencia}`;
             </tr>`).join('');
         return `<div class="ter-dica">Junte a planilha da SEGEST ou, se o faturamento for só da diferença de repactuação, a planilha da dif repac (etapa 2) para conferir postos, INSS, ISSQN, DIVs e centro de custo e liberar a colagem.</div>
             <div style="overflow-x:auto;"><table class="sigeo-ter-table mat-table" style="width:max-content;border-collapse:collapse;">
-                <thead><tr><th>NF</th><th>CNPJ do prestador</th><th>Município do prestador</th><th>Local da prestação · UF</th><th>Incidência ISSQN · UF</th><th>Valor</th><th>TRD</th><th>Ateste SIGEO</th><th>1º grau · 2º grau</th><th></th></tr></thead>
+                <thead><tr><th>NF</th><th>CNPJ do prestador</th><th>Município do prestador</th><th>Local da prestação · UF</th><th>Incidência ISSQN · UF</th><th>Destinatário × ISSQN<br><small>Retenção pelo tomador</small></th><th>Valor</th><th>TRD</th><th>Ateste SIGEO</th><th>1º grau · 2º grau</th><th></th></tr></thead>
                 <tbody>${linhas}</tbody></table></div>`;
     }
 
@@ -6193,6 +6396,7 @@ ${fonteReferencia}: ${referencia}`;
                     <td rowspan="${span}">${escaparXml(n.municipio || n.doc?.localPrestacaoServico || '')}</td>
                     ${celulaUFNota(n.doc, 'prestacao', span)}
                     ${celulaUFNota(n.doc, 'incidencia', span)}
+                ${celulaUFNota(n.doc, 'destinatario', span)}
                     <td rowspan="${span}">${n.linhas.length}</td>
                     ${n.linhas.length ? celulaConfere(n.valorNF, n.somaSegest).replace('<td', `<td rowspan="${span}"`) : `<td rowspan="${span}">${fmtCent(centavos(n.doc?.valor))}</td>`}` : '';
                 const grupoCols = g ? `
@@ -6214,7 +6418,7 @@ ${fonteReferencia}: ${referencia}`;
         return `<div style="overflow-x:auto;">
                 <table class="sigeo-ter-table mat-table" style="width:max-content;border-collapse:collapse;">
                     <thead><tr>
-                        <th>NF</th><th>TRD</th><th>CNPJ do prestador</th><th>Município do prestador</th><th>Localidade ${F}</th><th>Local da prestação · UF</th><th>Incidência ISSQN · UF</th><th>Postos</th><th>Valor NF × ${F}</th>
+                        <th>NF</th><th>TRD</th><th>CNPJ do prestador</th><th>Município do prestador</th><th>Localidade ${F}</th><th>Local da prestação · UF</th><th>Incidência ISSQN · UF</th><th>Destinatário × ISSQN<br><small>Retenção pelo tomador</small></th><th>Postos</th><th>Valor NF × ${F}</th>
                         <th>Serviço (INSS)</th><th>Postos</th><th>Base INSS SIGEO × ${F}</th><th>Retenção SIGEO</th><th>Ajuste INSS</th>
                         <th>ISSQN nota</th><th>Ajuste ISSQN</th><th>DIVs nota</th><th>Ajuste DIVs</th><th>Centro de custo × ateste</th><th>Situação</th>
                     </tr></thead>
@@ -6239,7 +6443,8 @@ ${fonteReferencia}: ${referencia}`;
         if (naoCruzadas.length) pend.push(`NF ${naoCruzadas.join(', ')} não cruzada(s) com a ${conc.soDifRepac ? 'planilha da dif repac' : 'SEGEST'}: fica(m) fora da colagem.`);
         if (conc.linhasSemNota.length) pend.push(`${conc.linhasSemNota.reduce((s, l) => s + l.quantidade, 0)} posto(s) da SEGEST sem nota: ficam fora da colagem. Veja os municípios na conferência.`);
         // v2.3.9: o que da SEGEST não vai para a Liquidação aparece também na hora de copiar
-        for (const a of SEGEST.avisosColagem || []) pend.push(`Planilha da SEGEST: ${a}`);
+        for (const a of (conc.faturamento || SEGEST).avisosColagem || []) pend.push(`Planilha da SEGEST: ${a}`);
+        if (conc.faturamento?.meses) pend.push('Há duas competências na mesma NF. Confira a coluna Ano/Mês após colar. O TRD mantém a competência original.');
         pend.push(...avisosDifRepac(conc));
         for (const n of conc.notas.filter(n => n.linhas.length)) {
             const uf = conferirUFsNota(n.doc);
@@ -6365,6 +6570,7 @@ ${fonteReferencia}: ${referencia}`;
                 <td style="background:${dataEmissaoValidacao.corStatus}" title="${dataEmissaoValidacao.mensagem}">${Formatacao.formatarDataBrasileira(d.dataEmissao || '')} ${dataEmissaoValidacao.icone}</td>
                 ${celulaUFNota(d, 'prestacao')}
                 ${celulaUFNota(d, 'incidencia')}
+                ${celulaUFNota(d, 'destinatario')}
                 <td>${d.codigoTributacaoNacional || ''}</td>
                 <td>${d.codigoTributacaoMunicipal || ''}</td>
                 <td>${fmtOuVazio(d.baseCalculoIssqn)}</td>
@@ -6393,7 +6599,7 @@ ${fonteReferencia}: ${referencia}`;
                                 <th>Tomador</th><th>PROAD</th><th>CNPJ/CPF</th><th>Setor</th><th>Banco</th><th>Agência</th><th>Conta</th>
                                 <th>Nº Contrato</th><th>Tipo de Serviço</th><th>BC INSS</th><th>Retenção INSS</th>${cabecalhosAdicionais}<th>Natureza de Rendimento</th><th>Valor Bruto Nat. Rendimento</th><th>Material</th>
                                 <th>Valor Bruto NF</th><th>Nº NF</th><th>Data Emissão</th>
-                                <th>Local da Prestação · UF</th><th>Incidência ISSQN · UF</th><th>Cód. Trib. Nacional</th><th>Cód. Trib. Municipal</th><th>BC ISSQN</th><th>Alíquota ISSQN</th><th>ISSQN Retido</th><th>Valor Líquido XML</th>
+                                <th>Local da Prestação · UF</th><th>Incidência ISSQN · UF</th><th>Destinatário × ISSQN<br><small>Retenção pelo tomador</small></th><th>Cód. Trib. Nacional</th><th>Cód. Trib. Municipal</th><th>BC ISSQN</th><th>Alíquota ISSQN</th><th>ISSQN Retido</th><th>Valor Líquido XML</th>
                                 <th>IRRF + Contrib. Sociais</th><th>Data Ateste</th><th>Assinante 1</th><th>Assinante 2</th><th>Valor 1º Grau</th><th>Valor 2º Grau</th>
                                 <th>Glosa</th><th>Observações</th><th>Fonte</th><th>Ações</th>
                             </tr>
@@ -6504,6 +6710,21 @@ ${fonteReferencia}: ${referencia}`;
             const ano = _trdAno(p[1]);
             if (mes && mes <= 12 && ano) { r.competencia = `${ano}-${String(mes).padStart(2, '0')}`; r.competenciaTexto = m[1].trim(); }
         }
+
+        // A segunda parcela deve estar junto da competência, nunca no texto de RAP.
+        if (r.competencia) {
+            const resto = plano.slice(m.index + m[0].length);
+            const par = resto.match(/^\s*e\s+(\d{1,2})\s*[º°o]?\s*(?:a|até|[-–])\s*(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*(20\d{2})\b/i);
+            if (par) {
+                const [inicio,fim,mes,ano] = par.slice(1).map(Number);
+                if (mes>=1 && mes<=12 && inicio>=1 && fim>=inicio && fim<=new Date(Date.UTC(ano,mes,0)).getUTCDate()) {
+                    r.segundaCompetencia = ano + '-' + String(mes).padStart(2,'0');
+                    r.diasSegundoPeriodo = [inicio,fim];
+                    r.competenciaTexto += ' ' + par[0].trim();
+                } else r.periodoInvalido = true;
+            }
+        }
+        r.ajustePrevSldst = /diferença de centavos.{0,65}retenção previdenciária.{0,65}ajustada pela SLDST/i.test(plano);
 
         m = plano.match(/Valor\s+Global[\s\S]{0,90}?R\s*\$\s*([\d.]{1,15},\d{2})/i);
         if (m) r.valorGlobal = Number(m[1].replace(/\./g, '').replace(',', '.'));
@@ -7262,6 +7483,15 @@ ${fonteReferencia}: ${referencia}`;
         if (SEGEST.competencia && p.competencia && SEGEST.competencia !== p.competencia) {
             res.erros.push(`Competência do TRD (${p.competenciaTexto || p.competencia}) diferente da planilha da SEGEST (${SEGEST.competencia}).`);
         }
+        const fatTrd = faturamentoDoLote(SEGEST,docs);
+        if (p.ajustePrevSldst) res.alertas.push('O TRD prevê ajuste de centavos na retenção previdenciária do SIGEO pela SLDST. Confira o valor atualizado antes de liquidar.');
+        if (p.periodoInvalido) res.erros.push('Segundo período inválido no TRD.');
+        if (p.segundaCompetencia && fatTrd.meses) {
+            const dias = fatTrd.segundoMes.aba.diasPeriodo;
+            if (p.segundaCompetencia !== fatTrd.meses[1] || (dias && dias.join() !== p.diasSegundoPeriodo.join()))
+                res.erros.push('Segundo período do TRD diverge da SEGEST. Confira ' + p.competenciaTexto + '.');
+            else if (!dias) res.alertas.push('Confira os dias do segundo período da SEGEST com o TRD.');
+        } else if (p.segundaCompetencia || fatTrd.meses) res.alertas.push('Segundo período identificado em apenas uma fonte. Confira TRD e SEGEST.');
         if (!p.proadProvidencia) res.alertas.push(`O TRD não informa o PROAD providência; será usado o processo onde ele está juntado (${p.processo}).`);
         else if (p.processo && p.processo !== p.proadProvidencia) res.alertas.push(`O TRD diz providência ${p.proadProvidencia}, mas está juntado no PROAD ${p.processo}.`);
         if (p.viaOcr) res.alertas.push(`O TRD ${p.proadProvidencia || p.processo} não tem texto e foi lido por OCR. Confira competência, PROAD e valor na macro.`);
@@ -13082,5 +13312,5 @@ ${fonteReferencia}: ${referencia}`;
     setTimeout(iniciarNaTelaDeDocumentosFiscais, 500);
     setTimeout(iniciarNaTelaDeDocumentosFiscais, 1500);
 
-    console.log('[SIGEO-Terceirizados] Robô carregado (v2.5.21 — TRD em segundo plano desde a primeira nota, conciliação SEGEST, colagem na Liquidação e conferência previdenciária).');
+    console.log('[SIGEO-Terceirizados] Robô carregado (v2.5.64).');
 })();
