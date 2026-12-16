@@ -4047,8 +4047,62 @@ ${FIM}`;
     return { sheet: sh, pis: cel(p), cofins: cel(c) };
   }
 
+  // Limite de cada estimativa: o que foi estimado na proposta (contrato inicial). Vem das abas de apuração de uma
+  // prorrogação anterior ("4.1B" … "4.1F", "3A e D", com o bloco "Estimativa - Contrato Inicial") ou da coluna
+  // "Limite" da aba que o robô gerou antes. Sem nenhuma das duas, o limite é a estimativa vigente.
+  function lerLimites(wb, E) {
+    const achados = {}, fontes = new Set();
+    const casar = (dados, k) => {
+      // as linhas das abas seguem a ordem do Cadastro Estimativas; confere posto e município
+      let ok = 0;
+      E.linhas.forEach((l, i) => {
+        let d = dados[i];
+        if (!d || norm(d.mun) !== norm(l.municipio)) d = dados.find(x => norm(x.mun) === norm(l.municipio) && norm(x.posto) === norm(l.posto));
+        if (d && d.v != null) { (achados[l.cod] = achados[l.cod] || {})[k] = d.v; ok++; }
+      });
+      return ok;
+    };
+    for (const it of ITENS.filter(it => /^4\.1/.test(it.k) && E.cols[it.k] != null)) {
+      const sh = aba(wb, it.k); if (!sh) continue; sh._load();
+      let rH = null, cI = null;
+      for (let r = 1; r <= 5 && !rH; r++) for (let c = 1; c <= 20; c++) if (/contrato inic/.test(norm(sh.value(L(c) + r)))) { rH = r; cI = c; break; }
+      if (!rH) continue;
+      let cV = null;
+      for (let c = cI; c <= cI + 2; c++) { const h = norm(sh.value(L(c) + (rH + 1))); if (it.unid === 'dias/ano' ? /dias/.test(h) : (/% anual|estimativa anual/.test(h) && !/mulher|mensal/.test(h))) { cV = c; break; } }
+      if (!cV) continue;
+      const dados = []; let vaz = 0;
+      for (let r = rH + 2; r < rH + 400 && vaz < 3; r++) { const mun = sh.value('C' + r), posto = sh.value('B' + r); if (mun == null || mun === '') { vaz++; if (dados.length) break; continue; } vaz = 0; dados.push({ posto: String(posto ?? ''), mun: String(mun), v: num(sh.value(L(cV) + r)) }); }
+      if (dados.length && casar(dados, it.k)) fontes.add(sh.name);
+    }
+    const s3 = aba(wb, '3A e D');
+    if (s3 && E.cols['3A'] != null) {
+      s3._load();
+      let rH = null, cI = null;
+      for (let r = 1; r <= 30 && !rH; r++) for (let c = 1; c <= 20; c++) if (/contrato inic|estimativa - contrato/.test(norm(s3.value(L(c) + r)))) { rH = r; cI = c; break; }
+      if (rH) {
+        let c3 = null; for (let c = cI; c <= cI + 3; c++) if (/^3a/.test(norm(s3.value(L(c) + (rH + 1)))) && /% anual/.test(norm(s3.value(L(c) + (rH + 2))))) { c3 = c; break; }
+        if (c3) { const dados = []; for (let r = rH + 3; r < rH + 400; r++) { const mun = s3.value('C' + r); if (mun == null || mun === '') { if (dados.length) break; continue; } dados.push({ posto: String(s3.value('B' + r) ?? ''), mun: String(mun), v: num(s3.value(L(c3) + r)) }); }
+          if (dados.length && casar(dados, '3A')) fontes.add(s3.name); }
+      }
+    }
+    // aba gerada pelo robô numa prorrogação anterior
+    const prev = wb.sheets.filter(x => x.name.startsWith(ABA_EST)).pop();
+    if (prev) {
+      prev._load();
+      for (let r = 1; r <= 6; r++) for (let c = 5; c <= 60; c++) {
+        if (!/^limite/.test(norm(prev.value(L(c) + r)))) continue;
+        const k = String(prev.value(L(c) + (r - 1)) ?? '').split(' ')[0];
+        if (!ITENS.some(it => it.k === k)) continue;
+        for (let rr = r + 1; rr < r + 400; rr++) { const cod = num(prev.value('A' + rr)); if (cod == null) continue; const v = num(prev.value(L(c) + rr)); if (v != null) { const a = (achados[cod] = achados[cod] || {}); if (a[k] == null) { a[k] = v; fontes.add(prev.name); } } }
+      }
+    }
+    return { porCod: achados, fontes: [...fontes] };
+  }
+  const limiteDe = (l, k, P) => { const man = P && P.limite && P.limite[l.cod] && P.limite[l.cod][k]; if (man != null && man !== '') return +man; const t = l.teto && l.teto[k]; return t != null ? t : l.v[k]; };
+
   function analisar(wb, m) {
     const E = lerEstimativas(wb);
+    if (E) { const Lm = lerLimites(wb, E); E.limites = Lm; for (const l of E.linhas) l.teto = Lm.porCod[l.cod] || {}; }
     const qtd = new Map((m && m.postos || []).map(p => [p.cod, p.qtd]));
     if (E) for (const l of E.linhas) l.qtd = qtd.get(l.cod);
     return { estimativas: E, piscofins: lerPisCofins(wb) };
@@ -4092,13 +4146,15 @@ ${FIM}`;
   }
 
   // nova estimativa de um item
-  function novaEstimativa(it, vig, oc, qtd, opc) {
+  // lim = estimativa do contrato inicial (ou a vigente, quando não se sabe a inicial)
+  function novaEstimativa(it, vig, oc, qtd, opc, lim) {
     if (vig == null) return null;
     oc = +oc || 0;
+    if (lim == null) lim = vig;
     switch (it.regra) {
-      case 'dias': return Math.min(oc, vig);
-      case 'houve': return oc >= 1 ? vig : 0;
-      case 'ocorrencia-pct': return oc >= 1 ? Math.min(qtd ? oc / qtd : vig, vig) : 0;
+      case 'dias': return Math.min(oc, lim);
+      case 'houve': return oc >= 1 ? lim : 0;
+      case 'ocorrencia-pct': return oc >= 1 ? Math.min(qtd ? oc / qtd : lim, lim) : 0;
       case 'aviso-trabalhado': {
         const modo = opc.avisoTrabalhado || 'auto';
         if (modo === 'manter') return vig;
@@ -4130,7 +4186,12 @@ ${FIM}`;
       const g = agruparOcorrencias(A.estimativas, P.ocorrencias || []);
       if (g.semPosto.length) avisos.push(`${g.semPosto.length} ocorrência(s) sem posto correspondente na planilha (${[...new Set(g.semPosto.map(o => o.posto + ' – ' + o.cidade))].slice(0, 4).join('; ')}). Ajuste o posto ou informe o código.`);
       if (g.semTipo.length) avisos.push(`${g.semTipo.length} ocorrência(s) de tipo não reconhecido (${[...new Set(g.semTipo.map(o => o.tipo))].slice(0, 4).join('; ')}); não entram no cálculo.`);
-      if (!(P.ocorrencias || []).length && !Object.keys(P.manual || {}).length) avisos.push('Nenhuma ocorrência informada: as estimativas de ausências e licenças vão a zero, e o aviso prévio segue a regra escolhida.');
+      if (!(P.ocorrencias || []).length && !Object.keys(P.manual || {}).length) avisos.push('Nenhuma ocorrência informada: as estimativas de ausências e licenças vão a zero, e o aviso prévio segue a regra escolhida. Sem o relatório de ocorrências, desmarque "Custos não renováveis" para manter as estimativas como estão.');
+      const E = A.estimativas;
+      if (E.limites && E.limites.fontes.length) avisos.push(`Limite de cada estimativa (contrato inicial) lido de ${E.limites.fontes.map(x => '"' + x + '"').join(', ')}: posto com ocorrência volta a ter a estimativa da proposta, mesmo que hoje esteja zerada.`);
+      else avisos.push('Não achei na planilha a estimativa do contrato inicial: o limite de cada item é a estimativa vigente (posto zerado numa prorrogação anterior continua zerado, mesmo com ocorrência).');
+      const ext = new Set(); for (const l of E.linhas) for (const f of Object.values(l.f || {})) { const mm = f && /^'?([^'!]+)'?!/.exec(f); if (mm) ext.add(mm[1]); }
+      if (ext.size) avisos.push(`Hoje a Cadastro Estimativas busca os valores em ${[...ext].map(x => '"' + x + '"').join(', ')}; depois da prorrogação passa a buscar na aba nova do robô (as abas antigas ficam na planilha).`);
     }
     return { erros, avisos, analise: A };
   }
@@ -4144,27 +4205,28 @@ ${FIM}`;
       // aba de demonstrativo: por posto, para cada item: vigente | ocorrências | nova (com a regra em fórmula)
       const its = E.itens;
       const cab1 = ['Cód.', 'Posto de trabalho', 'Município', 'Qtde empregados'], cab2 = ['', '', '', ''];
-      for (const it of its) { cab1.push(`${it.k} – ${it.nome}`, '', ''); cab2.push(`Vigente (${it.unid})`, `Ocorrências (${it.ocorr})`, `Prorrogação (${it.unid})`); }
+      for (const it of its) { cab1.push(`${it.k} – ${it.nome}`, '', '', ''); cab2.push(`Limite – contrato inicial (${it.unid})`, `Vigente (${it.unid})`, `Ocorrências (${it.ocorr})`, `Prorrogação (${it.unid})`); }
       const linhas = [[`Apuração das estimativas para a prorrogação (custos não renováveis)${P.periodo ? ' – ocorrências de ' + P.periodo : ''}`], [], cab1, cab2];
       const r0 = linhas.length + 1;
-      E.linhas.forEach(l => { const row = [l.cod, l.posto, l.municipio, l.qtd ?? '']; for (const it of its) row.push(l.v[it.k] ?? 0, oc(l.cod, it.k), null); linhas.push(row); });
+      E.linhas.forEach(l => { const row = [l.cod, l.posto, l.municipio, l.qtd ?? '']; for (const it of its) row.push(limiteDe(l, it.k, P) ?? 0, l.v[it.k] ?? 0, oc(l.cod, it.k), null); linhas.push(row); });
       let nomeEst = ABA_EST, nn = 2; while (wb.sheet(nomeEst)) nomeEst = `${ABA_EST} (${nn++})`;
-      const ws = wb.addSheet(nomeEst, linhas, [8, 38, 22, 10, ...its.flatMap(() => [12, 12, 12])]);
+      const ws = wb.addSheet(nomeEst, linhas, [8, 38, 22, 10, ...its.flatMap(() => [12, 12, 12, 12])]);
       const modo = P.avisoTrabalhado || 'auto';
       E.linhas.forEach((l, i) => {
         const r = r0 + i;
         its.forEach((it, j) => {
-          const cV = L(5 + j * 3), cO = L(6 + j * 3), cN = L(7 + j * 3), V = cV + r, O = cO + r, Q = 'D' + r;
+          const cLm = L(5 + j * 4), cV = L(6 + j * 4), cO = L(7 + j * 4), cN = L(8 + j * 4), Lm = cLm + r, V = cV + r, O = cO + r, Q = 'D' + r;
           let f;
-          if (it.regra === 'dias') f = `MIN(${O},${V})`;
-          else if (it.regra === 'houve') f = `IF(${O}>=1,${V},0)`;
-          else if (it.regra === 'ocorrencia-pct' || (it.regra === 'aviso-trabalhado' && modo === 'ocorrencias')) f = `IF(${O}>=1,MIN(IF(N(${Q})>0,${O}/${Q},${V}),${V}),0)`;
+          if (it.regra === 'dias') f = `MIN(${O},${Lm})`;
+          else if (it.regra === 'houve') f = `IF(${O}>=1,${Lm},0)`;
+          else if (it.regra === 'ocorrencia-pct') f = `IF(${O}>=1,MIN(IF(N(${Q})>0,${O}/${Q},${Lm}),${Lm}),0)`;
+          else if (it.regra === 'aviso-trabalhado' && modo === 'ocorrencias') f = `IF(${O}>=1,MIN(IF(N(${Q})>0,${O}/${Q},${V}),${V}),0)`;
           else if (modo === 'manter') f = V;
           else if (modo === 'zerar') f = '0';
           else if (modo === '10%') f = `ROUND(${V}*10%,6)`;
           else f = `IF(${V}>=0.2,ROUND(${V}*10%,6),${V})`;
           ws.setFormula(cN + r, f);
-          const nv = novaEstimativa(it, l.v[it.k], oc(l.cod, it.k), l.qtd, P);
+          const nv = novaEstimativa(it, l.v[it.k], oc(l.cod, it.k), l.qtd, P, limiteDe(l, it.k, P));
           // Cadastro Estimativas aponta para a nova estimativa
           E.sheet.setFormula(L(E.cols[it.k]) + l.row, `'${nomeEst}'!${cN}${r}`);
           l.nova = l.nova || {}; l.nova[it.k] = nv;
@@ -4172,7 +4234,7 @@ ${FIM}`;
       });
       const mud = E.linhas.filter(l => its.some(it => (l.nova[it.k] ?? 0) !== (l.v[it.k] ?? 0)));
       log.push(`Aba "${nomeEst}": vigente, ocorrências e nova estimativa de ${its.length} item(ns) para ${E.linhas.length} posto(s); a Cadastro Estimativas passou a apontar para ela.`);
-      log.push(`Regras: dias de ausência (4.1B, 4.1F) = o menor entre as ocorrências e o vigente; licenças e acidente (4.1C, 4.1D, 4.1E) = mantém o vigente só se houve ocorrência; aviso prévio indenizado (3A) = demissões ÷ empregados, limitado ao vigente; aviso prévio trabalhado (3D) = ${{ auto: '10% do vigente na 1ª prorrogação (vigente ≥ 20%), senão mantido', '10%': '10% do vigente', manter: 'mantido', zerar: 'zerado', ocorrencias: 'pelas ocorrências' }[modo]}.`);
+      log.push(`Regras: dias de ausência (4.1B, 4.1F) = o menor entre as ocorrências e o limite; licenças e acidente (4.1C, 4.1D, 4.1E) = volta ao limite se houve ocorrência, senão zero; aviso prévio indenizado (3A) = demissões ÷ empregados, até o limite; aviso prévio trabalhado (3D) = 10% do vigente na 1ª prorrogação (vigente ≥ 20%), senão mantido. Limite = estimativa do contrato inicial${E.limites && E.limites.fontes.length ? ' (lida de ' + E.limites.fontes.map(x => '"' + x + '"').join(', ') + ')' : ' (não encontrada na planilha: usado o vigente)'}.`);
       for (const l of mud.slice(0, 60)) log.push(`Código ${l.cod} (${l.posto} – ${l.municipio}): ` + its.filter(it => (l.nova[it.k] ?? 0) !== (l.v[it.k] ?? 0)).map(it => `${it.k} ${fmt(l.v[it.k])} → ${fmt(l.nova[it.k])}`).join('; ') + '.');
       if (mud.length > 60) log.push(`… e mais ${mud.length - 60} posto(s).`);
     }
@@ -4212,7 +4274,7 @@ ${FIM}`;
     return 'Prorrogação contratual' + (p.length ? ' com ' + p.join(' e ') : '');
   }
 
-  const PRO = { analisar, validar, aplicar, motivo, ITENS, itemDoTipo, agruparOcorrencias, lerTabelaOcorrencias, novaEstimativa, lerEstimativas, ABA_EST, ABA_PC };
+  const PRO = { lerLimites, limiteDe, analisar, validar, aplicar, motivo, ITENS, itemDoTipo, agruparOcorrencias, lerTabelaOcorrencias, novaEstimativa, lerEstimativas, ABA_EST, ABA_PC };
   if (isNode) module.exports = PRO; else root.RPC_PRORROGACAO = PRO;
 })(this);
 </script>
@@ -4616,7 +4678,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.7.0';
+  const VERSAO = '0.7.1';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -4817,14 +4879,16 @@ ${FIM}`;
       log.push(`Cadastro Pedidos: planilha "${dados.planilha}", PROAD ${dados.proad}, vigência "${dados.vigencia}", data do pedido ${dados.dataPedido}${dados.observacoes ? ', observações informadas' : ''}.`);
     }
     // número do demonstrativo nas Totalizadoras
-    if (dados.demonstrativo && dados.demonstrativo.numero) {
+    // aceita "100", "100/2026" ou "SELD/SRCT/100/2026": número = primeiro grupo de dígitos; ano = o que vier depois da barra
+    const dem = (() => { const t = String((dados.demonstrativo || {}).numero ?? '').trim(); const mm = /(\d{1,5})(?:\s*\/\s*(\d{4}))?\s*$/.exec(t); return mm ? { numero: +mm[1], ano: +(mm[2] || (dados.demonstrativo || {}).ano) || null } : null; })();
+    if (dem && dem.numero) {
       for (const t of m.blocos.tots) {
         const d = t.demonstrativo; if (!d) continue;
         const nc = t.sheet.get(d.numRef);
-        if (!nc || nc.f == null) t.sheet.set(d.numRef, +dados.demonstrativo.numero);
-        const ano = +dados.demonstrativo.ano;
+        if (!nc || nc.f == null) t.sheet.set(d.numRef, dem.numero);
+        const ano = dem.ano;
         if (ano && ano !== d.ano) t.sheet.setFormula(d.titulo, d.formula.replace(`"/${d.ano}"`, `"/${ano}"`));
-        log.push(`${t.nome}: Demonstrativo de Cálculo nº ${dados.demonstrativo.numero}/${ano || d.ano}.`);
+        log.push(`${t.nome}: Demonstrativo de Cálculo nº ${String(dem.numero).padStart(3, '0')}/${ano || d.ano}.`);
       }
     }
   }
@@ -5068,7 +5132,9 @@ ${FIM}`;
           eventos: st.eventos,
         };
         // CPF nunca sai no relatório
-        return JSON.stringify(obj, null, 1).replace(/\b\d{3}\.?\d{3}\.?\d{3}-?(\d{2})\b/g, '***.***.***-$1');
+        // (só em textos: número como 215009.75000000003 não é CPF e o JSON tem de continuar válido)
+        const semCPF = t => t.replace(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g, x => '***.***.***-' + x.slice(-2)).replace(/(^|[^\d.,])(\d{9})(\d{2})(?![\d.,])/g, '$1*********$3');
+        return JSON.stringify(obj, (k, v) => typeof v === 'number' ? (Number.isInteger(v) ? v : Math.round(v * 1e6) / 1e6) : typeof v === 'string' ? semCPF(v) : v, 1);
       },
     };
     window.addEventListener('error', e => api.erro(e.error || e.message, 'página'));
@@ -5140,7 +5206,10 @@ ${FIM}`;
   function mostrarIdent() {
     const m = S.m, el = $('#ident');
     if (!m.reconhecida) {
-      el.innerHTML = `<div class="card"><h2>O que identifiquei</h2>
+      const ehControle = m.abas.some(a => /^1\s*-\s*dados/i.test(a.nome || a)) && m.abas.some(a => /hist[oó]rico do contrato/i.test(a.nome || a));
+      el.innerHTML = ehControle ? `<div class="card"><h2>O que identifiquei</h2>
+        <div class="note warn">Esta é a <b>planilha de controle de acréscimos e supressões</b>, não a planilha de custos. Aqui vai o último TA (a planilha de custos); a de controle entra depois, no passo 3, na parte de acréscimo e supressão.</div>
+        <p class="muted small">Arquivo: ${esc(S.nome)}</p></div>` : `<div class="card"><h2>O que identifiquei</h2>
         <div class="note bad">Não encontrei nesta planilha a aba <b>Cadastro Contratação</b> com os cabeçalhos "Cód. Cargo", "Posto de Trabalho" e "Qtde Postos - Contratação", ou a <b>Totalizadora</b>. Confira se é uma planilha de custos e me envie para eu incluir este formato.</div>
         <p class="muted small">Arquivo: ${esc(S.nome)} · ${m.abas.length} abas</p></div>`;
       el.classList.remove('hidden'); return;
@@ -6017,12 +6086,13 @@ ${FIM}`;
         (g.semPosto.length ? `<div class="note warn">${g.semPosto.length} ocorrência(s) sem posto na planilha: ${[...new Set(g.semPosto.map(o => esc(o.posto + ' – ' + o.cidade)))].slice(0, 6).join('; ')}. Digite os dias direto no posto certo, na tabela.</div>` : '') +
         (g.semTipo.length ? `<div class="note warn">Tipos não reconhecidos (ficam de fora): ${[...new Set(g.semTipo.map(o => esc(o.tipo)))].join('; ')}.</div>` : '');
     };
-    const prevEst = (l, it, g) => { const man = P.manual[l.cod] && P.manual[l.cod][it.k]; const imp = ((g || PR.agruparOcorrencias(E, P.ocorrencias || [])).porCod[l.cod] || {})[it.k]; const oc = man != null && man !== '' ? +man : (imp || 0); const nv = PR.novaEstimativa(it, l.v[it.k], oc, l.qtd, P); const muda = nv != null && Math.abs(nv - (l.v[it.k] ?? 0)) > 1e-9; return fmtEst(l.v[it.k]) + (muda ? ' → <b>' + fmtEst(nv) + '</b>' : ''); };
+    const prevEst = (l, it, g) => { const man = P.manual[l.cod] && P.manual[l.cod][it.k]; const imp = ((g || PR.agruparOcorrencias(E, P.ocorrencias || [])).porCod[l.cod] || {})[it.k]; const oc = man != null && man !== '' ? +man : (imp || 0); const lim = PR.limiteDe(l, it.k, P); const nv = PR.novaEstimativa(it, l.v[it.k], oc, l.qtd, P, lim); const muda = nv != null && Math.abs(nv - (l.v[it.k] ?? 0)) > 1e-9; return `<span title="${lim != null && Math.abs(lim - (l.v[it.k] ?? 0)) > 1e-9 ? 'Limite (contrato inicial): ' + fmtEst(lim) : ''}">` + fmtEst(l.v[it.k]) + (muda ? ' → <b>' + fmtEst(nv) + '</b>' : '') + (it.regra !== 'aviso-trabalhado' && lim != null && Math.abs(lim - (l.v[it.k] ?? 0)) > 1e-9 ? ` <span class="muted">(lim. ${fmtEst(lim)})</span>` : '') + '</span>'; };
     const fmtEst = v => v == null ? '—' : v >= 1 || v === 0 ? String(Math.round(v * 100) / 100).replace('.', ',') : (v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) + '%';
     const pcfmt = c => c ? `${(c.valor * 100).toFixed(2).replace('.', ',')}%` : '—';
     box.innerHTML = `<div class="card opsec"><h2>Prorrogação</h2>
       <label class="chk"><input type="checkbox" id="proEst" ${P.estimativas ? 'checked' : ''} ${E ? '' : 'disabled'}><span><b>Custos não renováveis</b>: estimativas pelas ocorrências do período (sem passar do que estava estimado)</span></label>
       <div id="proEstBox" class="${P.estimativas ? '' : 'hidden'}">
+        ${E && E.limites && E.limites.fontes.length ? `<div class="note info small">Limite de cada estimativa = o que foi estimado no contrato inicial (lido de ${E.limites.fontes.map(x => '"' + esc(x) + '"').join(', ')}). Posto com ocorrência volta a ter, no máximo, esse valor, mesmo que hoje esteja zerado; aparece como "lim." embaixo do campo.</div>` : ''}
         <p class="muted small">Importe o relatório de ocorrências da gestão (planilha com as colunas Posto de trabalho, Cidade, Tipo de ocorrência e Dias) ou cole a tabela copiada do Excel. Também dá para digitar direto na tabela: dias (4.1B, 4.1F), dias de licença (4.1C, 4.1D, 4.1E) e quantidade de demissões/avisos (3A, 3D). Embaixo de cada campo: estimativa vigente → nova.</p>
         <div class="row"><div><label class="f">Relatório de ocorrências (.xlsx, .xlsm, .csv)</label><input type="file" id="proArq" accept=".xlsx,.xlsm,.csv,.txt"></div>
           <div><label class="f">Período das ocorrências</label><input type="text" id="proPer" value="${esc(P.periodo)}" placeholder="ex.: 01/09/2025 a 31/08/2026"></div>
