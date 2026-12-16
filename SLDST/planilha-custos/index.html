@@ -10,6 +10,7 @@
     --ok: #2e7d4f; --ok-soft: #e8f4ec; --warn: #a86400; --warn-soft: #fdf3e3; --bad: #b3261e; --bad-soft: #fbeaea;
   }
   * { box-sizing: border-box; }
+  html, body, .scroll { overflow-anchor: none; }
   body { margin: 0; font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; background: var(--bg); color: var(--ink); font-size: 14px; line-height: 1.45; }
   header { background: #fff; border-bottom: 1px solid var(--line); padding: 14px 28px; display: flex; align-items: baseline; gap: 14px; }
   header h1 { font-size: 18px; margin: 0; font-weight: 600; }
@@ -76,6 +77,10 @@
   .delta.up { color: var(--ok); } .delta.down { color: var(--bad); }
   .hidden { display: none !important; }
   .tcct input { width: 96px; text-align: right; padding: 4px 6px; }
+  .op { position: relative; }
+  .op .marca { position: absolute; top: 8px; right: 10px; font-weight: 700; color: var(--blue); }
+  .sugerido { background: #fff3c4 !important; outline: 1px solid #e0b400; }
+  .opsec { border-left: 4px solid var(--blue); }
   .tcct td, .tcct th { vertical-align: top; }
   .log li { margin: 3px 0; }
 .checks{display:flex;flex-direction:column;gap:8px;margin:6px 0 14px}.checks label{display:block;font-size:13px;line-height:1.45;padding:8px 10px;border:1px solid var(--linha,#e3e6ea);border-radius:8px;cursor:pointer}.checks input{margin-right:6px}
@@ -93,9 +98,10 @@
   <!-- 1. operação -->
   <section id="s1">
     <div class="card">
-      <h2>1. Qual operação você quer fazer?</h2>
-      <p class="muted small" style="margin-top:-6px">Clique no cartão da operação e depois em Continuar. A planilha é escolhida no próximo passo.</p>
+      <h2>1. Quais operações você quer fazer?</h2>
+      <p class="muted small" style="margin-top:-6px">Marque uma ou mais operações (por exemplo, repactuação e prorrogação no mesmo TA) e clique em Continuar. A planilha é escolhida no próximo passo.</p>
       <div class="grid" id="ops"></div>
+      <div id="opsSel"></div>
     </div>
     <div class="bar"><button class="btn" id="ir2" disabled>Continuar</button></div>
   </section>
@@ -445,6 +451,8 @@
       let ct = this.pkg.text('[Content_Types].xml');
       ct = ct.replace('</Types>', `<Override PartName="/${path}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`);
       this.pkg.setText('[Content_Types].xml', ct);
+      const sh = new Sheet(this, name, path, 'visible'); this.sheets.push(sh);
+      return sh;
     }
     // Grava: reescreve as abas alteradas, remove o calcChain e pede recálculo completo ao abrir.
     save() {
@@ -3557,6 +3565,1037 @@ ${FIM}`;
   if (isNode) module.exports = REPAC; else root.RPC_REPAC = REPAC;
 })(this);
 </script>
+<script>/* Robô Planilha de Custos — revisões (tarifa de VT, salário mínimo, RAT/FAP, PIS/COFINS, ISS, jornada).
+   Cada item mexe só nas células de parâmetro que a equipe altera à mão; o resto as fórmulas da planilha recalculam. */
+(function (root) {
+  'use strict';
+  const isNode = typeof module !== 'undefined' && module.exports;
+  const X = isNode ? require('./xlsx.js') : root.RPC_XLSX;
+  const RP = isNode ? require('./repac.js') : root.RPC_REPAC;
+  const num = v => (typeof v === 'number' && isFinite(v)) ? v : null;
+  const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const L = c => X.colLet(c);
+  const aba = (wb, nome) => wb.sheets.find(s => norm(s.name) === norm(nome));
+
+  // ---------------------------------------------------------------- leitura
+  function lerTributos(wb) {
+    const sh = aba(wb, 'Cadastro Tributos'); if (!sh) return null;
+    sh._load();
+    const t = { sheet: sh, campos: {}, iss: null };
+    const acha = (re, r1 = 1, r2 = 8, c1 = 1, c2 = 12) => { for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) if (re.test(norm(sh.value(L(c) + r)))) return { r, c }; return null; };
+    const rat = acha(/^rat$/), fap = acha(/^fap$/);
+    const linhaValor = rat ? rat.r + 1 : fap ? fap.r + 1 : 4;
+    const pega = (k, rotulo, pos) => { if (!pos) return; const ref = L(pos.c) + linhaValor, c = sh.get(ref); t.campos[k] = { ref, rotulo, valor: c ? num(c.v) : null, formula: c && c.f }; };
+    pega('rat', 'RAT', rat); pega('fap', 'FAP', fap);
+    pega('pis', 'PIS', acha(/(^|\s)pis$|c\.1 pis/));
+    pega('cofins', 'COFINS', acha(/cofins$/));
+    // ISS: tabela por município, uma coluna por tipo de serviço, até "Legislação"
+    const mun = acha(/^municipio$/, 2, 8, 4, 12);
+    if (mun) {
+      const cima = norm(sh.value(L(mun.c) + (mun.r - 1)));
+      const rServ = cima.startsWith('tipo de servico') ? mun.r - 1 : mun.r;
+      const servicos = []; let cLeg = null;
+      for (let c = mun.c + 1; c <= mun.c + 12; c++) {
+        const h = String(sh.value(L(c) + rServ) ?? '').trim();
+        if (!h) { if (servicos.length) break; continue; }
+        if (norm(h).startsWith('legisla')) { cLeg = c; break; }
+        servicos.push({ col: c, nome: h });
+      }
+      const linhas = []; let vaz = 0;
+      for (let r = mun.r + 1; r < mun.r + 300 && vaz < 3; r++) {
+        const m = String(sh.value(L(mun.c) + r) ?? '').trim();
+        if (!m) { vaz++; continue; } vaz = 0;
+        linhas.push({ row: r, municipio: m, aliquotas: servicos.map(s => { const c = sh.get(L(s.col) + r); return { col: s.col, ref: L(s.col) + r, valor: c ? num(c.v) : null, formula: c && c.f }; }),
+          legislacao: cLeg ? sh.value(L(cLeg) + r) : null, refLeg: cLeg ? L(cLeg) + r : null });
+      }
+      t.iss = { servicos, linhas, colLeg: cLeg };
+    }
+    return t;
+  }
+
+  function lerTransporte(wb) {
+    const sh = aba(wb, 'Cadastro Transporte'); if (!sh) return null;
+    sh._load();
+    let hdr = null;
+    for (let r = 1; r <= 10 && !hdr; r++) if (/^cod\.? cargo/.test(norm(sh.value('A' + r)))) hdr = r;
+    if (!hdr) return null;
+    let cMun = null; const cTar = []; let cPass = null;
+    for (let c = 1; c <= 30; c++) {
+      const h = norm(sh.value(L(c) + hdr));
+      if (h === 'municipio') cMun = c;
+      if (/^vlr\.? unitario transporte|^valor unitario/.test(h)) cTar.push(c);
+      if (/^pass[ae]?gens/.test(h)) cPass = c;
+    }
+    if (cMun == null || !cTar.length) return null;
+    const linhas = []; let vaz = 0;
+    for (let r = hdr + 1; r < hdr + 400 && vaz < 4; r++) {
+      const cod = num(sh.value('A' + r)); if (cod == null) { vaz++; continue; } vaz = 0;
+      linhas.push({ row: r, cod, municipio: String(sh.value(L(cMun) + r) ?? '').trim(), posto: sh.value('D' + r),
+        tarifas: cTar.map(c => { const x = sh.get(L(c) + r); return { col: c, ref: L(c) + r, valor: x ? num(x.v) : null, formula: x && x.f }; }) });
+    }
+    // por município: tarifas distintas em uso (só as digitadas podem ser trocadas)
+    const porMun = new Map();
+    for (const l of linhas) {
+      if (!porMun.has(l.municipio)) porMun.set(l.municipio, { municipio: l.municipio, linhas: [], tarifas: cTar.map(() => new Set()) });
+      const g = porMun.get(l.municipio); g.linhas.push(l);
+      l.tarifas.forEach((t, i) => { if (t.valor != null && t.valor !== 0) g.tarifas[i].add(t.valor); });
+    }
+    return { sheet: sh, hdr, cMun, cTar, cPass, nomesTar: cTar.map(c => String(sh.value(L(c) + hdr) ?? '').trim()), linhas,
+      municipios: [...porMun.values()].map(g => ({ municipio: g.municipio, postos: g.linhas.length, tarifas: g.tarifas.map(s => [...s].sort((a, b) => a - b)) })).sort((a, b) => a.municipio.localeCompare(b.municipio)) };
+  }
+
+  function lerJornadas(wb) {
+    const sh = aba(wb, 'Cadastro Contratação'); if (!sh) return null;
+    sh._load();
+    let hdr = null, cJ = null, cP = null, cM = null;
+    for (let r = 1; r <= 10 && !hdr; r++) for (let c = 1; c <= 30; c++) {
+      const h = norm(sh.value(L(c) + r));
+      if (h.startsWith('jornada')) { hdr = r; cJ = c; }
+    }
+    if (!hdr) return null;
+    for (let c = 1; c <= 30; c++) { const h = norm(sh.value(L(c) + hdr)); if (h.startsWith('posto de trabalho')) cP = c; if (h === 'municipio') cM = c; }
+    const linhas = []; let vaz = 0;
+    for (let r = hdr + 1; r < hdr + 400 && vaz < 4; r++) {
+      const cod = num(sh.value('A' + r)); if (cod == null) { vaz++; continue; } vaz = 0;
+      const cj = sh.get(L(cJ) + r);
+      linhas.push({ row: r, cod, jornada: String(sh.value(L(cJ) + r) ?? '').trim(), jornadaFormula: cj && cj.f, refJ: L(cJ) + r,
+        posto: cP ? String(sh.value(L(cP) + r) ?? '').trim() : '', refP: cP ? L(cP) + r : null, municipio: cM ? sh.value(L(cM) + r) : '' });
+    }
+    return { sheet: sh, hdr, linhas, jornadas: [...new Set(linhas.map(l => l.jornada).filter(Boolean))].sort() };
+  }
+
+  // Módulo 1 (composição da remuneração): rubricas por posto, para excluir uma parcela que não é paga
+  // (ex.: DSR de horista quando o empregado é mensalista). Fica a fórmula, multiplicada por zero, como a equipe faz.
+  const NAO_RUBRICA = /^(cod\.? cargo|tipo de servico|municipio|posto de trabalho|total|remuneracao|subtotal|%)/;
+  function lerModulo1(wb) {
+    const sh = aba(wb, 'Módulo1'); if (!sh) return null; sh._load();
+    let hdr = null, cCod = null;
+    for (let r = 1; r <= 12 && !hdr; r++) for (let c = 1; c <= 30; c++) if (/^cod\.? cargo/.test(norm(sh.value(L(c) + r)))) { hdr = r; cCod = c; }
+    if (!hdr) return null;
+    const cols = [];
+    for (let c = cCod + 1; c <= 60; c++) { const h = String(sh.value(L(c) + hdr) ?? '').trim(); if (!h) continue; if (NAO_RUBRICA.test(norm(h)) && !/^% /.test(norm(h)) || /^total/.test(norm(h))) continue; cols.push({ c, nome: h.replace(/\s+/g, ' ') }); }
+    const cPosto = (() => { for (let c = 1; c <= 30; c++) if (/^posto de trabalho/.test(norm(sh.value(L(c) + hdr)))) return c; })();
+    const cMun = (() => { for (let c = 1; c <= 30; c++) if (/^municipio/.test(norm(sh.value(L(c) + hdr)))) return c; })();
+    const linhas = []; let vaz = 0;
+    for (let r = hdr + 1; r < hdr + 500 && vaz < 4; r++) {
+      const cod = num(sh.value(L(cCod) + r)); if (cod == null) { vaz++; continue; } vaz = 0;
+      const v = {}; for (const k of cols) { const x = num(sh.value(L(k.c) + r)); if (x) v[k.nome] = x; }
+      linhas.push({ row: r, cod, posto: cPosto ? sh.value(L(cPosto) + r) : '', municipio: cMun ? sh.value(L(cMun) + r) : '', v });
+    }
+    // só rubricas com valor em algum posto
+    const usadas = cols.filter(k => linhas.some(l => Math.abs(l.v[k.nome] || 0) > 1.5));   // percentuais e quantidades ficam de fora
+    return { sheet: sh, hdr, cols: usadas, linhas };
+  }
+
+  function analisar(wb, m) {
+    const res = RP.lerResumo(wb);
+    return { tributos: lerTributos(wb), transporte: lerTransporte(wb), jornadas: lerJornadas(wb), modulo1: lerModulo1(wb), salarioMinimo: res && res.salarioMinimo };
+  }
+
+  // ---------------------------------------------------------------- validação e aplicação
+  const vazio = x => x === '' || x == null;
+  // dados.revisao = { rat, fap, pis, cofins, salarioMinimo, iss: [{municipio, col, aliquota, legislacao}],
+  //                   vt: [{municipio, tarifas: [t1, t2]}], jornada: [{cod, nova, renomear}], trocarLiteral }
+  function itens(R) {
+    const n = [];
+    for (const k of ['rat', 'fap', 'pis', 'cofins', 'salarioMinimo']) if (!vazio(R[k])) n.push(k);
+    if ((R.iss || []).length) n.push('iss'); if ((R.vt || []).length) n.push('vt'); if ((R.jornada || []).length) n.push('jornada'); if ((R.rubricas || []).length) n.push('rubricas');
+    return n;
+  }
+  function validar(m, dados, wb) {
+    const erros = [], avisos = [], R = dados.revisao || {};
+    const A = wb ? analisar(wb, m) : null;
+    if (!itens(R).length) erros.push('Revisões: informe ao menos um item a revisar.');
+    for (const [k, nome, max] of [['rat', 'RAT', 0.03], ['fap', 'FAP', 2], ['pis', 'PIS', 0.0165], ['cofins', 'COFINS', 0.076]]) {
+      if (vazio(R[k])) continue;
+      if (!(+R[k] >= 0)) erros.push(`${nome}: valor inválido.`);
+      else if (+R[k] > max) avisos.push(`${nome}: ${R[k]} acima do usual (máximo esperado ${max}).`);
+      if (A && !(A.tributos && A.tributos.campos[k])) erros.push(`${nome}: não achei a célula na aba "Cadastro Tributos".`);
+    }
+    if (!vazio(R.fap) && (+R.fap < 0.5 || +R.fap > 2)) avisos.push('FAP fora da faixa legal (0,5 a 2,0).');
+    for (const i of R.iss || []) {
+      if (!(+i.aliquota >= 0)) erros.push(`ISS de ${i.municipio}: alíquota inválida.`);
+      else if (+i.aliquota > 0.05 || (+i.aliquota > 0 && +i.aliquota < 0.02)) avisos.push(`ISS de ${i.municipio}: ${(i.aliquota * 100).toFixed(2)}% fora da faixa legal de 2% a 5%.`);
+    }
+    for (const v of R.vt || []) for (const t of v.tarifas || []) if (!vazio(t) && !(+t >= 0)) erros.push(`VT de ${v.municipio}: tarifa inválida.`);
+    if (!vazio(R.salarioMinimo) && !(+R.salarioMinimo > 0)) erros.push('Salário mínimo inválido.');
+    for (const j of R.jornada || []) if (!String(j.nova || '').trim()) erros.push(`Jornada do código ${j.cod}: informe a jornada nova.`);
+    if ((R.rubricas || []).length) { const M1 = lerModulo1(wb); if (!M1) erros.push('Não achei o Módulo 1 para excluir rubricas.'); else for (const x of R.rubricas) { const l = M1.linhas.find(l => l.cod === +x.cod); if (!l) erros.push(`Código ${x.cod} não está no Módulo 1.`); else if (!M1.cols.some(k => k.nome === x.rubrica)) erros.push(`Rubrica "${x.rubrica}" não encontrada no Módulo 1.`); } }
+    return { erros, avisos, analise: A };
+  }
+
+  function aplicar(wb, m, dados) {
+    const R = dados.revisao || {}, log = [], A = analisar(wb, m);
+    const T = A.tributos;
+    const pct = v => (v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 4 }) + '%';
+    for (const [k, nome, fmt] of [['rat', 'RAT', pct], ['fap', 'FAP', v => String(v).replace('.', ',')], ['pis', 'PIS', pct], ['cofins', 'COFINS', pct]]) {
+      if (vazio(R[k])) continue;
+      const c = T && T.campos[k]; if (!c) continue;
+      T.sheet.set(c.ref, +R[k]);
+      log.push(`Cadastro Tributos!${c.ref} (${nome}): ${c.valor == null ? '—' : fmt(c.valor)} → ${fmt(+R[k])}${c.formula ? ` (era a fórmula =${c.formula}; passou a valor digitado)` : ''}.`);
+    }
+    if (!vazio(R.salarioMinimo) && A.salarioMinimo) {
+      const s = A.salarioMinimo, rs = RP.lerResumo(wb).sheet;
+      if (s.formula) log.push(`Resumo CCT!${s.ref}: o salário mínimo é fórmula; mantido.`);
+      else if (+R.salarioMinimo !== s.valor) { rs.set(s.ref, +R.salarioMinimo); log.push(`Resumo CCT!${s.ref}: salário mínimo ${s.valor} → ${+R.salarioMinimo}.`); }
+    }
+    if ((R.iss || []).length && T && T.iss) {
+      for (const i of R.iss) {
+        const l = T.iss.linhas.find(x => norm(x.municipio) === norm(i.municipio));
+        if (!l) { log.push(`ISS: município ${i.municipio} não está na tabela da aba "Cadastro Tributos"; nada alterado.`); continue; }
+        for (const a of l.aliquotas) {
+          if (i.col != null && a.col !== +i.col) continue;
+          if (a.valor === +i.aliquota) continue;
+          T.sheet.set(a.ref, +i.aliquota);
+          const serv = (T.iss.servicos.find(s => s.col === a.col) || {}).nome || '';
+          log.push(`Cadastro Tributos!${a.ref} (ISS ${l.municipio}${serv && T.iss.servicos.length > 1 ? ' – ' + serv : ''}): ${a.valor == null ? '—' : pct(a.valor)} → ${pct(+i.aliquota)}.`);
+        }
+        if (!vazio(i.legislacao) && l.refLeg) { T.sheet.set(l.refLeg, String(i.legislacao)); log.push(`Cadastro Tributos!${l.refLeg}: legislação do ISS de ${l.municipio} → "${i.legislacao}".`); }
+      }
+    }
+    if ((R.vt || []).length && A.transporte) {
+      const tr = A.transporte;
+      for (const v of R.vt) {
+        const ls = tr.linhas.filter(l => norm(l.municipio) === norm(v.municipio));
+        let n = 0; const formulas = [];
+        for (const l of ls) l.tarifas.forEach((t, i) => {
+          const nova = v.tarifas && v.tarifas[i]; if (vazio(nova)) return;
+          if (t.formula) { formulas.push(t.ref); return; }
+          if (!t.valor && v.somenteUsadas !== false) return;          // posto sem VT continua sem
+          if (t.valor === +nova) return;
+          tr.sheet.set(t.ref, +nova); n++;
+        });
+        const nomes = (v.tarifas || []).map((t, i) => vazio(t) ? null : `${tr.nomesTar.length > 1 ? (i + 1) + 'ª tarifa ' : 'tarifa '}R$ ${(+t).toFixed(2).replace('.', ',')}`).filter(Boolean);
+        log.push(`Cadastro Transporte (${v.municipio}): ${nomes.join(', ')} em ${n} célula(s)${formulas.length ? `; ${formulas.length} célula(s) com fórmula mantidas (${formulas.slice(0, 4).join(', ')})` : ''}.`);
+      }
+    }
+    // custo de VT digitado no lugar da fórmula não acompanharia a tarifa nem o salário novos
+    if ((R.vt || []).length || !vazio(R.salarioMinimo)) log.push(...RP.restaurarDigitadas(wb));
+    if ((R.jornada || []).length && A.jornadas) {
+      const J = A.jornadas, trocas = new Map(), nomes = new Map();
+      for (const j of R.jornada) {
+        const l = J.linhas.find(x => x.cod === +j.cod); if (!l) continue;
+        const nova = String(j.nova).trim(); if (nova === l.jornada) continue;
+        if (l.jornadaFormula) { log.push(`Cadastro Contratação!${l.refJ}: a jornada é fórmula; mantida.`); continue; }
+        J.sheet.set(l.refJ, nova);
+        let txt = `Cadastro Contratação!${l.refJ} (código ${l.cod} – ${l.posto}, ${l.municipio}): jornada "${l.jornada}" → "${nova}"`;
+        if (j.renomear !== false && l.refP) {
+          const hA = (l.jornada.match(/\d+/) || [])[0], hN = (nova.match(/\d+/) || [])[0];
+          if (hA && hN && new RegExp(`\\b${hA}h\\b`).test(l.posto)) { const p2 = l.posto.replace(new RegExp(`\\b${hA}h\\b`), hN + 'h'); J.sheet.set(l.refP, p2); txt += `; posto "${l.posto}" → "${p2}"`; if (!nomes.has(l.posto)) nomes.set(l.posto, new Set()); nomes.get(l.posto).add(p2); }
+        }
+        log.push(txt + '.');
+        trocas.set(l.jornada, nova);
+      }
+      // o nome do posto também aparece fora da Cadastro Contratação (rótulos da Cadastro Insumos, SOMASE por nome no Módulo 5…):
+      // troca onde o nome antigo não for mais usado por nenhum posto
+      const usados = new Set(J.linhas.filter(l => !R.jornada.some(j => +j.cod === l.cod)).map(l => l.posto));
+      for (const [velho, novos] of nomes) {
+        if (novos.size !== 1 || usados.has(velho)) { log.push(`Nome "${velho}" mantido fora da Cadastro Contratação: ainda é usado por outro posto.`); continue; }
+        const novo = [...novos][0]; let nc = 0, nf = 0; const onde = new Set();
+        for (const sh of wb.sheets) {
+          if (sh === J.sheet || sh.name === 'Execução Robô') continue;
+          for (const ref of sh.refs()) {
+            const c = sh.get(ref); if (!c) continue;
+            if (c.f && c.f.includes(`"${velho}"`)) { sh.setFormula(ref, c.f.split(`"${velho}"`).join(`"${novo}"`)); nf++; onde.add(sh.name); }
+            else if (!c.f && typeof c.v === 'string' && c.v.trim() === velho) { sh.set(ref, novo); nc++; onde.add(sh.name); }
+          }
+        }
+        if (nc || nf) log.push(`Nome "${velho}" → "${novo}" também em ${nc} rótulo(s) e ${nf} fórmula(s) (${[...onde].join(', ')}).`);
+      }
+      // fórmulas que tratam a jornada antiga como a jornada integral (ex.: IF(E5="44 horas"; cesta cheia; proporcional))
+      if (R.trocarLiteral !== false && trocas.size) {
+        const restantes = new Set(J.linhas.map(l => (trocas.has(l.jornada) && R.jornada.some(j => +j.cod === l.cod)) ? null : l.jornada).filter(Boolean));
+        for (const [antiga, nova] of trocas) {
+          if (restantes.has(antiga)) { log.push(`Fórmulas com "${antiga}" mantidas: ainda há postos com essa jornada.`); continue; }
+          let n = 0; const onde = new Set();
+          for (const sh of wb.sheets) for (const ref of sh.refs()) {
+            const c = sh.get(ref); if (!c || !c.f || !c.f.includes(`"${antiga}"`)) continue;
+            sh.setFormula(ref, c.f.split(`"${antiga}"`).join(`"${nova}"`)); n++; onde.add(sh.name);
+          }
+          if (n) log.push(`${n} fórmula(s) que comparavam a jornada com "${antiga}" passaram a comparar com "${nova}" (${[...onde].join(', ')}).`);
+        }
+      }
+    }
+    if ((R.rubricas || []).length) {
+      const M1 = lerModulo1(wb);
+      for (const x of R.rubricas) {
+        const l = M1.linhas.find(l => l.cod === +x.cod), k = M1.cols.find(k => k.nome === x.rubrica); if (!l || !k) continue;
+        const ref = L(k.c) + l.row, cel = M1.sheet.get(ref), antes = l.v[k.nome] || 0;
+        if (cel && cel.f) { if (!/\*0$/.test(cel.f)) M1.sheet.setFormula(ref, `${cel.f}*0`); } else M1.sheet.set(ref, 0);
+        log.push(`Módulo 1, código ${l.cod} (${l.posto} – ${l.municipio}): "${k.nome}" excluída (era R$ ${antes.toFixed(2).replace('.', ',')}; a fórmula foi mantida, multiplicada por zero).`);
+      }
+    }
+    return { log };
+  }
+
+  function motivo(dados) {
+    const R = dados.revisao || {}, p = [];
+    if (!vazio(R.rat) || !vazio(R.fap)) p.push([!vazio(R.rat) && 'RAT', !vazio(R.fap) && 'FAP'].filter(Boolean).join('/'));
+    if (!vazio(R.pis) || !vazio(R.cofins)) p.push('PIS/COFINS');
+    if ((R.iss || []).length) p.push('ISSQN ' + [...new Set(R.iss.map(i => i.municipio))].join(', '));
+    if ((R.vt || []).length) p.push('VT ' + [...new Set(R.vt.map(i => i.municipio))].join(', '));
+    if (!vazio(R.salarioMinimo)) p.push('salário mínimo');
+    if ((R.jornada || []).length) p.push('jornada de trabalho');
+    if ((R.rubricas || []).length) p.push([...new Set(R.rubricas.map(x => x.rubrica.replace(/\s+$/, '')))].join(', ') + ' (Módulo 1)');
+    return p.length ? 'Revisão ' + p.join(', ') : '';
+  }
+
+  const REV = { analisar, validar, aplicar, motivo, lerTributos, lerTransporte, lerJornadas, lerModulo1 };
+  if (isNode) module.exports = REV; else root.RPC_REVISOES = REV;
+})(this);
+</script>
+<script>/* Robô Planilha de Custos — reajuste de insumos (Módulo 5) pelo índice acumulado (IPCA/IBGE, em regra).
+   Como a equipe faz: o fator de cada reajuste fica numa linha no alto da "Cadastro Insumos" ("IPCA julho/25 a junho/2026 | 1,0464 | 24º TA")
+   e o valor unitário reajustado de cada item é o valor do contrato vezes os fatores acumulados (=C10*$B$1*$B$2*$B$3*$B$4).
+   Planilha que ainda não tem esse quadro passa a ter: o valor digitado vira =valor*$B$n. */
+(function (root) {
+  'use strict';
+  const isNode = typeof module !== 'undefined' && module.exports;
+  const X = isNode ? require('./xlsx.js') : root.RPC_XLSX;
+  const num = v => (typeof v === 'number' && isFinite(v)) ? v : null;
+  const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const L = c => X.colLet(c);
+  const aba = (wb, nome) => wb.sheets.find(s => norm(s.name) === norm(nome));
+  const RE_INDICE = /ipca|inpc|igp|indice|reajuste/;
+
+  function analisar(wb) {
+    const sh = aba(wb, 'Cadastro Insumos'); if (!sh) return { ok: false, motivo: 'Não achei a aba "Cadastro Insumos".' };
+    sh._load();
+    // fatores já aplicados (linhas no alto: rótulo do índice, fator, TA)
+    const fatores = [];
+    for (let r = 1; r <= 12; r++) {
+      const a = norm(sh.value('A' + r)), b = num(sh.value('B' + r));
+      if (RE_INDICE.test(a) && b != null && b > 0.8 && b < 1.6) fatores.push({ row: r, rotulo: String(sh.value('A' + r)).trim(), fator: b, ta: sh.value('C' + r) });
+    }
+    // colunas de valor unitário (com a irmã "reajustado", quando houver)
+    const alvos = []; const vistos = new Set();
+    let ultima = 0;
+    for (const ref of sh.refs()) { const r = +ref.replace(/^[A-Z]+/, ''); if (r > ultima) ultima = r; }
+    for (let r = 1; r <= Math.min(ultima, 400); r++) for (let c = 1; c <= 40; c++) {
+      const h = norm(sh.value(L(c) + r));
+      if (!/^valor unitario/.test(h) || /reajustad/.test(h)) continue;
+      let alvo = c;
+      for (let c2 = c + 1; c2 <= c + 2; c2++) if (/valor unitario reajustad/.test(norm(sh.value(L(c2) + r)))) alvo = c2;
+      const k = L(alvo) + '@' + r; if (vistos.has(k)) continue; vistos.add(k);
+      const itens = []; let vaz = 0;
+      for (let rr = r + 1; rr <= Math.min(ultima, r + 200) && vaz < 2; rr++) {
+        const desc = String(sh.value(L(Math.max(1, c - 2)) + rr) ?? sh.value(L(c - 1) + rr) ?? '').trim();
+        const cel = sh.get(L(alvo) + rr), base = sh.get(L(c) + rr);
+        if ((!cel || (cel.v == null && !cel.f)) && (!base || base.v == null)) { vaz++; continue; }
+        if (/^total|^custo medio|^vida util|^quantidade/.test(norm(desc))) break;
+        vaz = 0;
+        itens.push({ row: rr, ref: L(alvo) + rr, refBase: L(c) + rr, valor: cel ? num(cel.v) : null, formula: cel && cel.f, base: base ? num(base.v) : null });
+      }
+      if (itens.length) alvos.push({ hdrRow: r, col: c, alvo, titulo: String(sh.value(L(c) + r)).trim(), itens });
+    }
+    // onde entra a linha do novo fator: logo abaixo do último (se vazia) ou numa linha vazia do alto; senão, no fim da aba
+    const vazia = r => ['A', 'B', 'C', 'D'].every(c => { const x = sh.get(c + r); return !x || (x.v == null && !x.f); });
+    let linhaNova = null;
+    if (fatores.length && vazia(fatores[fatores.length - 1].row + 1)) linhaNova = fatores[fatores.length - 1].row + 1;
+    if (!linhaNova && !fatores.length) for (let r = 1; r <= 3 && !linhaNova; r++) if (vazia(r)) linhaNova = r;
+    if (!linhaNova) linhaNova = ultima + 2;
+    return { ok: true, sheet: sh, fatores, alvos, linhaNova, acumulado: fatores.reduce((a, f) => a * f.fator, 1) };
+  }
+
+  function validar(m, dados, wb) {
+    const erros = [], avisos = [], I = dados.insumos || {};
+    const A = wb ? analisar(wb) : null;
+    if (A && !A.ok) erros.push(A.motivo);
+    const f = fatorDe(I);
+    if (!(f > 0)) erros.push('Reajuste de insumos: informe o percentual do índice (ex.: 4,641330%).');
+    else if (f > 1.2 || f < 0.9) avisos.push(`Reajuste de insumos: ${((f - 1) * 100).toFixed(4)}% parece fora do normal para 12 meses.`);
+    if (!String(I.rotulo || '').trim()) erros.push('Reajuste de insumos: informe o período do índice (ex.: IPCA julho/25 a junho/2026).');
+    if (A && A.ok && !A.alvos.length) erros.push('Reajuste de insumos: não achei colunas de "Valor Unitário" na aba "Cadastro Insumos".');
+    return { erros, avisos, analise: A };
+  }
+  const fatorDe = I => I.percentual != null && I.percentual !== '' ? 1 + (+I.percentual) / 100 : +I.fator;
+
+  function aplicar(wb, m, dados) {
+    const I = dados.insumos || {}, log = [], A = analisar(wb);
+    const sh = A.sheet, f = fatorDe(I), r = A.linhaNova, refF = `$B$${r}`;
+    sh.set('A' + r, String(I.rotulo).trim()); sh.set('B' + r, f); if (I.ta) sh.set('C' + r, String(I.ta));
+    log.push(`Cadastro Insumos, linha ${r}: "${String(I.rotulo).trim()}" com fator ${f.toLocaleString('pt-BR', { maximumFractionDigits: 7 })} (${((f - 1) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 6 })}%)${A.fatores.length ? `, depois dos ${A.fatores.length} fator(es) já aplicados (acumulado ${A.acumulado.toFixed(7).replace('.', ',')} → ${(A.acumulado * f).toFixed(7).replace('.', ',')})` : ''}.`);
+    const refsFat = A.fatores.map(x => x.row);
+    let nCadeia = 0, nValor = 0; const mantidos = [];
+    for (const g of A.alvos) for (const it of g.itens) {
+      if (it.formula) {
+        // fórmula com a cadeia de fatores: acrescenta o novo depois do último
+        const re = new RegExp(`\\$B\\$(${refsFat.join('|') || 'x'})(?!\\d)`, 'g');
+        let ult = -1, mm; while ((mm = re.exec(it.formula))) ult = mm.index + mm[0].length;
+        if (ult < 0) { mantidos.push(it.ref); continue; }
+        sh.setFormula(it.ref, it.formula.slice(0, ult) + '*' + refF + it.formula.slice(ult)); nCadeia++;
+      } else if (it.valor != null && it.valor !== 0) {
+        sh.setFormula(it.ref, `${+it.valor.toPrecision(15)}*${refF}`); nValor++;
+      }
+    }
+    // demais fórmulas da aba que multiplicam pelos fatores (ex.: =ROUND((I41*$B$3);2) em equipamentos): entra o novo fator também
+    const feitos = new Set(A.alvos.flatMap(g => g.itens.map(i => i.ref)));
+    if (refsFat.length) {
+      const re0 = new RegExp(`\\$B\\$(${refsFat.join('|')})(?!\\d)`);
+      for (const ref of sh.refs()) {
+        if (feitos.has(ref)) continue;
+        const c = sh.get(ref); if (!c || !c.f || !re0.test(c.f) || c.f.includes(refF)) continue;
+        if (/^B\d+$/.test(ref) || refsFat.includes(+ref.replace(/^[A-Z]+/, ''))) continue;   // a própria tabela de fatores
+        const re = new RegExp(re0.source, 'g'); let ult = -1, mm; while ((mm = re.exec(c.f))) ult = mm.index + mm[0].length;
+        sh.setFormula(ref, c.f.slice(0, ult) + '*' + refF + c.f.slice(ult)); nCadeia++;
+      }
+    }
+    if (nCadeia) log.push(`Cadastro Insumos: ${nCadeia} valor(es) unitário(s) reajustado(s) passaram a multiplicar também ${refF}.`);
+    if (nValor) log.push(`Cadastro Insumos: ${nValor} valor(es) unitário(s) digitado(s) passaram a ser =valor×${refF} (o valor anterior fica visível na fórmula).`);
+    if (mantidos.length) log.push(`Cadastro Insumos: ${mantidos.length} valor(es) unitário(s) com fórmula sem os fatores de reajuste ficaram como estavam (${mantidos.slice(0, 6).join(', ')}); confira se devem ser reajustados.`);
+    // Módulo 5 com insumo digitado (sem ligação com a Cadastro Insumos): reajusta pelo mesmo fator
+    const m5 = aba(wb, 'Módulo5') || aba(wb, 'Módulo 5');
+    if (m5) {
+      m5._load(); let hdr = null; const cols = [];
+      for (let rr = 1; rr <= 10 && !hdr; rr++) for (let c = 1; c <= 20; c++) if (/^uniformes?$/.test(norm(m5.value(L(c) + rr)))) hdr = rr;
+      if (hdr) {
+        for (let c = 1; c <= 20; c++) if (/^(uniformes?|materiais|equipamentos|epis?|outros)/.test(norm(m5.value(L(c) + hdr)))) cols.push(c);
+        let n = 0, vaz = 0;
+        for (let rr = hdr + 1; rr < hdr + 300 && vaz < 3; rr++) {
+          if (num(m5.value('B' + rr)) == null && num(m5.value('A' + rr)) == null) { vaz++; continue; } vaz = 0;
+          for (const c of cols) { const x = m5.get(L(c) + rr); if (x && x.f == null && num(x.v)) { m5.setFormula(L(c) + rr, `ROUND(${+x.v.toPrecision(15)}*'${sh.name}'!${refF},2)`); n++; } }
+        }
+        if (n) log.push(`${m5.name}: ${n} valor(es) de insumo digitado(s) passaram a =ROUND(valor×fator;2), reajustados pelo mesmo índice.`);
+      }
+    }
+    return { log };
+  }
+
+  function motivo(dados) {
+    const I = dados.insumos || {};
+    return `Reajuste de Insumos${I.rotulo ? ' (' + String(I.rotulo).trim() + ')' : ''}`;
+  }
+
+  const INS = { analisar, validar, aplicar, motivo, fatorDe };
+  if (isNode) module.exports = INS; else root.RPC_INSUMOS = INS;
+})(this);
+</script>
+<script>/* Robô Planilha de Custos — prorrogação contratual.
+   Duas coisas, como a equipe faz:
+   1) custos não renováveis: as estimativas da "Cadastro Estimativas" (aviso prévio, ausências legais, licenças, doença…)
+      passam a seguir as ocorrências do último período informadas pela gestão, sem passar do que estava estimado;
+   2) PIS/COFINS: percentual médio efetivo dos 12 meses (contribuição devida ÷ faturamento, média simples).
+   O robô monta duas abas de demonstrativo ("Prorrogação – Estimativas" e "Prorrogação – PIS-COFINS") com as contas em
+   fórmula, e as células da Cadastro Estimativas e da Cadastro Tributos passam a apontar para elas. */
+(function (root) {
+  'use strict';
+  const isNode = typeof module !== 'undefined' && module.exports;
+  const X = isNode ? require('./xlsx.js') : root.RPC_XLSX;
+  const num = v => (typeof v === 'number' && isFinite(v)) ? v : null;
+  const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const L = c => X.colLet(c);
+  const aba = (wb, nome) => wb.sheets.find(s => norm(s.name) === norm(nome));
+  const ABA_EST = 'Prorrogação – Estimativas', ABA_PC = 'Prorrogação – PIS-COFINS';
+
+  // itens da Cadastro Estimativas (Anexo VII da IN 05/2017): como reconhecer a coluna e como recalcular
+  const ITENS = [
+    { k: '3A', re: /^3a\b/, nome: 'Aviso prévio indenizado', unid: '% anual', ocorr: 'demissões', regra: 'ocorrencia-pct' },
+    { k: '3D', re: /^3d\b/, nome: 'Aviso prévio trabalhado', unid: '% anual', ocorr: 'avisos trabalhados', regra: 'aviso-trabalhado' },
+    { k: '4.1B', re: /^4\.1 ?b\b/, nome: 'Ausências legais', unid: 'dias/ano', ocorr: 'dias', regra: 'dias' },
+    { k: '4.1C', re: /^4\.1 ?c\b/, nome: 'Licença-paternidade', unid: '% anual', ocorr: 'dias', regra: 'houve' },
+    { k: '4.1D', re: /^4\.1 ?d\b/, nome: 'Acidente de trabalho', unid: '% anual', ocorr: 'dias', regra: 'houve' },
+    { k: '4.1E', re: /^4\.1 ?e\b/, nome: 'Afastamento maternidade', unid: '% anual', ocorr: 'dias', regra: 'houve' },
+    { k: '4.1F', re: /^4\.1 ?f\b/, nome: 'Ausência por doença', unid: 'dias/ano', ocorr: 'dias', regra: 'dias' },
+  ];
+  // tipos de ocorrência do relatório da gestão → item
+  const TIPOS = [
+    [/paternidade/, '4.1C'], [/maternidade|gestante/, '4.1E'],
+    [/n[aã]o decorrente|doen[cç]a/, '4.1F'], [/acidente/, '4.1D'],
+    [/aus[eê]ncias? legai|falta legal|abono/, '4.1B'],
+    [/aviso.*trabalhado/, '3D'], [/aviso.*indeniz|demiss|dispensa|rescis/, '3A'],
+  ];
+  const itemDoTipo = t => { const n = norm(t); for (const [re, k] of TIPOS) if (re.test(n)) return k; return null; };
+
+  function lerEstimativas(wb) {
+    const sh = aba(wb, 'Cadastro Estimativas'); if (!sh) return null;
+    sh._load();
+    let hdr = null;
+    for (let r = 1; r <= 10 && !hdr; r++) if (/^cod\.? cargo/.test(norm(sh.value('A' + r)))) hdr = r;
+    if (!hdr) return null;
+    const cols = {}; let cPosto = null, cMun = null;
+    for (let c = 1; c <= 30; c++) {
+      const h = norm(sh.value(L(c) + hdr));
+      if (h.startsWith('posto de trabalho')) cPosto = c;
+      if (h === 'municipio') cMun = c;
+      for (const it of ITENS) if (cols[it.k] == null && it.re.test(h)) cols[it.k] = c;
+    }
+    // 4.1E: com "% proporção mulheres" e "% estimativa anual" na linha de baixo, o percentual é a segunda coluna
+    let cMulheres = null;
+    if (cols['4.1E'] != null && /propor/.test(norm(sh.value(L(cols['4.1E']) + (hdr + 1))))) {
+      cMulheres = cols['4.1E'];
+      if (/estimativa/.test(norm(sh.value(L(cols['4.1E'] + 1) + (hdr + 1))))) cols['4.1E'] = cols['4.1E'] + 1;
+    }
+    const linhas = []; let vaz = 0;
+    for (let r = hdr + 1; r < hdr + 400 && vaz < 4; r++) {
+      const cod = num(sh.value('A' + r)); if (cod == null) { vaz++; continue; } vaz = 0;
+      const v = {}, f = {};
+      for (const [k, c] of Object.entries(cols)) { const x = sh.get(L(c) + r); v[k] = x ? num(x.v) : null; f[k] = x && x.f; }
+      linhas.push({ row: r, cod, posto: cPosto ? String(sh.value(L(cPosto) + r) ?? '').trim() : '', municipio: cMun ? String(sh.value(L(cMun) + r) ?? '').trim() : '', v, f });
+    }
+    return { sheet: sh, hdr, cols, cMulheres, linhas, itens: ITENS.filter(it => cols[it.k] != null) };
+  }
+
+  function lerPisCofins(wb) {
+    const sh = aba(wb, 'Cadastro Tributos'); if (!sh) return null; sh._load();
+    let p = null, c = null, rRat = null;
+    for (let r = 1; r <= 6; r++) for (let cc = 1; cc <= 10; cc++) {
+      const h = norm(sh.value(L(cc) + r));
+      if (/(^|\s)pis$|c\.1 pis/.test(h)) p = cc; if (/cofins$/.test(h)) c = cc; if (h === 'rat') rRat = r;
+    }
+    const lv = rRat ? rRat + 1 : 4;
+    const cel = cc => cc == null ? null : { ref: L(cc) + lv, valor: num(sh.value(L(cc) + lv)), formula: (sh.get(L(cc) + lv) || {}).f };
+    return { sheet: sh, pis: cel(p), cofins: cel(c) };
+  }
+
+  function analisar(wb, m) {
+    const E = lerEstimativas(wb);
+    const qtd = new Map((m && m.postos || []).map(p => [p.cod, p.qtd]));
+    if (E) for (const l of E.linhas) l.qtd = qtd.get(l.cod);
+    return { estimativas: E, piscofins: lerPisCofins(wb) };
+  }
+
+  // relatório de ocorrências (linhas: posto, cidade, tipo, dias) → por código de posto e item
+  function agruparOcorrencias(E, linhas) {
+    const porCod = {}, semPosto = [], semTipo = [];
+    const chave = (p, mu) => norm(p).replace(/\s*\(.*?\)\s*/g, ' ').replace(/[^a-z0-9%+ ]/g, '').replace(/\s+/g, ' ').trim() + '|' + norm(mu);
+    const idx = new Map();
+    for (const l of E.linhas) { const k = chave(l.posto, l.municipio); if (!idx.has(k)) idx.set(k, []); idx.get(k).push(l.cod); }
+    for (const o of linhas) {
+      const it = itemDoTipo(o.tipo); if (!it) { semTipo.push(o); continue; }
+      let cods = o.cod != null ? [+o.cod] : idx.get(chave(o.posto, o.cidade));
+      if (!cods || !cods.length) { semPosto.push(o); continue; }
+      const cod = cods[0];
+      porCod[cod] = porCod[cod] || {};
+      const q = it === '3A' || it === '3D' ? 1 : (+o.dias || 0);
+      porCod[cod][it] = (porCod[cod][it] || 0) + q;
+    }
+    return { porCod, semPosto, semTipo };
+  }
+
+  // leitura de uma tabela de ocorrências colada do Excel ou lida de planilha: acha as colunas pelo cabeçalho
+  function lerTabelaOcorrencias(linhas) {
+    let h = -1, col = {};
+    for (let i = 0; i < Math.min(linhas.length, 15) && h < 0; i++) {
+      const r = linhas[i].map(norm);
+      const ci = (re) => r.findIndex(x => re.test(x));
+      const p = ci(/^posto/), t = ci(/tipo de ocorr|^ocorrencia|^tipo$/);
+      if (p >= 0 && t >= 0) { h = i; col = { posto: p, cidade: ci(/^cidade|^municipio|^localidade/), tipo: t, dias: ci(/^dias|dias uteis|quantidade de dias/), cod: ci(/^cod/) }; }
+    }
+    if (h < 0) return { erro: 'Não achei o cabeçalho (preciso das colunas "Posto de trabalho" e "Tipo de ocorrência").', linhas: [] };
+    const out = [];
+    for (const r of linhas.slice(h + 1)) {
+      const g = k => col[k] >= 0 ? r[col[k]] : null;
+      if (!g('posto') || !g('tipo')) continue;
+      out.push({ posto: String(g('posto')).trim(), cidade: String(g('cidade') ?? '').trim(), tipo: String(g('tipo')).trim(), dias: num(+String(g('dias') ?? '').replace(',', '.')) ?? 0, cod: g('cod') });
+    }
+    return { linhas: out };
+  }
+
+  // nova estimativa de um item
+  function novaEstimativa(it, vig, oc, qtd, opc) {
+    if (vig == null) return null;
+    oc = +oc || 0;
+    switch (it.regra) {
+      case 'dias': return Math.min(oc, vig);
+      case 'houve': return oc >= 1 ? vig : 0;
+      case 'ocorrencia-pct': return oc >= 1 ? Math.min(qtd ? oc / qtd : vig, vig) : 0;
+      case 'aviso-trabalhado': {
+        const modo = opc.avisoTrabalhado || 'auto';
+        if (modo === 'manter') return vig;
+        if (modo === 'zerar') return 0;
+        if (modo === 'ocorrencias') return oc >= 1 ? Math.min(qtd ? oc / qtd : vig, vig) : 0;
+        if (modo === '10%') return Math.round(vig * 0.1 * 1e6) / 1e6;
+        return vig >= 0.2 ? Math.round(vig * 0.1 * 1e6) / 1e6 : vig;          // auto: 1ª prorrogação reduz a 10%; depois mantém
+      }
+    }
+    return vig;
+  }
+
+  function validar(m, dados, wb) {
+    const erros = [], avisos = [], P = dados.prorrogacao || {};
+    const A = wb ? analisar(wb, m) : null;
+    const usaEst = P.estimativas !== false, usaPC = P.pisCofins !== false;
+    if (!usaEst && !usaPC) erros.push('Prorrogação: marque os custos não renováveis, o PIS/COFINS ou os dois.');
+    if (usaEst && A && !A.estimativas) erros.push('Prorrogação: não achei a aba "Cadastro Estimativas" com a coluna "Cód. Cargo".');
+    if (usaPC) {
+      const meses = (P.meses || []).filter(x => +x.faturamento > 0);
+      if (meses.length !== 12) erros.push(`Prorrogação: informe os 12 meses de faturamento, contribuição e crédito de PIS e COFINS (há ${meses.length}).`);
+      for (const x of meses) {
+        if (!(+x.pisApurada >= 0) || !(+x.cofinsApurada >= 0)) erros.push(`PIS/COFINS de ${x.mes}: contribuição apurada inválida.`);
+        if (+x.pisCredito > +x.pisApurada || +x.cofinsCredito > +x.cofinsApurada) avisos.push(`PIS/COFINS de ${x.mes}: crédito maior que a contribuição apurada.`);
+      }
+      if (A && !(A.piscofins && A.piscofins.pis && A.piscofins.cofins)) erros.push('Prorrogação: não achei as células de PIS e COFINS na aba "Cadastro Tributos".');
+    }
+    if (usaEst && A && A.estimativas) {
+      const g = agruparOcorrencias(A.estimativas, P.ocorrencias || []);
+      if (g.semPosto.length) avisos.push(`${g.semPosto.length} ocorrência(s) sem posto correspondente na planilha (${[...new Set(g.semPosto.map(o => o.posto + ' – ' + o.cidade))].slice(0, 4).join('; ')}). Ajuste o posto ou informe o código.`);
+      if (g.semTipo.length) avisos.push(`${g.semTipo.length} ocorrência(s) de tipo não reconhecido (${[...new Set(g.semTipo.map(o => o.tipo))].slice(0, 4).join('; ')}); não entram no cálculo.`);
+      if (!(P.ocorrencias || []).length && !Object.keys(P.manual || {}).length) avisos.push('Nenhuma ocorrência informada: as estimativas de ausências e licenças vão a zero, e o aviso prévio segue a regra escolhida.');
+    }
+    return { erros, avisos, analise: A };
+  }
+
+  function aplicar(wb, m, dados) {
+    const P = dados.prorrogacao || {}, log = [], A = analisar(wb, m);
+    const usaEst = P.estimativas !== false, usaPC = P.pisCofins !== false;
+    if (usaEst && A.estimativas) {
+      const E = A.estimativas, g = agruparOcorrencias(E, P.ocorrencias || []);
+      const oc = (cod, k) => { const man = P.manual && P.manual[cod] && P.manual[cod][k]; return man != null && man !== '' ? +man : ((g.porCod[cod] || {})[k] || 0); };
+      // aba de demonstrativo: por posto, para cada item: vigente | ocorrências | nova (com a regra em fórmula)
+      const its = E.itens;
+      const cab1 = ['Cód.', 'Posto de trabalho', 'Município', 'Qtde empregados'], cab2 = ['', '', '', ''];
+      for (const it of its) { cab1.push(`${it.k} – ${it.nome}`, '', ''); cab2.push(`Vigente (${it.unid})`, `Ocorrências (${it.ocorr})`, `Prorrogação (${it.unid})`); }
+      const linhas = [[`Apuração das estimativas para a prorrogação (custos não renováveis)${P.periodo ? ' – ocorrências de ' + P.periodo : ''}`], [], cab1, cab2];
+      const r0 = linhas.length + 1;
+      E.linhas.forEach(l => { const row = [l.cod, l.posto, l.municipio, l.qtd ?? '']; for (const it of its) row.push(l.v[it.k] ?? 0, oc(l.cod, it.k), null); linhas.push(row); });
+      let nomeEst = ABA_EST, nn = 2; while (wb.sheet(nomeEst)) nomeEst = `${ABA_EST} (${nn++})`;
+      const ws = wb.addSheet(nomeEst, linhas, [8, 38, 22, 10, ...its.flatMap(() => [12, 12, 12])]);
+      const modo = P.avisoTrabalhado || 'auto';
+      E.linhas.forEach((l, i) => {
+        const r = r0 + i;
+        its.forEach((it, j) => {
+          const cV = L(5 + j * 3), cO = L(6 + j * 3), cN = L(7 + j * 3), V = cV + r, O = cO + r, Q = 'D' + r;
+          let f;
+          if (it.regra === 'dias') f = `MIN(${O},${V})`;
+          else if (it.regra === 'houve') f = `IF(${O}>=1,${V},0)`;
+          else if (it.regra === 'ocorrencia-pct' || (it.regra === 'aviso-trabalhado' && modo === 'ocorrencias')) f = `IF(${O}>=1,MIN(IF(N(${Q})>0,${O}/${Q},${V}),${V}),0)`;
+          else if (modo === 'manter') f = V;
+          else if (modo === 'zerar') f = '0';
+          else if (modo === '10%') f = `ROUND(${V}*10%,6)`;
+          else f = `IF(${V}>=0.2,ROUND(${V}*10%,6),${V})`;
+          ws.setFormula(cN + r, f);
+          const nv = novaEstimativa(it, l.v[it.k], oc(l.cod, it.k), l.qtd, P);
+          // Cadastro Estimativas aponta para a nova estimativa
+          E.sheet.setFormula(L(E.cols[it.k]) + l.row, `'${nomeEst}'!${cN}${r}`);
+          l.nova = l.nova || {}; l.nova[it.k] = nv;
+        });
+      });
+      const mud = E.linhas.filter(l => its.some(it => (l.nova[it.k] ?? 0) !== (l.v[it.k] ?? 0)));
+      log.push(`Aba "${nomeEst}": vigente, ocorrências e nova estimativa de ${its.length} item(ns) para ${E.linhas.length} posto(s); a Cadastro Estimativas passou a apontar para ela.`);
+      log.push(`Regras: dias de ausência (4.1B, 4.1F) = o menor entre as ocorrências e o vigente; licenças e acidente (4.1C, 4.1D, 4.1E) = mantém o vigente só se houve ocorrência; aviso prévio indenizado (3A) = demissões ÷ empregados, limitado ao vigente; aviso prévio trabalhado (3D) = ${{ auto: '10% do vigente na 1ª prorrogação (vigente ≥ 20%), senão mantido', '10%': '10% do vigente', manter: 'mantido', zerar: 'zerado', ocorrencias: 'pelas ocorrências' }[modo]}.`);
+      for (const l of mud.slice(0, 60)) log.push(`Código ${l.cod} (${l.posto} – ${l.municipio}): ` + its.filter(it => (l.nova[it.k] ?? 0) !== (l.v[it.k] ?? 0)).map(it => `${it.k} ${fmt(l.v[it.k])} → ${fmt(l.nova[it.k])}`).join('; ') + '.');
+      if (mud.length > 60) log.push(`… e mais ${mud.length - 60} posto(s).`);
+    }
+    if (usaPC && A.piscofins) {
+      const meses = (P.meses || []).filter(x => +x.faturamento > 0);
+      const linhas = [['Apuração do percentual médio efetivo de recolhimento de PIS e de COFINS (últimos 12 meses)'], []];
+      const bloco = (nome, kA, kC) => {
+        linhas.push([`${nome}`], ['Mês', 'Faturamento mensal (A)', 'Contribuição apurada (B)', 'Crédito descontado (C)', 'Contribuição devida (D = B − C)', 'Percentual efetivo (E = D ÷ A)']);
+        const ini = linhas.length + 1;
+        for (const x of meses) linhas.push([String(x.mes), +x.faturamento, +x[kA], +x[kC] || 0, null, null]);
+        const fim = linhas.length;
+        linhas.push(['Percentual médio do período', null, null, null, null, null]);
+        const rMed = linhas.length; linhas.push([]);
+        return { ini, fim, rMed };
+      };
+      const bP = bloco('PIS', 'pisApurada', 'pisCredito'), bC = bloco('COFINS', 'cofinsApurada', 'cofinsCredito');
+      let nomePC = ABA_PC, np = 2; while (wb.sheet(nomePC)) nomePC = `${ABA_PC} (${np++})`;
+      const ws = wb.addSheet(nomePC, linhas, [26, 20, 20, 20, 22, 20]);
+      for (const b of [bP, bC]) {
+        for (let r = b.ini; r <= b.fim; r++) { ws.setFormula('E' + r, `C${r}-D${r}`); ws.setFormula('F' + r, `ROUND(IF(B${r}<>0,E${r}/B${r},0),4)`); }
+        ws.setFormula('F' + b.rMed, `ROUND(SUM(F${b.ini}:F${b.fim})/${b.fim - b.ini + 1},4)`);
+      }
+      const T = A.piscofins;
+      const media = b => { let s = 0; for (const x of meses) { const k = b === bP ? ['pisApurada', 'pisCredito'] : ['cofinsApurada', 'cofinsCredito']; s += Math.round(((+x[k[0]]) - (+x[k[1]] || 0)) / (+x.faturamento) * 1e4) / 1e4; } return Math.round(s / meses.length * 1e4) / 1e4; };
+      T.sheet.setFormula(T.pis.ref, `'${nomePC}'!F${bP.rMed}`); T.sheet.setFormula(T.cofins.ref, `'${nomePC}'!F${bC.rMed}`);
+      log.push(`Aba "${nomePC}": 12 meses de ${meses[0].mes} a ${meses[meses.length - 1].mes}. PIS ${pct(T.pis.valor)} → ${pct(media(bP))}; COFINS ${pct(T.cofins.valor)} → ${pct(media(bC))} (Cadastro Tributos!${T.pis.ref} e ${T.cofins.ref} apontam para a média).`);
+    }
+    return { log };
+  }
+  const fmt = v => v == null ? '—' : (Math.abs(v) < 1 && v !== 0 ? (v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 4 }) + '%' : String(v).replace('.', ','));
+  const pct = v => v == null ? '—' : (v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2, minimumFractionDigits: 2 }) + '%';
+
+  function motivo(dados) {
+    const P = dados.prorrogacao || {}, p = [];
+    if (P.estimativas !== false) p.push('ajuste dos custos não renováveis');
+    if (P.pisCofins !== false) p.push('ajuste dos percentuais médios de PIS e COFINS');
+    return 'Prorrogação contratual' + (p.length ? ' com ' + p.join(' e ') : '');
+  }
+
+  const PRO = { analisar, validar, aplicar, motivo, ITENS, itemDoTipo, agruparOcorrencias, lerTabelaOcorrencias, novaEstimativa, lerEstimativas, ABA_EST, ABA_PC };
+  if (isNode) module.exports = PRO; else root.RPC_PRORROGACAO = PRO;
+})(this);
+</script>
+<script>/* Robô Planilha de Custos — leitura da CCT (texto do extrato do Mediador/MTE) e sugestão do preenchimento da repactuação.
+   Lê: número e data de registro, vigência/data-base, municípios abrangidos, tabela de pisos e as cláusulas de benefícios
+   (auxílio-alimentação, cesta, assistência familiar, odontológico, seguro…). Casa cada CCT com as CCTs em uso na planilha
+   e cada cargo da planilha com uma linha da tabela de pisos. Tudo vem como sugestão, com a cláusula de origem, para validar. */
+(function (root) {
+  'use strict';
+  const isNode = typeof module !== 'undefined' && module.exports;
+  const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const reais = s => +String(s).replace(/\./g, '').replace(',', '.');
+  const MESES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const iso = (d, m, a) => `${a}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const titulo = s => String(s).toLowerCase().replace(/(^|\s)(\p{L})/gu, (x, a, b) => a + b.toUpperCase());
+
+  // benefícios: campo da planilha ← título da cláusula
+  const BENEF = [
+    ['va', /alimenta|refeic|ticket|vale.?refei/],
+    ['cesta', /cesta/],
+    ['paf', /assistencia familiar|\bpaf\b|\bpast\b|social familiar|beneficio social|assistencia social/],
+    ['pao', /odontol/],
+    ['pqm', /qualifica|\bpqm\b/],
+    ['cap', /\bcap\b|capacita/],
+    ['seguro', /seguro de vida/],
+  ];
+
+  function limpar(texto) {
+    return String(texto).split(/\r?\n/)
+      .filter(l => !/https?:\/\/\S*mediador|^\s*\d{2}\/\d{2}\/\d{4},?\s+\d{2}:\d{2}\s+Mediador|Mediador - Extrato/i.test(l))
+      .map(l => l.replace(/\s+$/, '')).join('\n');
+  }
+
+  function ler(texto) {
+    const t = limpar(texto), tn = norm(t);
+    const out = { registro: null, dataRegistro: null, dataBase: null, vigencia: null, municipios: [], sindicatos: [], pisos: [], beneficios: {}, clausulas: [], avisos: [] };
+    // no texto lido por OCR o zero às vezes vira a letra O
+    let m = /registro no mte:?\s*([a-z]{2})\s*([\dOo]{6})\s*\/\s*(\d{4})/i.exec(t) || /\b(MG)\s*([\dO]{6})\s*\/\s*(\d{4})\b/.exec(t);
+    if (m) out.registro = (m[1] + m[2].replace(/[Oo]/g, '0') + '/' + m[3]).toUpperCase();
+    m = /data de registro no mte:?\s*(\d{2})\/(\d{2})\/(\d{4})/i.exec(t); if (m) out.dataRegistro = iso(m[1], m[2], m[3]);
+    // vigência e data-base
+    m = /vig[eê]ncia[^.]{0,200}?per[ií]odo de\s*(\d{1,2})[ºo°]?\s*de\s*([a-zç]+)\s*de\s*(\d{4})\s*a\s*(\d{1,2})[ºo°]?\s*de\s*([a-zç]+)\s*de\s*(\d{4})/i.exec(t);
+    if (m) { const mi = MESES.indexOf(norm(m[2])) + 1, mf = MESES.indexOf(norm(m[5])) + 1; if (mi && mf) out.vigencia = { inicio: iso(m[1], mi, m[3]), fim: iso(m[4], mf, m[6]) }; }
+    m = /data-?base da categoria (?:em|e)\s*(\d{1,2})[ºo°]?\s*de\s*([a-zç]+)/i.exec(t);
+    if (m) { const mb = MESES.indexOf(norm(m[2])) + 1; const ano = out.vigencia ? +out.vigencia.inicio.slice(0, 4) : null; if (mb && ano) out.dataBase = iso(1, mb, ano); }
+    if (!out.dataBase && out.vigencia) out.dataBase = out.vigencia.inicio;
+    // sindicatos (cabeçalho)
+    for (const x of t.matchAll(/^\s*(SIND[A-ZÁÉÍÓÚÂÊÔÃÕÇ .,\-/]{8,}?)\s*,\s*CNPJ/gm)) out.sindicatos.push(x[1].replace(/\s+/g, ' ').trim());
+    // cláusulas
+    const re = /^\s*CL[ÁA]USULA\s+([A-ZÁÉÍÓÚÂÊÔÃÕÇ ]+?)\s*[-–]\s*(.+)$/gm;
+    const pos = []; let x;
+    while ((x = re.exec(t))) pos.push({ i: x.index, fimCab: re.lastIndex, ordinal: x[1].trim(), titulo: x[2].trim() });
+    pos.forEach((p, k) => { p.texto = t.slice(p.fimCab, k + 1 < pos.length ? pos[k + 1].i : t.length); p.nome = 'Cláusula ' + titulo(p.ordinal); out.clausulas.push(p); });
+    // abrangência: "Xxxx/MG"
+    const abr = out.clausulas.find(c => /abrang/i.test(c.titulo));
+    if (abr) out.municipios = [...new Set([...abr.texto.replace(/\n/g, ' ').matchAll(/([A-ZÁÉÍÓÚÂÊÔÃÕÇ][\p{L}' .-]{1,40}?)\/MG/gu)].map(y => y[1].replace(/^(e|em|a)\s+/i, '').trim()))];
+    // pisos: linhas "cargo .... R$ 1.234,56" nas cláusulas de piso/salário
+    for (const c of out.clausulas.filter(c => /piso|salari|remunera/i.test(c.titulo) && !/adicional|reajuste|pagamento|antecipa/i.test(c.titulo))) {
+      for (const linha of c.texto.split('\n')) {
+        if (/^\s*PAR[ÁA]GRAFO/i.test(linha)) break;
+        const y = /^\s*(?:\d{1,3}[\s.)-]+|[a-z]\)\s*)?([^\d\s][^R$]{2,120}?)\s*[.…_:\-–]*\s*R\$\s*([\d.]+,\d{2})/.exec(linha);
+        if (!y) continue;
+        const cargo = y[1].replace(/[.…_:\-–\s]+$/, '').trim();
+        if (cargo.length < 3 || /^(a partir|o valor|de r\$|no valor)/i.test(cargo)) continue;
+        out.pisos.push({ cargo, valor: reais(y[2]), clausula: c.nome, tituloClausula: c.titulo });
+      }
+    }
+    // benefícios
+    for (const c of out.clausulas) {
+      const tn2 = norm(c.titulo);
+      const b = BENEF.find(([, r]) => r.test(tn2)); if (!b) continue;
+      const k = b[0]; if (out.beneficios[k]) continue;
+      const corpo = c.texto.replace(/\n/g, ' ');
+      const vals = [...corpo.matchAll(/R\$\s*([\d.]+,\d{2})/g)].map(y => ({ v: reais(y[1]), i: y.index }));
+      let valor = null;
+      if (k === 'va') { const d = vals.find(v => /dia|diari/.test(norm(corpo.slice(v.i, v.i + 160)))); valor = (d || vals[0] || {}).v ?? null; }
+      else if (k === 'seguro') { const d = vals.find(v => v.v < 50 && /mensal|por empregado|premio|custo/.test(norm(corpo.slice(Math.max(0, v.i - 160), v.i + 160)))); valor = d ? d.v : null; }
+      else valor = (vals[0] || {}).v ?? null;
+      let desconto = null;
+      if (k === 'va') { const d = /descont[^%]{0,160}?(\d{1,2}(?:,\d+)?)\s*%/i.exec(corpo); if (d) desconto = +d[1].replace(',', '.') / 100; }
+      const cn = norm(corpo.slice(0, 600));
+      const todos = /a todos os (seus )?(empregados|trabalhadores)/.test(cn) && !/municipios? de|nos municipios|que trabalham n/.test(cn);
+      const hm = /(?:igual ou superior a|m[ií]nima de|m[ií]nimo de)\s*(\d{3})\s*(?:\([^)]*\)\s*)?horas/i.exec(corpo);
+      out.beneficios[k] = { valor, desconto, todos, horasMin: hm ? +hm[1] : null, clausula: c.nome, titulo: c.titulo, trecho: corpo.trim().slice(0, 260) };
+    }
+    if (!out.registro) out.avisos.push('Não achei o número de registro no MTE.');
+    if (!out.pisos.length) out.avisos.push('Não achei a tabela de pisos salariais.');
+    out.textoInicio = t.slice(0, 1200);
+    out.legivel = out.clausulas.length >= 3 && (!!out.registro || out.pisos.length > 0);
+    return out;
+  }
+
+  // ---------------------------------------------------------------- casamento com a planilha
+  const PARE = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'ou', 'em', 'a', 'o', 'com', 'para', 'na', 'no']);
+  const tokensPosto = s => norm(s).replace(/\(.*?\)/g, ' ').replace(/\d+\s*h\b|\d+x\d+|\d+\s*horas?|\d+\s*%|insalubridade|\bgaf\b|diurno|noturno|\bsocial\b|\blibras\b/g, ' ')
+    .split(/[^a-z]+/).filter(w => w.length > 1 && !PARE.has(w));
+  function casarCargo(posto, pisos, antigo) {
+    const tp = tokensPosto(posto); if (!tp.length) return null;
+    let melhor = null;
+    for (const p of pisos) {
+      const tc = tokensPosto(p.cargo); if (!tc.length) continue;
+      const inter = tp.filter(w => tc.includes(w)).length;
+      let sc = inter / tp.length * 0.7 + inter / tc.length * 0.3;
+      if (antigo) { const r = p.valor / antigo; if (r < 0.97 || r > 1.6) sc -= 0.5; else sc += 0.05; }
+      if (!melhor || sc > melhor.sc) melhor = { ...p, sc };
+    }
+    return melhor && melhor.sc >= 0.55 ? melhor : null;
+  }
+  const numMun = s => norm(s).replace(/\bgov\.?\s/, 'governador ').replace(/\bsta\.?\s/, 'santa ').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const partesMun = s => String(s ?? '').split(/,|;|\/| e (?=[A-ZÁÉÍÓÚ])/).map(numMun).filter(x => x.length > 2);
+
+  // A = análise da repactuação (repac.analisar); ccts = lista de ler()
+  function sugerir(A, ccts) {
+    const usadas = new Set(), res = [];
+    A.grupos.forEach((G, gi) => {
+      let melhor = null;
+      ccts.forEach((c, ci) => {
+        let sc = 0;
+        const muns = new Set(c.municipios.map(numMun));
+        const gm = [...new Set(G.linhas.flatMap(u => partesMun(u.linha.municipio)))];
+        if (muns.size && gm.length) { const f = gm.filter(x => muns.has(x)).length / gm.length; if (f === 0) return; sc += f * 3 + 0.3 / Math.log10(10 + muns.size); }
+        const cas = G.linhas.filter(u => casarCargo(u.linha.posto, c.pisos, u.linha.valores.piso)).length;
+        sc += Math.max(cas / G.linhas.length, c.pisos.length < 15 ? 0.5 : 0) * 1.5;   // tabela de pisos mal lida (imagem) não derruba a CCT
+        if (G.sindicato && c.sindicatos.some(s => norm(s).includes(norm(G.sindicato).slice(0, 12)))) sc += 0.5;
+        if (G.registro && c.registro && norm(G.registro) === norm(c.registro)) sc -= 3;      // é a CCT atual, não a nova
+        if (!melhor || sc > melhor.sc) melhor = { ci, sc, cas, fMun: muns.size && gm.length ? gm.filter(x => muns.has(x)).length / gm.length : null };
+      });
+      if (!melhor || melhor.sc < 1.2 || usadas.has(gi)) { res.push({ gi, cct: null }); return; }
+      const c = ccts[melhor.ci];
+      const valores = {}, origem = {}, avisos = [];
+      if (c.ocr) avisos.push('Esta CCT é imagem e foi lida por reconhecimento de texto: confira cada valor com o PDF.');
+      for (const u of G.linhas) {
+        const v = {}, o = {};
+        const p = casarCargo(u.linha.posto, c.pisos, u.linha.valores.piso);
+        if (p) {
+          const ant = u.linha.valores.piso, r = ant ? p.valor / ant : 1;
+          if (r < 0.95 || r > 1.6) avisos.push(`${u.linha.posto}: o piso lido (R$ ${p.valor.toFixed(2).replace('.', ',')}) ficou muito longe do atual; não preenchi, digite à mão.`);
+          else { v.piso = p.valor; o.piso = `${p.clausula}: "${p.cargo}" R$ ${p.valor.toFixed(2).replace('.', ',')}`; }
+        }
+        for (const [k] of BENEF) {
+          const b = c.beneficios[k]; if (!b || b.valor == null) continue;
+          // benefício que a planilha não paga para o cargo fica como está, a não ser que a CCT o dê a todos os empregados
+          const novoBen = !u.linha.valores[k];
+          if (novoBen && !(b.todos && k in (A.cad.val || {}))) continue;
+          v[k] = b.valor; o[k] = `${b.clausula}: R$ ${b.valor.toFixed(2).replace('.', ',')}${novoBen ? ' (benefício que a planilha ainda não tinha para este cargo)' : ''}`;
+          if (k === 'va' && b.desconto != null) { v.desc_va = b.desconto; o.desc_va = `${b.clausula}: desconto de até ${(b.desconto * 100).toLocaleString('pt-BR')}%`; }
+        }
+        valores[u.linha.cod] = v; origem[u.linha.cod] = o;
+      }
+      const bva = c.beneficios.va;
+      if (bva && bva.horasMin) { const curtos = G.linhas.flatMap(u => u.postos || []).filter(p => /\b(1\d|2\d|30|36)\s*h\b/i.test(p.posto) && !/12x36/i.test(p.posto));
+        if (curtos.length) avisos.push(`O auxílio-alimentação desta CCT (${bva.clausula}) depende de jornada mensal de ${bva.horasMin} horas ou mais; confira se continuam com direito os postos ${curtos.map(p => p.cod + ' (' + p.posto + ' – ' + p.municipio + ')').join(', ')} (campo S/N do auxílio na planilha do posto).`); }
+      const clausulas = {};
+      const pc = c.pisos[0]; if (pc) clausulas.piso = pc.clausula;
+      for (const [k] of BENEF) if (c.beneficios[k]) clausulas[k] = c.beneficios[k].clausula;
+      if (melhor.fMun != null && melhor.fMun < 1) avisos.push('Só parte dos municípios do grupo aparece na abrangência desta CCT; confira se é a convenção certa.');
+      if (melhor.cas < G.linhas.length) avisos.push(`${G.linhas.length - melhor.cas} cargo(s) sem piso encontrado na tabela: preencha à mão.`);
+      res.push({ gi, cct: melhor.ci, score: melhor.sc, cargosCasados: melhor.cas, avisos, novo: { registro: c.registro || '', dataBase: c.dataBase || '', dataReg: c.dataRegistro || '', clausulas }, valores, origem });
+    });
+    return res;
+  }
+
+  // ---------------------------------------------------------------- PDF no navegador (pdf.js e, se for imagem, OCR), carregados só quando usados
+  const CDN_PDF = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/', CDN_OCR = 'https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.1/tesseract.min.js';
+  const carregados = {};
+  function script(src) {
+    return carregados[src] = carregados[src] || new Promise((ok, erro) => {
+      const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { delete carregados[src]; erro(new Error('Não consegui baixar o leitor de PDF (' + src.split('/').slice(-2).join('/') + '). Verifique a internet.')); };
+      document.head.appendChild(s);
+    });
+  }
+  async function pdfjs() { if (!root.pdfjsLib) await script(CDN_PDF + 'pdf.min.js'); root.pdfjsLib.GlobalWorkerOptions.workerSrc = CDN_PDF + 'pdf.worker.min.js'; return root.pdfjsLib; }
+  function linhasTexto(items) {
+    const its = items.filter(i => String(i.str || '').trim()).map(i => ({ s: i.str, x: i.transform[4], y: i.transform[5], w: i.width || 0, h: Math.abs(i.transform[3]) || 8 }));
+    its.sort((a, b) => (b.y - a.y) || (a.x - b.x));
+    const linhas = [];
+    for (const it of its) { let l = linhas[linhas.length - 1]; if (!l || Math.abs(l.y - it.y) > Math.max(2.5, it.h * 0.4)) { l = { y: it.y, its: [] }; linhas.push(l); } l.its.push(it); }
+    return linhas.map(l => { l.its.sort((a, b) => a.x - b.x); let t = '', fim = null; for (const i of l.its) { if (fim != null) { const gap = i.x - fim; t += gap > i.h * 1.5 ? '    ' : gap > i.h * 0.15 && !/\s$/.test(t) && !/^\s/.test(i.s) ? ' ' : ''; } t += i.s; fim = i.x + i.w; } return t; }).join('\n');
+  }
+  const legivel = t => { const n = (norm(t).match(/\b(de|da|do|que|para|com|empregados|empresas)\b/g) || []).length; return t.length > 500 && n / (t.length / 1000) >= 8; };
+  // progresso(texto, fração)
+  async function lerPDF(arquivo, progresso = () => {}) {
+    const lib = await pdfjs();
+    const doc = await lib.getDocument({ data: new Uint8Array(await arquivo.arrayBuffer()) }).promise;
+    let texto = '';
+    for (let p = 1; p <= doc.numPages; p++) { const pg = await doc.getPage(p); texto += linhasTexto((await pg.getTextContent()).items) + '\n'; progresso(`Lendo o texto: página ${p} de ${doc.numPages}`, p / doc.numPages * 0.2); }
+    let r = ler(texto); r.paginas = doc.numPages; r.ocr = false;
+    if (legivel(texto) && r.legivel) return r;
+    // imagem ou fonte embaralhada: reconhecimento de texto página a página
+    progresso('O PDF é imagem: preparando o reconhecimento de texto (só na primeira vez demora mais)…', 0.22);
+    if (!root.Tesseract) await script(CDN_OCR);
+    const worker = await root.Tesseract.createWorker('por');
+    try {
+      let ocr = '';
+      for (let p = 1; p <= doc.numPages; p++) {
+        progresso(`Reconhecendo o texto: página ${p} de ${doc.numPages}`, 0.25 + 0.75 * (p - 1) / doc.numPages);
+        const pg = await doc.getPage(p), vp = pg.getViewport({ scale: 2.5 });
+        const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+        await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+        const { data } = await worker.recognize(cv);
+        ocr += data.text + '\n';
+        cv.width = cv.height = 0;
+      }
+      r = ler(ocr); r.paginas = doc.numPages; r.ocr = true;
+      return r;
+    } finally { try { await worker.terminate(); } catch (_) {} }
+  }
+
+  const CCT = { ler, sugerir, casarCargo, tokensPosto, lerPDF, linhasTexto, legivel };
+  if (isNode) module.exports = CCT; else root.RPC_CCT = CCT;
+})(this);
+</script>
+<script>/* Robô Planilha de Custos — inclusão do reembolso-creche (Decreto nº 12.174/2024 e IN Seges/MGI nº 147/2026).
+   Estimativa mensal por posto = empregados × valor de referência por dependente × percentual de incidência,
+   mais custos indiretos, lucro e tributos do próprio posto (mesmos percentuais do Módulo 6).
+   O valor dos postos não muda: o custo do benefício entra numa aba própria e na Totalizadora, entre o
+   subtotal dos postos e o total do contrato. */
+(function (root) {
+  'use strict';
+  const isNode = typeof module !== 'undefined' && module.exports;
+  const X = isNode ? require('./xlsx.js') : root.RPC_XLSX;
+  const E = isNode ? require('./estrutura.js') : root.RPC_ESTRUTURA;
+  const num = v => (typeof v === 'number' && isFinite(v)) ? v : null;
+  const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const L = c => X.colLet(c);
+  const aba = (wb, nome) => wb.sheets.find(s => norm(s.name) === norm(nome));
+  const ABA = 'Reembolso Creche';
+  const VALOR_REF = 526.64, PERCENTUAL = 0.2;   // IN Seges/MGI nº 147/2026, Anexos I e II
+
+  // Módulo 6: colunas por cabeçalho
+  function lerModulo6(wb) {
+    const sh = aba(wb, 'Módulo6'); if (!sh) return null; sh._load();
+    let hdr = null; const col = {};
+    for (let r = 1; r <= 12 && !hdr; r++) for (let c = 1; c <= 30; c++) if (/^cod\.? cargo/.test(norm(sh.value(L(c) + r)))) { hdr = r; col.cod = c; }
+    if (!hdr) return null;
+    const ids = { tipo: /^tipo de servico/, mun: /^municipio/, posto: /^posto de trabalho/, ci: /^% custos indiretos/, lucro: /^% lucro/, iss: /^% issqn/, pis: /pis$/, cofins: /cofins$/ };
+    for (let c = 1; c <= 40; c++) { const h = norm(sh.value(L(c) + hdr)); for (const [k, re] of Object.entries(ids)) if (col[k] == null && re.test(h)) col[k] = c; }
+    // % de PIS e COFINS ficam na linha de cima do cabeçalho, sobre as colunas de valor
+    const pctPis = col.pis ? (() => { for (let r = hdr + 1; r >= 1; r--) { const v = num(sh.value(L(col.pis) + r)); if (v != null && v < 0.2) return { ref: `$${L(col.pis)}$${r}`, valor: v }; } return null; })() : null;
+    const pctCof = col.cofins ? (() => { for (let r = hdr + 1; r >= 1; r--) { const v = num(sh.value(L(col.cofins) + r)); if (v != null && v < 0.2) return { ref: `$${L(col.cofins)}$${r}`, valor: v }; } return null; })() : null;
+    const linhas = []; let vaz = 0;
+    for (let r = hdr + 1; r < hdr + 500 && vaz < 4; r++) { const cod = num(sh.value(L(col.cod) + r)); if (cod == null) { vaz++; continue; } vaz = 0; linhas.push({ row: r, cod, ci: num(sh.value(L(col.ci) + r)), lucro: num(sh.value(L(col.lucro) + r)), iss: num(sh.value(L(col.iss) + r)) }); }
+    return { sheet: sh, hdr, col, pctPis, pctCof, linhas, ultima: linhas.length ? linhas[linhas.length - 1].row : hdr };
+  }
+
+  // Cadastro Contratação: coluna da quantidade de empregados
+  function lerQtdEmpregados(wb) {
+    const sh = aba(wb, 'Cadastro Contratação'); if (!sh) return null; sh._load();
+    for (let r = 1; r <= 10; r++) {
+      let cQ = null, cCod = null, cImed = null;
+      for (let c = 1; c <= 30; c++) {
+        const h = norm(sh.value(L(c) + r));
+        if (/^cod\.? cargo/.test(h)) cCod = c;
+        if (/^qtde?\.? (de )?empregados/.test(h) && !/por posto/.test(h)) cQ = c;
+        if (/^imediata\s*qtde?\.? (de )?empregados/.test(h)) cImed = c;   // contrato com postos de implantação futura: conta só os de agora
+      }
+      if (cImed) cQ = cImed;
+      if (cQ && cCod) { const mapa = new Map(); for (let rr = r + 1; rr < r + 500; rr++) { const cod = num(sh.value(L(cCod) + rr)); if (cod == null) continue; mapa.set(cod, { ref: `'${sh.name}'!${L(cQ)}${rr}`, valor: num(sh.value(L(cQ) + rr)) }); } return mapa; }
+    }
+    return null;
+  }
+
+  function lerTotalizadora(wb) {
+    const sh = aba(wb, 'Totalizadora'); if (!sh) return null; sh._load();
+    for (let r = 20; r <= 400; r++) for (let c = 1; c <= 6; c++) {
+      const t = norm(sh.value(L(c) + r));
+      if (t === 'total discriminado' || t === 'subtotal discriminado') {
+        const cols = []; for (let cc = c + 1; cc <= 20; cc++) { const x = sh.get(L(cc) + r); if (x && x.f && /^SUM\(/i.test(x.f)) cols.push(cc); }
+        return { sheet: sh, row: r, colRot: c, cols, jaTem: t === 'subtotal discriminado' };
+      }
+    }
+    return null;
+  }
+
+  function analisar(wb, m) {
+    const M6 = lerModulo6(wb), Q = lerQtdEmpregados(wb), T = lerTotalizadora(wb);
+    if (!M6) return { ok: false, motivo: 'Não achei a aba "Módulo6" com o cabeçalho "Cod. Cargo".' };
+    const postos = (m.postos || []).map(p => { const q = Q && Q.get(p.cod); const l6 = M6.linhas.find(l => l.cod === p.cod); return { cod: p.cod, posto: p.posto, municipio: p.municipio, tipo: p.tipo, empregados: q && q.valor != null ? q.valor : (p.qtd || 0) * (p.empPorPosto || 1), refQtd: q && q.ref, l6 }; });
+    return { ok: true, M6, T, postos, existe: !!aba(wb, ABA), empregados: postos.reduce((s, p) => s + (p.empregados || 0), 0) };
+  }
+
+  // custo estimado (mesma conta da aba), para mostrar na tela
+  function estimar(A, dados) {
+    const C = dados.creche || {}, v = +C.valor || VALOR_REF, pct = C.percentual != null && C.percentual !== '' ? +C.percentual : PERCENTUAL;
+    const pis = A.M6.pctPis ? A.M6.pctPis.valor : 0, cof = A.M6.pctCof ? A.M6.pctCof.valor : 0;
+    const r2 = x => Math.round(x * 100 + 1e-9) / 100;
+    let prov = 0, total = 0;
+    const linhas = A.postos.map(p => {
+      const emp = C.empregados && C.empregados[p.cod] != null && C.empregados[p.cod] !== '' ? +C.empregados[p.cod] : (p.empregados || 0);
+      const unit = Math.max(0, v - (C.semelhante && +C.semelhante[p.cod] || 0));
+      const J = r2(emp * r2(unit * pct)), ci = p.l6 ? p.l6.ci || 0 : 0, lu = p.l6 ? p.l6.lucro || 0 : 0, iss = p.l6 ? p.l6.iss || 0 : 0;
+      const Lc = r2(J * ci), N = r2((J + Lc) * lu), O = J + Lc + N, P = pis + cof + iss;
+      const U = Lc + N + r2(O / (1 - P) * pis) + r2(O / (1 - P) * cof) + r2(O / (1 - P) * iss);
+      prov += J; total += J + U;
+      return { cod: p.cod, emp, unit, J, V: J + U };
+    });
+    return { linhas, provisao: prov, total, valor: v, percentual: pct };
+  }
+
+  function validar(m, dados, wb) {
+    const erros = [], avisos = [], A = analisar(wb, m);
+    if (!A.ok) { erros.push(A.motivo); return { erros, avisos }; }
+    const C = dados.creche || {};
+    if (C.valor !== undefined && C.valor !== '' && !(+C.valor > 0)) erros.push('Reembolso-creche: informe o valor de referência por dependente.');
+    if (C.percentual !== undefined && C.percentual !== '' && !(+C.percentual > 0 && +C.percentual <= 1)) erros.push('Reembolso-creche: o percentual de incidência deve ficar entre 0% e 100%.');
+    if (A.existe) avisos.push(`A planilha já tem a aba "${ABA}": o robô cria outra ao lado e a Totalizadora passa a usar a nova.`);
+    if (!A.T) avisos.push('Não achei a linha "Total Discriminado" na Totalizadora: o custo do benefício fica só na aba própria.');
+    const semM6 = A.postos.filter(p => !p.l6); if (semM6.length) avisos.push(`${semM6.length} posto(s) sem linha no Módulo 6 (${semM6.slice(0, 5).map(p => p.cod).join(', ')}): ficam sem custos indiretos, lucro e tributos sobre o benefício.`);
+    return { erros, avisos, prev: estimar(A, dados) };
+  }
+
+  function aplicar(wb, m, dados) {
+    const C = dados.creche || {}, log = [], A = analisar(wb, m), M6 = A.M6;
+    const v = +C.valor || VALOR_REF, pct = C.percentual != null && C.percentual !== '' ? +C.percentual : PERCENTUAL;
+    let nome = ABA, n = 2; while (wb.sheet(nome)) nome = `${ABA} (${n++})`;
+    const cab = ['', 'Cód. Cargo', 'Tipo de Serviço', 'Município', 'Posto de Trabalho', 'Qtde Empregados - Contratação', 'Valor unitário do reembolso-creche (por dependente)', 'Percentual de incidência normativo', 'Provisionamento unitário', 'Provisão mensal por posto', '% Custos Indiretos', 'Custos Indiretos', '% Lucro', 'Lucro', 'Base de Cálculo Tributos', 'Percentual Total de Tributos', 'Tributos Federais - PIS', 'Tributos Federais - COFINS', '% ISSQN', 'Tributos Municipais - ISSQN', 'Total Custos Indiretos, Tributos e Lucro', 'Total Provisão Reembolso-Creche'];
+    const linhas = [[], ['', 'Reembolso-creche – estimativa mensal por posto'], [], ['', 'Custos indiretos, lucro e tributos com os percentuais do Módulo 6 de cada posto.'], [], cab, ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 'PIS', 'COFINS']];
+    const r0 = linhas.length + 1;
+    const ests = estimar(A, dados).linhas;
+    A.postos.forEach((p, i) => { const e = ests[i]; linhas.push(['', p.cod, p.tipo || '', p.municipio || '', p.posto || '', e.emp, e.unit, pct]); });
+    const rT = linhas.length + 2;
+    linhas.push([], ['', 'TOTAL']);
+    linhas.push([], ['', 'Parâmetros:'], ['', `1. Beneficiários: trabalhadora ou trabalhador alocado no contrato que tenha filho, enteado ou criança sob guarda judicial com até 5 anos e 11 meses de idade (Decreto nº 12.174/2024, art. 3º, III).`],
+      ['', `2. Valor de referência: R$ ${v.toFixed(2).replace('.', ',')} por dependente (IN Seges/MGI nº 147/2026, Anexo I).`],
+      ['', `3. Percentual de incidência na planilha: ${(pct * 100).toLocaleString('pt-BR')}% (IN Seges/MGI nº 147/2026, Anexo II). O pagamento depende da comprovação mensal do desembolso.`]);
+    const ws = wb.addSheet(nome, linhas, [2, 8, 20, 20, 40, 12, 14, 12, 14, 16, 10, 12, 10, 12, 14, 12, 12, 12, 10, 12, 16, 16]);
+    const m6 = (c, r) => `INDEX('${M6.sheet.name}'!$${L(c)}$${M6.hdr + 1}:$${L(c)}$${M6.ultima},MATCH($B${r},'${M6.sheet.name}'!$${L(M6.col.cod)}$${M6.hdr + 1}:$${L(M6.col.cod)}$${M6.ultima},0))`;
+    const pisRef = M6.pctPis ? `'${M6.sheet.name}'!${M6.pctPis.ref}` : '0', cofRef = M6.pctCof ? `'${M6.sheet.name}'!${M6.pctCof.ref}` : '0';
+    ws.setFormula('Q' + (r0 - 1), pisRef); ws.setFormula('R' + (r0 - 1), cofRef);
+    A.postos.forEach((p, i) => {
+      const r = r0 + i;
+      const manual = C.empregados && C.empregados[p.cod] != null && C.empregados[p.cod] !== '';
+      if (p.refQtd && !manual) ws.setFormula('F' + r, p.refQtd);
+      ws.setFormula('I' + r, `ROUND(G${r}*H${r},2)`);
+      ws.setFormula('J' + r, `ROUND(F${r}*I${r},2)`);
+      if (p.l6) { ws.setFormula('K' + r, m6(M6.col.ci, r)); ws.setFormula('M' + r, m6(M6.col.lucro, r)); ws.setFormula('S' + r, m6(M6.col.iss, r)); }
+      else { ws.set('K' + r, 0); ws.set('M' + r, 0); ws.set('S' + r, 0); }
+      ws.setFormula('L' + r, `ROUND(J${r}*K${r},2)`);
+      ws.setFormula('N' + r, `ROUND((J${r}+L${r})*M${r},2)`);
+      ws.setFormula('O' + r, `J${r}+L${r}+N${r}`);
+      ws.setFormula('P' + r, `$Q$${r0 - 1}+$R$${r0 - 1}+S${r}`);
+      ws.setFormula('Q' + r, `ROUND(O${r}/(1-P${r})*$Q$${r0 - 1},2)`);
+      ws.setFormula('R' + r, `ROUND(O${r}/(1-P${r})*$R$${r0 - 1},2)`);
+      ws.setFormula('T' + r, `ROUND(O${r}/(1-P${r})*S${r},2)`);
+      ws.setFormula('U' + r, `L${r}+N${r}+Q${r}+R${r}+T${r}`);
+      ws.setFormula('V' + r, `J${r}+U${r}`);
+    });
+    const rL = r0 + A.postos.length - 1;
+    for (const c of ['F', 'J', 'L', 'N', 'Q', 'R', 'T', 'U', 'V']) ws.setFormula(c + rT, `SUM(${c}${r0}:${c}${rL})`);
+    const est = estimar(A, dados);
+    log.push(`Aba "${nome}": ${A.postos.length} posto(s), ${est.linhas.reduce((s, l) => s + l.emp, 0)} empregado(s), R$ ${v.toFixed(2).replace('.', ',')} por dependente × ${(pct * 100).toLocaleString('pt-BR')}% de incidência; custos indiretos, lucro e tributos com os percentuais do Módulo 6 de cada posto.`);
+    log.push(`Custo mensal estimado do reembolso-creche: R$ ${est.total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (provisão R$ ${est.provisao.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} + custos indiretos, lucro e tributos).`);
+    // Totalizadora: subtotal dos postos, linha do benefício e total do contrato
+    const T = A.T;
+    if (T && T.cols.length) {
+      const sh = T.sheet, cMes = T.cols[1] != null ? T.cols[1] : T.cols[0], cAno = T.cols[3] != null ? T.cols[3] : T.cols[T.cols.length - 1];
+      const vazia = r => { for (let c = 1; c <= 16; c++) { const x = sh.get(L(c) + r); if (x && (x.v != null || x.f)) return false; } return true; };
+      let base = T.row;
+      if (T.jaTem) {
+        // já tem o quadro: só troca a referência da linha do benefício
+        for (let r = T.row + 1; r <= T.row + 8; r++) for (let c = 1; c <= 16; c++) { const x = sh.get(L(c) + r); if (x && x.f && /Reembolso Creche/i.test(x.f)) { sh.setFormula(L(c) + r, `'${nome}'!V${rT}`); log.push(`Totalizadora ${L(c)}${r}: custo do reembolso-creche passou a vir da aba "${nome}".`); } }
+      } else {
+        let livre = true; for (let r = base + 1; r <= base + 6; r++) if (!vazia(r)) livre = false;
+        if (!livre) { E.inserirLinhas(wb, [{ aba: sh.name, at: base + 1, n: 6, ini: base, fim: false }]); sh._load(); log.push(`Totalizadora: 6 linhas inseridas abaixo da linha ${base} para o quadro do reembolso-creche.`); }
+        const cPct = cMes - 1, cRot = cMes - 3 > T.colRot ? cMes - 3 : T.colRot + 1;
+        sh.set(L(T.colRot) + base, 'Subtotal Discriminado');
+        sh.set(L(cRot) + (base + 3), 'Reembolso-creche'); sh.set(L(cPct) + (base + 3), '% normativo'); sh.set(L(cMes) + (base + 3), 'Custo Mensal Reembolso-Creche');
+        sh.set(L(cPct) + (base + 4), pct); sh.setFormula(L(cMes) + (base + 4), `'${nome}'!V${rT}`); sh.setFormula(L(cAno) + (base + 4), `${L(cMes)}${base + 4}*12`);
+        sh.set(L(T.colRot) + (base + 6), 'Total Discriminado'); sh.setFormula(L(cMes) + (base + 6), `${L(cMes)}${base}+${L(cMes)}${base + 4}`); sh.setFormula(L(cAno) + (base + 6), `${L(cAno)}${base}+${L(cAno)}${base + 4}`);
+        log.push(`Totalizadora: a linha ${base} passou a "Subtotal Discriminado"; na linha ${base + 4} entrou o custo mensal do reembolso-creche e na ${base + 6} o "Total Discriminado" (postos + benefício).`);
+      }
+    }
+    return { log, creche: est };
+  }
+
+  function motivo(dados) {
+    return 'Revisão contratual para inclusão do benefício de reembolso-creche, previsto na Instrução Normativa Seges/MGI nº 147/2026';
+  }
+
+  const CR = { analisar, validar, aplicar, motivo, estimar, VALOR_REF, PERCENTUAL, ABA };
+  if (isNode) module.exports = CR; else root.RPC_CRECHE = CR;
+})(this);
+</script>
 <script>/* Robô Planilha de Custos — operações. Cada operação recebe a pasta, o que o leitor encontrou e as respostas,
    escreve só as entradas no lugar onde aquela planilha guarda cada dado e devolve o registro do que fez.
    As fórmulas da própria planilha fazem as contas. */
@@ -3573,7 +4612,11 @@ ${FIM}`;
   const RF = isNode ? require('./referencias.js') : root.RPC_REFERENCIAS;
   const IMP = isNode ? require('./impressao.js') : root.RPC_IMPRESSAO;
   const RP = isNode ? require('./repac.js') : root.RPC_REPAC;
-  const VERSAO = '0.6.2';
+  const RV = isNode ? require('./revisoes.js') : root.RPC_REVISOES;
+  const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
+  const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
+  const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
+  const VERSAO = '0.7.0';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -3665,7 +4708,7 @@ ${FIM}`;
   function validarAcrescimo(m, dados) {
     const prev = previaAcrescimo(m, dados.mov || {}, dados.novos);
     const erros = [], avisos = [];
-    const falta = dados._jaValidado ? [] : validarPedido(dados);
+    const falta = dados._jaValidado || dados._pedidoAparte ? [] : validarPedido(dados);
     if (falta.length) erros.push('Cadastro Pedidos: preencha ' + falta.join(', ') + '.');
     if (!dados._jaValidado) erros.push(...validarNovos(m, dados.novos));
     if (!prev.nAcr && !prev.nSup && !prev.nImpl && !dados._jaValidado) erros.push('Nenhum acréscimo, supressão, implantação ou posto novo informado.');
@@ -3745,7 +4788,7 @@ ${FIM}`;
         log.push(`Cadastro Transporte!${tr.ref('opcaoVT', r)} (código ${l.cod}): empregados com opção de VT ${antes} → ${novo}.`);
       }
     }
-    gravarPedido(m, dados, dados.motivo || motivoAutomatico(v.prev), log);
+    if (!dados._semPedido) gravarPedido(m, dados, dados.motivo || motivoAutomatico(v.prev), log);
     // rateios digitados na Cadastro Insumos
     for (const r of (m.rateios || [])) {
       if (!r.manual) continue;
@@ -3806,8 +4849,16 @@ ${FIM}`;
     const v = {};
     const log = [];
     const mAntes = m;
-    const v0 = OPERACOES[op].validar(m, dados, wb);        // prévia com a planilha original (inclui os postos novos)
-    if (v0.erros.length) throw new Error(v0.erros.join('\n'));
+    // várias operações na mesma planilha: cada uma valida com a planilha original e aplica em sequência
+    // (CCT → revisões → insumos → prorrogação → acréscimo); o Cadastro Pedidos é gravado uma vez só.
+    const ops = ordenarOps(Array.isArray(op) ? op : [op]);
+    const vals = {}, errosOps = [];
+    for (const o of ops) { if (!OPERACOES[o]) throw new Error('Operação desconhecida: ' + o); vals[o] = OPERACOES[o].validar(m, { ...dados, _pedidoAparte: true }, wb); errosOps.push(...vals[o].erros); }
+    const motivoFinal = dados.motivo || motivoCombinado(ops, dados, vals);
+    const faltaP = dados.simulacao ? [] : validarPedido({ ...dados, motivo: motivoFinal });
+    if (faltaP.length) errosOps.unshift('Cadastro Pedidos: preencha ' + faltaP.join(', ') + '.');
+    if (errosOps.length) throw new Error(errosOps.join('\n'));
+    const v0 = vals[ops[0]];
     for (const id of (extras.correcoes || [])) log.push(...M.aplicarCorrecao(wb, id).map(x => 'Correção ' + id + ' – ' + x));
     for (const it of (extras.restaurar || [])) log.push(M.restaurarFormula(wb, it.achado, it.linha));
     let mCorr = null;
@@ -3822,11 +4873,17 @@ ${FIM}`;
       m = L.ler(wb);                                        // as linhas mudaram de lugar
     }
     marca('correcoes_e_postos_novos_ms');
-    const res = OPERACOES[op].aplicar(wb, m, { ...dados, novos: [], _jaValidado: true });
+    const res = { log: [], validacao: vals.acrescimo || v0 };
+    for (const o of ops) {
+      if (ops.length > 1) log.push(`— ${OPERACOES[o].nome} —`);
+      const r = OPERACOES[o].aplicar(wb, m, { ...dados, novos: [], _jaValidado: true, _semPedido: true });
+      log.push(...r.log);
+      if (r.creche) res.creche = r.creche;
+      m = L.ler(wb);                                        // a próxima operação parte da planilha já alterada
+    }
     marca('operacao_ms');
-    if (op !== 'acrescimo') { const mm = L.ler(wb); m = mm; }
-    res.validacao = v0;
-    log.push(...res.log);
+    if (dados.simulacao) log.push('Simulação: o Cadastro Pedidos não foi alterado; o arquivo serve só para conferir valores.');
+    else gravarPedido(m, dados, motivoFinal, log);
     // aprimoramentos que não mudam valor: arquivo mais leve, fórmulas com referência direta, macros de impressão
     const apr = { ligado: extras.aprimorar !== false, referencias: extras.referencias !== false, macros: extras.macros !== false };
     marca('operacao_ms');
@@ -3853,10 +4910,11 @@ ${FIM}`;
     const mDepois = L.ler(wb);
     const resultado = quadro(mAntes, mCorr, mDepois);
     resultado.aprimoramentos = apr;
+    if (res.creche) resultado.creche = { total: res.creche.total, contrato: mDepois.valorMensal + res.creche.total };
     resultado.errosNovos = calc.errosNovos;
     // planilha de controle de acréscimos e supressões (opcional)
     let controle = null;
-    if (op === 'acrescimo' && extras.controle && extras.controle.wb) {
+    if (ops.includes('acrescimo') && extras.controle && extras.controle.wb) {
       const K = C.ler(extras.controle.wb);
       if (!K) log.push('Planilha de controle: não reconheci as abas "1- Dados" e "2- Histórico do contrato"; ela não foi alterada.');
       else {
@@ -3873,7 +4931,7 @@ ${FIM}`;
     const r2 = x => Math.round(x * 100) / 100;
     const linhas = [
       ['Execução do Robô Planilha de Custos'], [],
-      ['Versão do robô', VERSAO], ['Data e hora', new Date().toLocaleString('pt-BR')], ['Operação', OPERACOES[op].nome],
+      ['Versão do robô', VERSAO], ['Data e hora', new Date().toLocaleString('pt-BR')], ['Operação', ops.map(o => OPERACOES[o].nome).join(' + ')],
       ['Planilha de origem', dados.arquivoOrigem || ''], ['Contrato', String((m.contrato && m.contrato.numero) || '')], ['Empresa', String((m.contrato && m.contrato.empresa) || '')], [],
     ];
     linhas.push(['Valores calculados pelo robô com as fórmulas da própria planilha']);
@@ -3903,7 +4961,7 @@ ${FIM}`;
   }
   function validarRepac(m, dados, wb) {
     const erros = [], avisos = [];
-    const falta = dados._jaValidado ? [] : validarPedido({ ...dados, motivo: dados.motivo || motivoRepac(dados) });
+    const falta = dados._jaValidado || dados._pedidoAparte ? [] : validarPedido({ ...dados, motivo: dados.motivo || motivoRepac(dados) });
     if (falta.length) erros.push('Cadastro Pedidos: preencha ' + falta.join(', ') + '.');
     const A = wb ? RP.analisar(wb, m) : (dados._analise || null);
     const v = RP.validar(m, dados, A);
@@ -3913,23 +4971,33 @@ ${FIM}`;
     const r = RP.aplicar(wb, m, dados);
     const log = r.log;
     log.push(...RP.restaurarDigitadas(wb, m));
-    gravarPedido(m, dados, dados.motivo || motivoRepac(dados), log);
+    if (!dados._semPedido) gravarPedido(m, dados, dados.motivo || motivoRepac(dados), log);
     return { log, validacao: r.validacao };
   }
 
+  const ORDEM_OPS = ['repac', 'revisao', 'insumos', 'prorrogacao', 'acrescimo', 'creche'];
+  const ordenarOps = ops => [...new Set(ops)].sort((a, b) => ORDEM_OPS.indexOf(a) - ORDEM_OPS.indexOf(b));
+  function motivoCombinado(ops, dados, vals) {
+    const partes = ordenarOps(ops).map(o => o === 'acrescimo' ? motivoAutomatico((vals && vals.acrescimo && vals.acrescimo.prev) || previaAcrescimo(dados._m, dados.mov || {}, dados.novos)) : OPERACOES[o].motivo(dados)).filter(Boolean);
+    return partes.join('; ');
+  }
   const OPERACOES = {
     repac: { nome: 'Repactuação (CCT nova)', validar: validarRepac, aplicar: aplicarRepac, motivo: motivoRepac },
+    creche: { nome: 'Reembolso-creche', validar: CR.validar, aplicar: CR.aplicar, motivo: CR.motivo },
+    revisao: { nome: 'Revisão (VT, salário mínimo, tributos, jornada)', validar: RV.validar, aplicar: RV.aplicar, motivo: RV.motivo },
+    insumos: { nome: 'Reajuste de insumos', validar: IN.validar, aplicar: IN.aplicar, motivo: IN.motivo },
+    prorrogacao: { nome: 'Prorrogação contratual', validar: PR.validar, aplicar: PR.aplicar, motivo: PR.motivo },
     acrescimo: { nome: 'Acréscimo, supressão e implantação de postos', previa: previaAcrescimo, validar: validarAcrescimo, aplicar: aplicarAcrescimo, motivo: motivoAutomatico },
   };
 
-  const OPS = { VERSAO, OPERACOES, gerar, gravarPedido, brl, ehServente, formulaMov, validarPedido, CAMPOS_PEDIDO, serialDe };
+  const OPS = { VERSAO, OPERACOES, ORDEM_OPS, ordenarOps, motivoCombinado, gerar, gravarPedido, brl, ehServente, formulaMov, validarPedido, CAMPOS_PEDIDO, serialDe };
   if (isNode) module.exports = OPS; else root.RPC_OPS = OPS;
 })(this);
 </script>
 <script>'use strict';
 (function () {
   const X = window.RPC_XLSX, L = window.RPC_LEITOR, M = window.RPC_MODELO, O = window.RPC_OPS;
-  const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const brl = O.brl;
   $('#ver').textContent = 'versão ' + O.VERSAO;
@@ -3968,7 +5036,7 @@ ${FIM}`;
           formulas_marcadas_para_corrigir: S.restaurar.size,
         } : null;
         const A = S.rp;
-        const repac = S.op === 'repac' && A ? {
+        const repac = (S.ops || []).includes('repac') && A ? {
           analise: A.ok ? { ccts: A.grupos.map(g => ({ registro: g.registro, sindicato: g.sindicato, data_base: g.dataBase, cargos: g.linhas.map(u => `${u.linha.cod}: ${u.linha.posto} – ${u.linha.municipio} (${u.postos.length} posto(s))`) })),
             campos: A.campos.map(c => `${c.k} = ${c.col} "${c.rot}"${c.formula ? ' (conta)' : ''}`), cabecalho_linha: A.cad.hdr, ultima_linha: A.cad.ultimaLinha, proximo_codigo: A.proximoCod,
             data_ref: A.dataRef, salario_minimo: A.salarioMinimo, postos_sem_cct: A.semCCT.map(p => p.cod) } : { erro: A.motivo },
@@ -3979,12 +5047,12 @@ ${FIM}`;
             return { registro: g.registro, incluir: g.incluir, novo: g.novo, pct: g.pct, valores_alterados: mud };
           }) } : null,
         } : null;
-        const acrescimo = S.op === 'acrescimo' ? { movimentos: S.mov, postos_novos: D.novos, rateios: D.rateioModo, atualizar_vt: D.atualizarVT, limite: D.limiteTxt, planilha_controle: S.ctrl ? S.ctrl.nome : null } : null;
+        const acrescimo = (S.ops || []).includes('acrescimo') ? { movimentos: S.mov, postos_novos: D.novos, rateios: D.rateioModo, atualizar_vt: D.atualizarVT, limite: D.limiteTxt, planilha_controle: S.ctrl ? S.ctrl.nome : null } : null;
         const obj = {
           relatorio: 'Diagnóstico do Robô Planilha de Custos', robo: O.VERSAO, gerado_em: new Date().toISOString(), sessao_iniciada_em: inicio.toISOString(), sessao_s: seg(),
           navegador: navigator.userAgent, endereco: location.protocol === 'file:' ? 'arquivo local' : location.href, tela: `${innerWidth}x${innerHeight}`,
           memoria_mb: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null,
-          operacao: S.op, passo_atual: ($('#steps .step.on') || {}).textContent || null,
+          operacao: (S.ops || []).join(' + '), revisao: D.revisao, insumos: D.insumos, prorrogacao: D.prorrogacao && { ...D.prorrogacao, ocorrencias: (D.prorrogacao.ocorrencias || []).length + ' linha(s)' }, passo_atual: ($('#steps .step.on') || {}).textContent || null,
           arquivo: st.arquivo, tempos_ms: st.tempos, erros: st.erros,
           leitura, diagnostico,
           pedido: { planilha: D.planilha, proad: D.proad, vigencia: D.vigencia, data: D.dataPedido, motivo: D.motivo, observacoes: D.observacoes, demonstrativo: D.demonstrativo },
@@ -4054,13 +5122,13 @@ ${FIM}`;
       S.correcoes = new Set(S.d ? S.d.correcoes.map(c => c.id) : []);
       S.restaurar = new Set(); S.mov = {}; S.dados = {}; S.rp = null; S.ctrl = null; S.pronto = null;
       mostrarIdent(); mostrarDiag();
-      if (S.m.reconhecida && S.op === 'repac') {
+      if (S.m.reconhecida && (S.ops || []).includes('repac')) {
         t0 = performance.now(); S.rp = window.RPC_REPAC.analisar(S.wb, S.m); DG.tempo('analise_cct_ms', t0);
         $('#ident .card').insertAdjacentHTML('beforeend', S.rp.ok
           ? `<div class="note info">Repactuação: ${S.rp.grupos.length} CCT(s) em uso nesta planilha (${S.rp.grupos.map(g => esc(g.registro || '(sem registro)')).join(', ')}); a Cadastro CCT tem ${S.rp.cad.linhas.length} linha(s) e o próximo código livre é ${S.rp.proximoCod}.</div>`
           : `<div class="note bad">${esc(S.rp.motivo)}</div>`);
       }
-      $('#ir3').disabled = !S.m.reconhecida || (S.op === 'repac' && S.rp && !S.rp.ok);
+      $('#ir3').disabled = !S.m.reconhecida || ((S.ops || []).includes('repac') && S.rp && !S.rp.ok);
       DG.ev('planilha lida: ' + (S.m.reconhecida ? 'reconhecida' : 'não reconhecida'));
     } catch (err) {
       console.error(err); DG.erro(err, 'ler a planilha');
@@ -4167,9 +5235,9 @@ ${FIM}`;
   const ICON = {
     acrescimo: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
     repac: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></svg>',
-    prorrog: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>',
+    prorrogacao: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>',
     revisao: '<svg viewBox="0 0 24 24"><path d="M4 20h4l10-10-4-4L4 16v4zM13 7l4 4"/></svg>',
-    jornada: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    insumos: '<svg viewBox="0 0 24 24"><path d="M4 7l8-4 8 4v10l-8 4-8-4z"/><path d="M4 7l8 4 8-4M12 11v10"/></svg>',
     creche: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3"/><path d="M6 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/></svg>',
     reeq: '<svg viewBox="0 0 24 24"><path d="M12 4v16M5 8h14M7 8l-3 6h6zM17 8l-3 6h6z"/></svg>',
     nova: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 12v6M9 15h6"/></svg>',
@@ -4178,34 +5246,49 @@ ${FIM}`;
   const LISTA = [
     { id: 'acrescimo', nome: 'Acréscimo e supressão', desc: 'Mudar a quantidade de postos e incluir posto novo (código novo)', ativo: true },
     { id: 'repac', nome: 'Repactuação', desc: 'CCT nova: pisos, auxílio-alimentação e benefícios', ativo: true },
-    { id: 'prorrog', nome: 'Prorrogação', desc: 'Estimativas do novo ano, PIS/COFINS, custos não renováveis' },
-    { id: 'revisao', nome: 'Revisão', desc: 'VT, ISSQN, insumos, salário mínimo, RAT×FAP' },
-    { id: 'jornada', nome: 'Alteração de jornada', desc: '44h, 40h, 12x36' },
-    { id: 'creche', nome: 'Reembolso-creche', desc: 'Valor e percentual de incidência' },
+    { id: 'prorrogacao', nome: 'Prorrogação', desc: 'Custos não renováveis pelas ocorrências e PIS/COFINS médio', ativo: true },
+    { id: 'revisao', nome: 'Revisão', desc: 'VT, salário mínimo, RAT/FAP, PIS/COFINS, ISSQN e jornada', ativo: true },
+    { id: 'insumos', nome: 'Reajuste de insumos', desc: 'Módulo 5 pelo IPCA acumulado', ativo: true },
+    { id: 'creche', nome: 'Reembolso-creche', desc: 'Estimativa por posto (valor de referência × % de incidência)', ativo: true },
     { id: 'reeq', nome: 'Reequilíbrio', desc: 'Fato gerador e itens afetados' },
     { id: 'nova', nome: 'Nova contratação', desc: 'A partir da proposta' },
-    { id: 'simul', nome: 'Simulação de custos', desc: 'Qualquer operação, marcada como simulação' },
+    { id: 'simul', nome: 'Simulação de custos', desc: 'Marque junto com outra operação: gera o arquivo sem registrar pedido', ativo: true },
   ];
   function montarOps() {
-    // enquanto só uma operação estiver pronta, ela já vem selecionada
-    $('#ops').innerHTML = LISTA.map(o => `<button class="op ${S.op === o.id ? 'sel' : ''}" data-op="${o.id}" ${o.ativo ? '' : 'disabled'}>${ICON[o.id]}<b>${o.nome}${o.ativo ? '' : '<span class="tag">em construção</span>'}</b><small>${o.desc}</small></button>`).join('');
-    $$('[data-op]').forEach(b => { b.addEventListener('click', () => { if (S.op !== b.dataset.op) { S.dados = {}; S.mov = {}; S.ctrl = null; S.pronto = null; DG.ev('operação escolhida: ' + b.dataset.op); } S.op = b.dataset.op; montarOps(); $('#ir2').disabled = false; }); b.addEventListener('dblclick', () => { S.op = b.dataset.op; $('#ir3').click(); }); });
-    $('#ir2').disabled = !S.op;
+    // várias operações podem ser marcadas juntas (ex.: repactuação + prorrogação); o passo 3 mostra um bloco para cada uma
+    S.ops = S.ops || [];
+    $('#ops').innerHTML = LISTA.map(o => `<button class="op ${S.ops.includes(o.id) || (o.id === 'simul' && S.simul) ? 'sel' : ''}" data-op="${o.id}" ${o.ativo ? '' : 'disabled'}>${ICON[o.id] || ''}<b>${o.nome}${o.ativo ? '' : '<span class="tag">em construção</span>'}</b><small>${o.desc}</small>${o.ativo ? `<span class="marca">${S.ops.includes(o.id) ? '✓' : ''}</span>` : ''}</button>`).join('');
+    $$('[data-op]').forEach(b => { b.addEventListener('click', () => {
+      const id = b.dataset.op;
+      if (id === 'simul') { S.simul = !S.simul; S.pronto = null; montarOps(); return; }
+      S.ops = S.ops.includes(id) ? S.ops.filter(x => x !== id) : O.ordenarOps([...S.ops, id]);
+      S.op = S.ops.length === 1 ? S.ops[0] : S.ops.length ? 'multi' : null;
+      S.pronto = null; S.multiPronto = false;
+      DG.ev('operações escolhidas: ' + (S.ops.join(' + ') || 'nenhuma'));
+      montarOps();
+    }); b.addEventListener('dblclick', () => { if (S.ops.length) $('#ir2').click(); }); });
+    $('#ir2').disabled = !S.ops.length;
+    const nomes = S.ops.map(id => LISTA.find(x => x.id === id).nome);
+    $('#opsSel').innerHTML = (S.ops.length > 1 ? `<div class="note info">Operações marcadas: <b>${nomes.map(esc).join(' + ')}</b>. A planilha sai com todas aplicadas, nesta ordem, e um único registro no Cadastro Pedidos.</div>` : '') +
+      (S.simul ? `<div class="note warn"><b>Simulação</b>: ${S.ops.length ? 'o arquivo sai com as operações aplicadas, mas sem registro no Cadastro Pedidos e com "SIMULACAO" no nome.' : 'marque também a operação que quer simular.'}</div>` : '');
   }
   const DICA_PLAN = {
     acrescimo: 'Envie a planilha vigente (o último TA). O robô parte dela para incluir, suprimir ou implantar postos.',
     repac: 'Envie a planilha vigente antes da CCT nova (o último TA). O robô mostra as CCTs em uso nela para você informar os valores novos.',
+    prorrogacao: 'Envie a planilha vigente (o último TA). O robô recalcula as estimativas pelas ocorrências do período e o PIS/COFINS médio.',
+    revisao: 'Envie a planilha vigente (o último TA). O robô mostra os parâmetros atuais (VT, tributos, salário mínimo, jornada, rubricas do Módulo 1) para você informar os novos.',
+    creche: 'Envie a planilha vigente (o último TA). O robô monta a estimativa do reembolso-creche por posto, com os percentuais do Módulo 6, e soma na Totalizadora.',
+    insumos: 'Envie a planilha vigente (o último TA). O robô aplica o índice acumulado nos insumos do Módulo 5.',
   };
   $('#ir2').addEventListener('click', () => {
-    const o = LISTA.find(x => x.id === S.op);
-    $('#tPlan').textContent = `2. Planilha mais recente do contrato — ${o ? o.nome : ''}`;
-    $('#dicaPlan').textContent = DICA_PLAN[S.op] || '';
+    $('#tPlan').textContent = `2. Planilha mais recente do contrato — ${S.ops.map(id => LISTA.find(x => x.id === id).nome).join(' + ')}`;
+    $('#dicaPlan').textContent = S.ops.length === 1 ? (DICA_PLAN[S.ops[0]] || '') : 'Envie a planilha vigente (o último TA). Todas as operações marcadas partem dela.';
     $('#ir3').disabled = !(S.m && S.m.reconhecida);
     passo(2);
   });
   $('#ir3').addEventListener('click', () => {
     const t0 = performance.now();
-    try { if (S.op === 'repac') montarRepac(); else montarAcrescimo(); }
+    try { if (S.op === 'repac' && !S.simul) montarRepac(); else if (S.op === 'acrescimo' && !S.simul) montarAcrescimo(); else montarMulti(); }
     catch (e) { DG.erro(e, 'montar o passo 3'); throw e; }
     finally { DG.tempo('montar_passo3_ms', t0); }
     passo(3);
@@ -4219,7 +5302,8 @@ ${FIM}`;
   const numBR = s => { if (s == null || s === '') return ''; const t = String(s).trim().replace(/\./g, '').replace(',', '.'); return isFinite(+t) ? +t : ''; };
   const pctBR = s => { const v = numBR(String(s).replace('%', '')); return v === '' ? '' : v / 100; };
 
-  function montarAcrescimo() {
+  function montarAcrescimo(alvo) {
+    const emb = !!alvo; S.embAcr = emb;
     const m = S.m, D = S.dados, imfut = m.familia === 'imediata-futura';
     D.planilha ??= ''; D.proad ??= ''; D.vigencia ??= 'A partir da OS'; D.dataPedido ??= hojeISO(); D.observacoes ??= '';
     D.limite ??= { valorInicialAtualizado: '', acrAnterior: '', supAnterior: '' };
@@ -4230,9 +5314,9 @@ ${FIM}`;
     const dem = m.blocos.tots.find(t => t.demonstrativo && !t.oculta)?.demonstrativo || m.blocos.tots.find(t => t.demonstrativo)?.demonstrativo;
     D.demonstrativo ??= { numero: '', ano: new Date().getFullYear() };
     const ant = m.pedido || {};
-    const el = $('#s3');
+    const el = alvo || $('#s3');
     el.innerHTML = `
-    <div class="card"><h2>3. Cadastro Pedidos <span class="tag" style="background:var(--bad-soft);color:var(--bad)">obrigatório</span></h2>
+    ${emb ? '' : `<div class="card"><h2>3. Cadastro Pedidos <span class="tag" style="background:var(--bad-soft);color:var(--bad)">obrigatório</span></h2>
       <p class="muted small" style="margin-top:0">Vai para a aba Cadastro Pedidos da planilha gerada. Os campos com * são obrigatórios para avançar.</p>
       <div class="row">
         <div><label class="f">Planilha *</label><input type="text" id="fPlan" value="${esc(D.planilha)}" placeholder="ex.: xx TA 3"><span class="muted small">Na planilha enviada: ${esc(ant.planilha ?? '—')}</span></div>
@@ -4245,7 +5329,7 @@ ${FIM}`;
       <div class="row"><div><label class="f">Observações</label><input type="text" id="fObs" value="${esc(D.observacoes)}" placeholder="opcional"></div></div>
       ${dem ? `<div class="row"><div><label class="f">Nº do Demonstrativo de Cálculo (Totalizadora — hoje ${esc(dem.numero ?? '—')}/${dem.ano})</label><input type="text" id="fDem" value="${esc(D.demonstrativo.numero)}" placeholder="deixe vazio para manter"></div><div><label class="f">Ano do demonstrativo</label><input type="text" id="fDemAno" value="${esc(D.demonstrativo.ano)}"></div><div></div></div>` : ''}
       <div id="faltaPedido"></div>
-    </div>
+    </div>`}
     <div class="card"><h2>Postos existentes</h2>
       <div class="row"><div><input type="text" id="filtro" placeholder="Filtrar por posto, município ou código"></div><div class="muted small" style="align-self:center">Na quantidade de cada posto alterado o robô escreve a conta (por exemplo <code>=37+1</code>), como vocês já fazem.${imfut ? ' Em cada acréscimo, escolha se entra na implantação imediata ou futura; na supressão, de onde sai. "Implantar" passa postos da futura para a imediata.' : ''}</div></div>
       <div class="scroll"><table id="tPostos"><thead><tr><th>Cód.</th><th>Posto</th><th>Município</th><th class="n">Atual</th>${imfut ? '<th class="n">Imed.</th><th class="n">Fut.</th>' : ''}<th class="n">Acréscimo</th>${imfut ? '<th>entra em</th>' : ''}<th class="n">Supressão</th>${imfut ? '<th>sai de</th><th class="n">Implantar</th>' : ''}<th class="n">Depois</th><th class="n">Valor por posto</th><th class="n">Efeito mensal</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
@@ -4278,7 +5362,7 @@ ${FIM}`;
       <h3>Impacto Orçamentário</h3>
       <p class="small muted">Nesta versão o robô ainda não refaz a aba Impacto Orçamentário; confira-a depois de abrir a planilha.</p>
     </div>
-    <div class="bar"><button class="btn sec" data-volta="2">Voltar</button><button class="btn" id="ir4">Revisar</button></div>`;
+    ${emb ? '' : '<div class="bar"><button class="btn sec" data-volta="2">Voltar</button><button class="btn" id="ir4">Revisar</button></div>'}`;
     const sel = (k, v) => `<select data-k="${k}" style="width:auto;padding:3px 4px"><option value="imediata" ${v !== 'futura' ? 'selected' : ''}>imediata</option><option value="futura" ${v === 'futura' ? 'selected' : ''}>futura</option></select>`;
     $('#tPostos tbody').innerHTML = m.postos.map(p => {
       const x = S.mov[p.cod] || {};
@@ -4301,11 +5385,11 @@ ${FIM}`;
     for (const id of ['fPlan', 'fProad', 'fVig', 'fData', 'fObs', 'fDem', 'fDemAno']) if ($('#' + id)) $('#' + id).addEventListener('input', () => { lerCampos(); atualizar(); });
     ['lBase', 'lAcr', 'lSup'].forEach(id => $('#' + id).addEventListener('input', () => { lerCampos(); atualizar(); }));
     if ($('#fVT')) $('#fVT').addEventListener('change', e => { D.atualizarVT = e.target.checked; });
-    $('#fMotivo').addEventListener('input', () => { D.motivo = $('#fMotivo').value; D.motivoManual = true; $('#motivoAuto').checked = false; atualizar(); });
-    $('#motivoAuto').addEventListener('change', e => { D.motivoManual = !e.target.checked; atualizar(); });
+    if (!emb) $('#fMotivo').addEventListener('input', () => { D.motivo = $('#fMotivo').value; D.motivoManual = true; $('#motivoAuto').checked = false; atualizar(); });
+    if (!emb) $('#motivoAuto').addEventListener('change', e => { D.motivoManual = !e.target.checked; atualizar(); });
     $('#addNovo').addEventListener('click', () => { D.novos.push(novoPadrao()); desenharNovos(); atualizar(); });
     $('#fCtrl').addEventListener('change', e => abrirControle(e.target.files[0]));
-    $('#ir4').addEventListener('click', () => { lerCampos(); const falta = O.validarPedido({ ...D }); if (falta.length) { atualizar(); $('#faltaPedido').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; } montarRevisao(); });
+    if (!emb) $('#ir4').addEventListener('click', () => { lerCampos(); const falta = O.validarPedido({ ...D }); if (falta.length) { atualizar(); $('#faltaPedido').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; } montarRevisao(); });
     desenharNovos(); mostrarControle();
     atualizar();
   }
@@ -4434,10 +5518,13 @@ ${FIM}`;
     $('#tPostos tfoot').innerHTML = `<tr><td colspan="3">Total</td><td class="n">${nA}</td>${p.imfut ? '<td></td><td></td>' : ''}<td class="n">+${ex.reduce((s, l) => s + l.acr, 0)}</td>${p.imfut ? '<td></td>' : ''}<td class="n">−${p.nSup}</td>${p.imfut ? `<td></td><td class="n">${p.nImpl}</td>` : ''}<td class="n">${nD}</td><td></td><td class="n">${brl(p.mensalDepois - p.mensalAntes)}</td></tr>`;
     $('#avisosPostos').innerHTML = v.erros.filter(e => /^Código/.test(e)).map(e => `<div class="note bad">${esc(e)}</div>`).join('');
     // pedido
-    const falta = O.validarPedido({ ...D, motivo: D.motivoManual ? D.motivo : O.OPERACOES.acrescimo.motivo(p) });
-    if (!D.motivoManual) { D.motivo = O.OPERACOES.acrescimo.motivo(p); $('#fMotivo').value = D.motivo; }
-    $('#faltaPedido').innerHTML = falta.length ? `<div class="note warn">Para avançar, preencha: <b>${falta.map(esc).join(', ')}</b>.</div>` : '';
-    $('#ir4').disabled = !!falta.length || v.erros.some(e => !/^Cadastro Pedidos/.test(e));
+    if (S.embAcr) agendarMulti();
+    else {
+      const falta = O.validarPedido({ ...D, motivo: D.motivoManual ? D.motivo : O.OPERACOES.acrescimo.motivo(p) });
+      if (!D.motivoManual) { D.motivo = O.OPERACOES.acrescimo.motivo(p); $('#fMotivo').value = D.motivo; }
+      $('#faltaPedido').innerHTML = falta.length ? `<div class="note warn">Para avançar, preencha: <b>${falta.map(esc).join(', ')}</b>.</div>` : '';
+      $('#ir4').disabled = !!falta.length || v.erros.some(e => !/^Cadastro Pedidos/.test(e));
+    }
     // erros dos postos novos
     const errNovos = v.erros.filter(e => /^Posto novo/.test(e));
     $('#listaNovos').querySelectorAll('.errNovo').forEach(x => x.remove());
@@ -4472,13 +5559,14 @@ ${FIM}`;
   }
 
   // ------------------------------------------------------------ 3. repactuação (CCT nova)
-  const RP = window.RPC_REPAC;
+  const RP = window.RPC_REPAC, CC = window.RPC_CCT;
   const n2 = v => v == null || v === '' ? '' : (+v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const p2 = v => v == null || v === '' ? '' : (v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 4 });
-  function montarRepac() {
+  function montarRepac(alvo) {
+    const emb = !!alvo;
     const m = S.m, D = S.dados;
     S.rp = S.rp || RP.analisar(S.wb, m);
-    const A = S.rp, el = $('#s3');
+    const A = S.rp, el = alvo || $('#s3');
     const ant = m.pedido || {};
     D.planilha ??= ''; D.proad ??= ''; D.vigencia ??= ''; D.dataPedido ??= hojeISO(); D.observacoes ??= '';
     D.demonstrativo ??= { numero: '', ano: new Date().getFullYear() };
@@ -4494,18 +5582,22 @@ ${FIM}`;
     })) };
     const dem = m.blocos.tots.find(t => t.demonstrativo && !t.oculta)?.demonstrativo || m.blocos.tots.find(t => t.demonstrativo)?.demonstrativo;
     const temFolhas = A.cad.cols.folhas != null, temReg = A.cad.cols.dataReg != null;
+    const sugN = (g, k) => g.sug && g.sug.novo.includes(k) && g.novo[k] === g.sug.vals[k] ? 'sugerido' : '';
     const grupoHTML = (G, gi) => {
       const g = D.repac.grupos[gi];
       const nPostos = G.linhas.reduce((s, u) => s + u.postos.length, 0);
-      const campos = A.campos.filter(c => g.mostrarTodos || c.usado);
+      const campos = A.campos.filter(c => g.mostrarTodos || c.usado || (g.sug && Object.values(g.sug.origem).some(o => o[c.k])));
       const ocultos = A.campos.length - campos.length;
       return `<div class="item" data-g="${gi}">
         <label class="chk" style="margin:0"><input type="checkbox" data-inc ${g.incluir ? 'checked' : ''}><span><b>CCT ${esc(G.registro || '(sem registro)')}</b>${G.sindicato ? ' · ' + esc(G.sindicato) : ''} · data-base ${esc(fmtData(G.dataBase) || '—')} · ${G.linhas.length} cargo(s), ${nPostos} posto(s)</span></label>
         <div class="${g.incluir ? '' : 'hidden'}" style="margin-top:10px">
+          ${g.sug ? `<div class="note ${g.conferido ? 'ok' : 'warn'}">Preenchido a partir de <b>${esc(g.sug.arquivo)}</b>${g.sug.ocr ? ' (lido por reconhecimento de texto)' : ''}. Os campos em amarelo vieram do PDF; passe o mouse para ver a cláusula de origem.
+            ${g.sug.avisos.map(a => `<br>• ${esc(a)}`).join('')}
+            <label class="chk" style="margin:6px 0 0"><input type="checkbox" data-conf ${g.conferido ? 'checked' : ''}><span><b>Conferi os valores sugeridos com a CCT</b></span></label></div>` : ''}
           <div class="row">
-            <div><label class="f">Nº de registro da CCT nova *</label><input type="text" data-n="registro" value="${esc(g.novo.registro)}" placeholder="MG000000/${new Date().getFullYear()}"></div>
-            <div><label class="f">Data-base nova *</label><input type="date" data-n="dataBase" value="${esc(g.novo.dataBase)}"></div>
-            ${temReg ? `<div><label class="f">Data do registro</label><input type="date" data-n="dataReg" value="${esc(g.novo.dataReg)}"></div>` : ''}
+            <div><label class="f">Nº de registro da CCT nova *</label><input type="text" data-n="registro" value="${esc(g.novo.registro)}" placeholder="MG000000/${new Date().getFullYear()}" class="${sugN(g, 'registro')}"></div>
+            <div><label class="f">Data-base nova *</label><input type="date" data-n="dataBase" value="${esc(g.novo.dataBase)}" class="${sugN(g, 'dataBase')}"></div>
+            ${temReg ? `<div><label class="f">Data do registro</label><input type="date" data-n="dataReg" value="${esc(g.novo.dataReg)}" class="${sugN(g, 'dataReg')}"></div>` : ''}
             ${temFolhas ? `<div><label class="f">Folhas e PROAD</label><input type="text" data-n="folhas" value="${esc(g.novo.folhas)}" placeholder="opcional"></div>` : ''}
           </div>
           <p class="muted small" style="margin:4px 0 8px">Digite o valor novo de cada cargo, ou um <b>% de reajuste</b> na linha de cima para aplicar a todos os cargos (o robô deixa a conta na célula, como =ROUND(K8*1,07;2)). Embaixo de cada campo fica o valor da CCT atual.</p>
@@ -4517,14 +5609,16 @@ ${FIM}`;
           ${G.linhas.map(u => { const v = g.valores[u.linha.cod]; return `<tr><td>${esc(u.linha.posto)}<br><span class="muted">${u.postos.length} posto(s) · cód. CCT ${u.linha.cod}</span></td><td>${esc(u.linha.municipio)}</td>
             ${campos.map(c => { const old = u.linha.valores[c.k], nv = v[c.k], mud = old != null && nv !== '' && nv != null && Math.abs(nv - old) >= 0.005;
               const desc = A.cad.val[c.k].desconto != null ? `<br><span class="muted">desc.</span> <input type="text" data-d="${u.linha.cod}|${c.k}" value="${esc(p2(v['desc_' + c.k]))}" style="width:52px" title="% de desconto do empregado">%` : '';
-              return `<td class="n"><input type="text" data-v="${u.linha.cod}|${c.k}" value="${esc(n2(nv))}" style="${mud ? 'background:#fff7e0' : ''}"><br><span class="muted">${esc(n2(old))}</span>${desc}</td>`; }).join('')}</tr>`; }).join('')}
+              const og = g.sug && (g.sug.origem[u.linha.cod] || {})[c.k];
+              return `<td class="n"><input type="text" data-v="${u.linha.cod}|${c.k}" value="${esc(n2(nv))}" class="${og ? 'sugerido' : ''}" title="${esc(og || '')}" style="${mud && !og ? 'background:#fff7e0' : ''}"><br><span class="muted">${esc(n2(old))}</span>${desc}</td>`; }).join('')}</tr>`; }).join('')}
           </tbody></table></div>
           ${ocultos ? `<label class="chk small"><input type="checkbox" data-todos ${g.mostrarTodos ? 'checked' : ''}><span>Mostrar também os ${ocultos} campo(s) zerados nesta CCT</span></label>` : (g.mostrarTodos ? `<label class="chk small"><input type="checkbox" data-todos checked><span>Mostrar também os campos zerados</span></label>` : '')}
         </div>
       </div>`;
     };
     el.innerHTML = `
-    <div class="card"><h2>3. Cadastro Pedidos <span class="tag" style="background:var(--bad-soft);color:var(--bad)">obrigatório</span></h2>
+    ${emb ? '' : `    ${S.simul ? '<div class="card"><div class="note warn" style="margin:0"><b>Simulação.</b> Os dados do pedido são opcionais e o Cadastro Pedidos não é alterado; o arquivo sai com "SIMULACAO" no nome.</div></div>' : ''}
+    <div class="card"><h2>3. Cadastro Pedidos ${S.simul ? '<span class="tag">opcional na simulação</span>' : '<span class="tag" style="background:var(--bad-soft);color:var(--bad)">obrigatório</span>'}</h2>
       <div class="row">
         <div><label class="f">Planilha *</label><input type="text" id="fPlan" value="${esc(D.planilha)}" placeholder="ex.: 6 TA 3"><span class="muted small">Na planilha enviada: ${esc(ant.planilha ?? '—')}</span></div>
         <div><label class="f">PROAD *</label><input type="text" id="fProad" value="${esc(D.proad)}" placeholder="00000/2026"><span class="muted small">Na planilha enviada: ${esc(ant.proad ?? '—')}</span></div>
@@ -4536,6 +5630,11 @@ ${FIM}`;
       <div class="row"><div><label class="f">Observações</label><input type="text" id="fObs" value="${esc(D.observacoes)}" placeholder="opcional"></div></div>
       ${dem ? `<div class="row"><div><label class="f">Nº do Demonstrativo de Cálculo (Totalizadora — hoje ${esc(dem.numero ?? '—')}/${dem.ano})</label><input type="text" id="fDem" value="${esc(D.demonstrativo.numero)}" placeholder="deixe vazio para manter"></div><div><label class="f">Ano</label><input type="text" id="fDemAno" value="${esc(D.demonstrativo.ano)}"></div></div>` : ''}
       <div id="faltaPedido"></div>
+    </div>`}
+    <div class="card"><h2>CCTs novas em PDF <span class="tag">opcional</span></h2>
+      <p class="muted small" style="margin-top:0">Envie os PDFs das CCTs novas (extrato do Mediador). O robô lê número e data de registro, data-base, municípios, pisos e benefícios, descobre qual CCT da planilha cada uma substitui e já preenche os campos abaixo, marcados em amarelo para você conferir. PDF que é imagem passa por reconhecimento de texto no próprio navegador (leva alguns minutos). Nada sai do computador.</p>
+      <input type="file" id="cctArq" accept=".pdf" multiple>
+      <div id="cctStatus"></div>
     </div>
     <div class="card"><h2>CCTs em uso nesta planilha</h2>
       <p class="muted small" style="margin-top:0">Marque as CCTs que mudaram. Para cada uma o robô inclui linhas novas no fim da aba "Cadastro CCT" (uma por cargo, com código novo, copiando a linha atual), e na "Resumo CCT" os postos passam a apontar para elas. A CCT anterior fica no histórico. Salário, encargos, auxílio-alimentação mensal, VT e totais são recalculados pelas fórmulas da própria planilha.</p>
@@ -4549,7 +5648,7 @@ ${FIM}`;
       <div class="row"><div><label class="f">Salário mínimo (Resumo CCT!${A.salarioMinimo.ref})</label><input type="text" id="fSM" value="${esc(n2(D.repac.salarioMinimo))}" ${A.salarioMinimo.formula ? 'disabled' : ''}><span class="muted small">Hoje: R$ ${n2(A.salarioMinimo.valor)}. Usado nos adicionais calculados sobre o mínimo (insalubridade, por exemplo).</span></div></div>
     </div>` : ''}
     <div class="card"><div id="avisosRepac"></div>
-      <div class="bar"><button class="btn sec" data-volta="2">Voltar</button><button class="btn" id="ir4">Revisar</button></div>
+      ${emb ? '' : '<div class="bar"><button class="btn sec" data-volta="2">Voltar</button><button class="btn" id="ir4">Revisar</button></div>'}
     </div>`;
     const lerPedido = () => {
       D.planilha = $('#fPlan').value.trim(); D.proad = $('#fProad').value.trim(); D.vigencia = $('#fVig').value.trim();
@@ -4557,11 +5656,11 @@ ${FIM}`;
       if ($('#fDem')) D.demonstrativo = { numero: $('#fDem').value.trim(), ano: $('#fDemAno').value.trim() };
       if ($('#fSM')) D.repac.salarioMinimo = numBR($('#fSM').value);
     };
-    const motivoAuto = () => { if (!D.motivoManual) { D.motivo = O.OPERACOES.repac.motivo(D); $('#fMotivo').value = D.motivo; } };
+    const motivoAuto = () => { if (emb) return; if (!D.motivoManual) { D.motivo = O.OPERACOES.repac.motivo(D); $('#fMotivo').value = D.motivo; } };
     const atualizarRepac = () => {
       lerPedido(); motivoAuto();
-      const falta = O.validarPedido(D);
-      $('#faltaPedido').innerHTML = falta.length ? `<div class="note warn">Para avançar, preencha: <b>${falta.map(esc).join(', ')}</b>.</div>` : '';
+      const falta = emb ? [] : O.validarPedido(D);
+      if (!emb) $('#faltaPedido').innerHTML = falta.length ? `<div class="note warn">Para avançar, preencha: <b>${falta.map(esc).join(', ')}</b>.</div>` : '';
       if ($('#fDataRef')) {
         const fl = RP.postosARepactuar(A, { ...D, repac: { ...D.repac, atualizarDataRef: true } });
         if (!D.repac.dataRefManual) D.repac.atualizarDataRef = D.repac.grupos.every(g => g.incluir) || !fl.n;
@@ -4569,18 +5668,20 @@ ${FIM}`;
         $('#txtDataRef').innerHTML = fl.data ? `Atualizar a data-base de referência da Resumo CCT (${esc(A.dataRef.ref)}, hoje ${esc(fmtData(A.dataRef.valor))}) para <b>${esc(fmtData(fl.data))}</b>. Postos com CCT anterior a essa data aparecem como "A REPACTUAR" na Resumo CCT e na Totalizadora${fl.n ? ` — <b>${fl.n} posto(s)</b> de CCTs não marcadas acima ficariam assim` : ''}.` : 'Informe a data-base da CCT nova.';
       }
       const v = RP.validar(m, D, A);
+      D.repac.grupos.forEach(g => { if (g.incluir && g.sug && !g.conferido) v.erros.push(`CCT ${g.registro} → ${g.novo.registro || '?'}: marque "Conferi os valores sugeridos" depois de comparar com o PDF.`); });
       $('#avisosRepac').innerHTML = v.erros.map(e => `<div class="note bad">${esc(e)}</div>`).join('') + v.avisos.slice(0, 12).map(e => `<div class="note warn">${esc(e)}</div>`).join('');
-      $('#ir4').disabled = !!falta.length || !!v.erros.length;
+      if (emb) agendarMulti(); else $('#ir4').disabled = !!falta.length || !!v.erros.length;
     };
-    $('#fMotivo').value = D.motivo || ''; motivoAuto();
-    $('#fMotivo').addEventListener('input', () => { D.motivoManual = true; $('#motivoAuto').checked = false; D.motivo = $('#fMotivo').value; atualizarRepac(); });
-    $('#motivoAuto').addEventListener('change', e => { D.motivoManual = !e.target.checked; atualizarRepac(); });
-    for (const id of ['fPlan', 'fProad', 'fVig', 'fData', 'fObs', 'fDem', 'fDemAno', 'fSM']) if ($('#' + id)) $('#' + id).addEventListener('input', atualizarRepac);
+    if (!emb) { $('#fMotivo').value = D.motivo || ''; motivoAuto(); }
+    if (!emb) $('#fMotivo').addEventListener('input', () => { D.motivoManual = true; $('#motivoAuto').checked = false; D.motivo = $('#fMotivo').value; atualizarRepac(); });
+    if (!emb) $('#motivoAuto').addEventListener('change', e => { D.motivoManual = !e.target.checked; atualizarRepac(); });
+    for (const id of (emb ? ['fSM'] : ['fPlan', 'fProad', 'fVig', 'fData', 'fObs', 'fDem', 'fDemAno', 'fSM'])) if ($('#' + id)) $('#' + id).addEventListener('input', atualizarRepac);
     if ($('#fDataRef')) $('#fDataRef').addEventListener('change', e => { D.repac.dataRefManual = true; D.repac.atualizarDataRef = e.target.checked; atualizarRepac(); });
     const redesenhar = gi => { const box = $(`#gruposCCT [data-g="${gi}"]`); box.outerHTML = grupoHTML(A.grupos[gi], gi); ligar(gi); atualizarRepac(); };
     const ligar = gi => {
       const box = $(`#gruposCCT [data-g="${gi}"]`), g = D.repac.grupos[gi], G = A.grupos[gi];
       box.querySelector('[data-inc]').addEventListener('change', e => { g.incluir = e.target.checked; redesenhar(gi); });
+      const conf = box.querySelector('[data-conf]'); if (conf) conf.addEventListener('change', e => { g.conferido = e.target.checked; redesenhar(gi); });
       const todos = box.querySelector('[data-todos]'); if (todos) todos.addEventListener('change', e => { g.mostrarTodos = e.target.checked; redesenhar(gi); });
       box.querySelectorAll('[data-n]').forEach(x => x.addEventListener('input', () => { g.novo[x.dataset.n] = x.value.trim(); atualizarRepac(); }));
       box.querySelectorAll('[data-cl]').forEach(x => x.addEventListener('input', () => { g.novo.clausulas[x.dataset.cl] = x.value; }));
@@ -4594,7 +5695,52 @@ ${FIM}`;
       }));
     };
     A.grupos.forEach((_, gi) => ligar(gi));
-    $('#ir4').addEventListener('click', () => { atualizarRepac(); if (!$('#ir4').disabled) montarRevisaoRepac(); });
+    // ---- leitura das CCTs em PDF
+    S.cctsLidas = S.cctsLidas || [];
+    const statusCCT = () => {
+      const sug = S.cctsLidas.length ? CC.sugerir(A, S.cctsLidas) : [];
+      const usadas = new Set(sug.filter(x => x.cct != null).map(x => x.cct));
+      $('#cctStatus').innerHTML = S.cctsLidas.map((c, i) => `<div class="note ${usadas.has(i) ? 'ok' : 'warn'} small"><b>${esc(c.arquivo)}</b>: CCT ${esc(c.registro || '?')}${c.dataRegistro ? ', registrada em ' + esc(c.dataRegistro.split('-').reverse().join('/')) : ''}${c.dataBase ? ', data-base ' + esc(c.dataBase.split('-').reverse().join('/')) : ''} · ${c.pisos.length} piso(s) · ${Object.keys(c.beneficios).length} benefício(s)${c.ocr ? ' · lida por reconhecimento de texto' : ''}
+        ${usadas.has(i) ? ' → substitui ' + sug.filter(x => x.cct === i).map(x => 'CCT ' + esc(A.grupos[x.gi].registro)).join(', ') : ' → <b>não achei na planilha uma CCT que ela substitua</b> (municípios ou cargos não batem)'}${c.avisos.length ? '<br>' + c.avisos.map(esc).join(' ') : ''}</div>`).join('');
+      return sug;
+    };
+    const aplicarSug = sug => {
+      for (const x of sug) {
+        if (x.cct == null) continue;
+        const g = D.repac.grupos[x.gi], c = S.cctsLidas[x.cct];
+        if (g.sug && g.sug.arquivo === c.arquivo) continue;           // já aplicado; não apaga o que a pessoa corrigiu
+        g.incluir = true; g.conferido = false;
+        const vals = { registro: x.novo.registro, dataBase: x.novo.dataBase, dataReg: x.novo.dataReg };
+        const novo = Object.keys(vals).filter(k => vals[k]);
+        novo.forEach(k => { g.novo[k] = vals[k]; });
+        for (const [k, cl] of Object.entries(x.novo.clausulas)) if (A.cad.val[k] && A.cad.val[k].clausula != null && cl) g.novo.clausulas[k] = cl;
+        for (const [cod, v] of Object.entries(x.valores)) for (const [k, val] of Object.entries(v)) if (g.valores[cod]) g.valores[cod][k] = val;
+        g.sug = { arquivo: c.arquivo, ocr: c.ocr, origem: x.origem, avisos: x.avisos, novo, vals };
+      }
+      $('#gruposCCT').innerHTML = A.grupos.map(grupoHTML).join('');
+      A.grupos.forEach((_, gi) => ligar(gi));
+      atualizarRepac();
+    };
+    if (S.cctsLidas.length) statusCCT();
+    $('#cctArq').addEventListener('change', async e => {
+      const arqs = [...e.target.files]; e.target.value = '';
+      for (const f of arqs) {
+        if (S.cctsLidas.some(c => c.arquivo === f.name)) continue;
+        const t0 = Date.now();
+        try {
+          const st = $('#cctStatus'), barra = document.createElement('div'); barra.className = 'note info small'; st.appendChild(barra);
+          const r = await CC.lerPDF(f, (txt, fr) => { barra.textContent = `${f.name}: ${txt} (${Math.round(fr * 100)}%)`; });
+          r.arquivo = f.name;
+          const rn = /([A-Z]{2})\s*0*(\d{4,6})[-_ ](\d{4})/i.exec(f.name);
+          if (rn && r.ocr && r.registro && r.registro !== `${rn[1].toUpperCase()}${rn[2].padStart(6, '0')}/${rn[3]}`) r.registro = null;   // OCR duvidoso: vale o nome do arquivo
+          if (!r.registro && rn) { r.registro = `${rn[1].toUpperCase()}${rn[2].padStart(6, '0')}/${rn[3]}`; r.avisos = r.avisos.filter(a => !/registro/.test(a)).concat('Número de registro tirado do nome do arquivo.'); }
+          S.cctsLidas.push(r);
+          DG.ev(`CCT lida: ${r.registro || '?'} · ${r.pisos.length} pisos · ${r.ocr ? 'OCR' : 'texto'} · ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+        } catch (err) { DG.erro(err, 'ler CCT'); S.cctsLidas.push({ arquivo: f.name, registro: null, pisos: [], beneficios: {}, municipios: [], sindicatos: [], avisos: ['Não consegui ler: ' + err.message], ocr: false }); }
+        aplicarSug(statusCCT());
+      }
+    });
+    if (!emb) $('#ir4').addEventListener('click', () => { atualizarRepac(); if (!$('#ir4').disabled) montarRevisaoRepac(); });
     atualizarRepac();
   }
 
@@ -4671,6 +5817,335 @@ ${FIM}`;
     });
     S.pronto = null;
     setTimeout(() => calcular().then(mostrarExato).catch(err => { console.error(err); $('#exato').innerHTML = `<div class="note bad">Não consegui calcular: ${esc(err.message)}</div>`; }), 60);
+  }
+
+  // ------------------------------------------------------------ 3. várias operações (e revisão, insumos, prorrogação)
+  const RV = window.RPC_REVISOES, IN = window.RPC_INSUMOS, PR = window.RPC_PRORROGACAO;
+  const NOMES_OP = { repac: 'Repactuação', revisao: 'Revisão', insumos: 'Reajuste de insumos', prorrogacao: 'Prorrogação', acrescimo: 'Acréscimo e supressão', creche: 'Reembolso-creche' };
+  const CR = window.RPC_CRECHE;
+  let timerMulti = null;
+  function agendarMulti() { clearTimeout(timerMulti); timerMulti = setTimeout(atualizarMulti, 250); }
+  function dadosMulti() { return { ...S.dados, mov: S.mov, _m: S.m }; }
+  function lerPedidoMulti() {
+    const D = S.dados;
+    D.planilha = $('#fPlan').value.trim(); D.proad = $('#fProad').value.trim(); D.vigencia = $('#fVig').value.trim();
+    D.dataPedido = $('#fData').value; D.observacoes = $('#fObs').value.trim();
+    if ($('#fDem')) D.demonstrativo = { numero: $('#fDem').value.trim(), ano: $('#fDemAno').value.trim() };
+  }
+  function atualizarMulti() {
+    if (!$('#multiErros')) return;
+    const D = S.dados; lerPedidoMulti();
+    if (!D.motivoManual) { D.motivo = O.motivoCombinado(S.ops, dadosMulti()); $('#fMotivo').value = D.motivo; }
+    const falta = S.simul ? [] : O.validarPedido(D);
+    $('#faltaPedido').innerHTML = falta.length ? `<div class="note warn">Para avançar, preencha: <b>${falta.map(esc).join(', ')}</b>.</div>` : '';
+    let erros = 0; const partes = [];
+    for (const o of S.ops) {
+      let v; try { v = O.OPERACOES[o].validar(S.m, { ...dadosMulti(), _pedidoAparte: true }, S.wb); } catch (e) { v = { erros: ['Erro ao conferir: ' + e.message], avisos: [] }; }
+      S.valMulti = S.valMulti || {}; S.valMulti[o] = v;
+      erros += v.erros.length;
+      if (v.erros.length || v.avisos.length) partes.push(`<h3>${esc(NOMES_OP[o])}</h3>` + v.erros.map(e => `<div class="note bad">${esc(e)}</div>`).join('') + v.avisos.slice(0, 8).map(e => `<div class="note warn">${esc(e)}</div>`).join(''));
+    }
+    $('#multiErros').innerHTML = partes.join('') || '<div class="note ok">Tudo preenchido. Clique em Revisar.</div>';
+    $('#ir4m').disabled = !!falta.length || !!erros;
+  }
+
+  function montarMulti() {
+    const m = S.m, D = S.dados, ant = m.pedido || {};
+    D.planilha ??= ''; D.proad ??= ''; D.vigencia ??= ''; D.dataPedido ??= hojeISO(); D.observacoes ??= '';
+    D.demonstrativo ??= { numero: '', ano: new Date().getFullYear() };
+    const dem = m.blocos.tots.find(t => t.demonstrativo && !t.oculta)?.demonstrativo || m.blocos.tots.find(t => t.demonstrativo)?.demonstrativo;
+    $('#s3').innerHTML = `
+    <div class="card"><h2>3. Cadastro Pedidos <span class="tag" style="background:var(--bad-soft);color:var(--bad)">obrigatório</span></h2>
+      ${S.ops.length > 1 ? `<p class="muted small" style="margin-top:0">Um único registro para ${S.ops.map(o => esc(NOMES_OP[o])).join(' + ')}.</p>` : ''}
+      <div class="row">
+        <div><label class="f">Planilha *</label><input type="text" id="fPlan" value="${esc(D.planilha)}" placeholder="ex.: 7 TA"><span class="muted small">Na planilha enviada: ${esc(ant.planilha ?? '—')}</span></div>
+        <div><label class="f">PROAD *</label><input type="text" id="fProad" value="${esc(D.proad)}" placeholder="00000/2026"><span class="muted small">Na planilha enviada: ${esc(ant.proad ?? '—')}</span></div>
+        <div><label class="f">Data Vigência *</label><input type="text" id="fVig" value="${esc(D.vigencia)}" placeholder="ex.: 19/12/2026 em diante"><span class="muted small">Na planilha enviada: ${esc(fmtData(ant.vigencia) || '—')}</span></div>
+        <div><label class="f">Data do Pedido *</label><input type="date" id="fData" value="${esc(D.dataPedido)}"></div>
+      </div>
+      <div class="row"><div><label class="f">Motivo do pedido *</label><textarea id="fMotivo"></textarea>
+        <label class="chk small"><input type="checkbox" id="motivoAuto" ${D.motivoManual ? '' : 'checked'}> montar o texto sozinho a partir do que for preenchido abaixo</label></div></div>
+      <div class="row"><div><label class="f">Observações</label><input type="text" id="fObs" value="${esc(D.observacoes)}" placeholder="opcional"></div></div>
+      ${dem ? `<div class="row"><div><label class="f">Nº do Demonstrativo de Cálculo (Totalizadora — hoje ${esc(dem.numero ?? '—')}/${dem.ano})</label><input type="text" id="fDem" value="${esc(D.demonstrativo.numero)}" placeholder="deixe vazio para manter"></div><div><label class="f">Ano</label><input type="text" id="fDemAno" value="${esc(D.demonstrativo.ano)}"></div></div>` : ''}
+      <div id="faltaPedido"></div>
+    </div>
+    ${S.ops.map(o => `<div id="sec_${o}" class="opsec-wrap"></div>`).join('')}
+    <div class="card"><h2>Conferência</h2><div id="multiErros"></div>
+      <div class="bar"><button class="btn sec" data-volta="2">Voltar</button><button class="btn" id="ir4m" disabled>Revisar</button></div>
+    </div>`;
+    $('#fMotivo').value = D.motivo || '';
+    for (const id of ['fPlan', 'fProad', 'fVig', 'fData', 'fObs', 'fDem', 'fDemAno']) if ($('#' + id)) $('#' + id).addEventListener('input', agendarMulti);
+    $('#fMotivo').addEventListener('input', () => { D.motivoManual = true; $('#motivoAuto').checked = false; D.motivo = $('#fMotivo').value; agendarMulti(); });
+    $('#motivoAuto').addEventListener('change', e => { D.motivoManual = !e.target.checked; agendarMulti(); });
+    const titulo = (o, txt) => `<div class="card opsec"><h2>${esc(NOMES_OP[o])}</h2>${txt || ''}</div>`;
+    for (const o of S.ops) {
+      const box = $('#sec_' + o);
+      if (o === 'acrescimo') { box.innerHTML = '<div class="card opsec" style="padding-bottom:4px"><h2>Acréscimo e supressão</h2></div><div id="secAcr"></div>'; montarAcrescimo($('#secAcr')); }
+      else if (o === 'repac') { S.rp = S.rp || RP.analisar(S.wb, m); box.innerHTML = '<div class="card opsec" style="padding-bottom:4px"><h2>Repactuação</h2></div><div id="secRepac"></div>'; montarRepac($('#secRepac')); }
+      else if (o === 'revisao') montarRevisaoOp(box);
+      else if (o === 'insumos') montarInsumosOp(box);
+      else if (o === 'prorrogacao') montarProrrogOp(box);
+      else if (o === 'creche') montarCrecheOp(box);
+    }
+    $('#ir4m').addEventListener('click', () => { atualizarMulti(); if (!$('#ir4m').disabled) montarRevisaoMulti(); });
+    atualizarMulti();
+  }
+
+  // ---- revisão: VT, salário mínimo, RAT/FAP, PIS/COFINS, ISS, jornada
+  function montarRevisaoOp(box) {
+    const D = S.dados, A = S.revA = S.revA || RV.analisar(S.wb, S.m);
+    D.revisao ??= { iss: [], vt: [], jornada: [], trocarLiteral: true };
+    const R = D.revisao, T = A.tributos, TR = A.transporte, J = A.jornadas, M1 = A.modulo1;
+    R.rubricas ??= [];
+    const pc = v => v == null ? '—' : (v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 4 }) + '%';
+    const campoTrib = (k, rot, ehPct) => T && T.campos[k] ? `<div><label class="f">${rot} (hoje ${ehPct ? pc(T.campos[k].valor) : String(T.campos[k].valor ?? '—').replace('.', ',')})</label><input type="text" data-trib="${k}" data-pct="${ehPct ? 1 : ''}" value="${R[k] == null || R[k] === '' ? '' : ehPct ? p2(R[k]) : String(R[k]).replace('.', ',')}" placeholder="manter"></div>` : '';
+    box.innerHTML = `<div class="card opsec"><h2>Revisão</h2>
+      <p class="muted small" style="margin-top:0">Preencha só o que muda; campo vazio fica como está. Cada valor vai para a célula de parâmetro da planilha e as fórmulas recalculam o resto.</p>
+      <h3>Tributos e salário mínimo</h3>
+      <div class="row">${campoTrib('rat', 'RAT', true)}${campoTrib('fap', 'FAP', false)}${campoTrib('pis', 'PIS', true)}${campoTrib('cofins', 'COFINS', true)}
+        ${A.salarioMinimo ? `<div><label class="f">Salário mínimo (hoje R$ ${n2(A.salarioMinimo.valor)})</label><input type="text" data-trib="salarioMinimo" value="${R.salarioMinimo ? n2(R.salarioMinimo) : ''}" placeholder="manter"></div>` : ''}</div>
+      ${T && T.iss ? `<h3>ISSQN por município</h3><div class="scroll" style="max-height:260px"><table class="small tcct"><thead><tr><th>Município</th>${T.iss.servicos.map(s => `<th class="n">${esc(s.nome)}</th>`).join('')}<th>Legislação nova</th></tr></thead><tbody>
+        ${T.iss.linhas.map(l => `<tr><td>${esc(l.municipio)}</td>${l.aliquotas.map(a => { const x = (R.iss || []).find(i => i.municipio === l.municipio && +i.col === a.col); return `<td class="n"><input type="text" data-iss="${esc(l.municipio)}|${a.col}" value="${x ? p2(x.aliquota) : ''}" placeholder="${pc(a.valor)}" style="width:70px"></td>`; }).join('')}
+          <td><input type="text" data-issleg="${esc(l.municipio)}" value="${esc(((R.iss || []).find(i => i.municipio === l.municipio) || {}).legislacao || '')}" placeholder="${esc(String(l.legislacao || '').slice(0, 40))}" style="width:220px;text-align:left"></td></tr>`).join('')}
+      </tbody></table></div>` : ''}
+      ${TR ? `<h3>Vale-transporte: tarifa por município</h3><div class="scroll" style="max-height:260px"><table class="small tcct"><thead><tr><th>Município</th><th class="n">Postos</th>${TR.nomesTar.map(n => `<th class="n">${esc(n)}</th>`).join('')}</tr></thead><tbody>
+        ${TR.municipios.map(g => `<tr><td>${esc(g.municipio)}</td><td class="n">${g.postos}</td>${g.tarifas.map((t, i) => { const x = (R.vt || []).find(v => v.municipio === g.municipio); return `<td class="n"><input type="text" data-vt="${esc(g.municipio)}|${i}" value="${x && x.tarifas[i] !== '' && x.tarifas[i] != null ? n2(x.tarifas[i]) : ''}" placeholder="${t.length ? t.map(n2).join(' / ') : '—'}" style="width:80px"></td>`; }).join('')}</tr>`).join('')}
+      </tbody></table></div><p class="muted small">Só os postos que já têm tarifa recebem a nova. O custo de VT que estiver digitado no lugar da fórmula volta a ser fórmula.</p>` : ''}
+      ${J ? `<h3>Jornada de trabalho</h3><div class="scroll" style="max-height:260px"><table class="small tcct"><thead><tr><th>Cód.</th><th>Posto</th><th>Município</th><th>Jornada hoje</th><th>Jornada nova</th></tr></thead><tbody>
+        ${J.linhas.map(l => { const x = (R.jornada || []).find(j => +j.cod === l.cod); return `<tr><td>${l.cod}</td><td>${esc(l.posto)}</td><td>${esc(l.municipio)}</td><td>${esc(l.jornada)}</td><td><input type="text" list="dlJornada" data-jor="${l.cod}" value="${esc(x ? x.nova : '')}" placeholder="manter" style="width:110px;text-align:left"></td></tr>`; }).join('')}
+      </tbody></table></div><datalist id="dlJornada">${[...new Set([...J.jornadas, '44 horas', '40 horas', '36 horas', '30 horas', '12x36'])].map(j => `<option value="${esc(j)}">`).join('')}</datalist>
+      <label class="chk small"><input type="checkbox" id="jorTodos"><span>Aplicar a mesma jornada nova a todos os postos com a jornada de hoje igual: <select id="jorDe" style="width:auto;display:inline-block">${J.jornadas.map(j => `<option>${esc(j)}</option>`).join('')}</select> → <input type="text" id="jorPara" list="dlJornada" style="width:110px;display:inline-block"></span></label>
+      <label class="chk small"><input type="checkbox" id="jorLit" ${R.trocarLiteral !== false ? 'checked' : ''}><span>Trocar também o nome do posto ("44h" → "40h") e as fórmulas que comparam com a jornada antiga (ex.: ="44 horas"), como a equipe faz</span></label>` : ''}
+      ${M1 && M1.cols.length ? `<h3>Excluir rubrica do Módulo 1</h3><p class="muted small" style="margin-top:0">Para parcela que não é paga na execução (ex.: DSR de horista quando o empregado recebe como mensalista). A fórmula fica na planilha, multiplicada por zero.</p>
+      <div class="row"><div><label class="f">Rubrica</label><select id="rubK">${M1.cols.map(k => `<option>${esc(k.nome)}</option>`).join('')}</select></div>
+        <div style="flex:2"><label class="f">Postos com valor nessa rubrica</label><div id="rubPostos" class="small"></div></div></div>` : ''}
+    </div>`;
+    const ler = () => {
+      $$('[data-trib]', box).forEach(i => { const v = i.dataset.pct ? pctBR(i.value) : numBR(i.value); R[i.dataset.trib] = v; });
+      R.iss = []; $$('[data-iss]', box).forEach(i => { if (i.value.trim() === '') return; const [mu, col] = i.dataset.iss.split('|'); const leg = $(`[data-issleg="${mu}"]`, box); R.iss.push({ municipio: mu, col: +col, aliquota: pctBR(i.value), legislacao: leg ? leg.value.trim() : '' }); });
+      const porMun = {}; $$('[data-vt]', box).forEach(i => { const [mu, k] = i.dataset.vt.split('|'); porMun[mu] = porMun[mu] || []; porMun[mu][+k] = i.value.trim() === '' ? '' : numBR(i.value); });
+      R.vt = Object.entries(porMun).filter(([, t]) => t.some(x => x !== '' && x != null)).map(([municipio, tarifas]) => ({ municipio, tarifas }));
+      R.jornada = $$('[data-jor]', box).filter(i => i.value.trim()).map(i => ({ cod: +i.dataset.jor, nova: i.value.trim(), renomear: !$('#jorLit') || $('#jorLit').checked }));
+      R.trocarLiteral = !$('#jorLit') || $('#jorLit').checked;
+      agendarMulti();
+    };
+    box.addEventListener('input', ler); box.addEventListener('change', ler);
+    const desenharRub = () => {
+      if (!$('#rubK', box)) return;
+      const k = $('#rubK', box).value;
+      const ls = M1.linhas.filter(l => l.v[k]);
+      $('#rubPostos', box).innerHTML = ls.map(l => `<label class="chk" style="margin:2px 0"><input type="checkbox" data-rub="${l.cod}" ${R.rubricas.some(x => +x.cod === l.cod && x.rubrica === k) ? 'checked' : ''}><span>${l.cod} – ${esc(l.posto)} – ${esc(l.municipio)} (R$ ${n2(l.v[k])})</span></label>`).join('') || '<span class="muted">nenhum</span>';
+    };
+    if ($('#rubK', box)) {
+      desenharRub();
+      $('#rubK', box).addEventListener('change', e => { e.stopPropagation(); desenharRub(); });
+      $('#rubPostos', box).addEventListener('change', e => { e.stopPropagation(); const i = e.target.closest('[data-rub]'); if (!i) return; const k = $('#rubK', box).value, cod = +i.dataset.rub;
+        R.rubricas = R.rubricas.filter(x => !(+x.cod === cod && x.rubrica === k)); if (i.checked) R.rubricas.push({ cod, rubrica: k }); agendarMulti(); });
+    }
+    if ($('#jorTodos', box)) $('#jorTodos', box).addEventListener('change', e => { if (!e.target.checked) return; const de = $('#jorDe', box).value, para = $('#jorPara', box).value.trim(); if (!para) { e.target.checked = false; return; } J.linhas.filter(l => l.jornada === de).forEach(l => { $(`[data-jor="${l.cod}"]`, box).value = para; }); e.target.checked = false; ler(); });
+  }
+
+  // ---- reembolso-creche
+  function montarCrecheOp(box) {
+    const D = S.dados, A = CR.analisar(S.wb, S.m);
+    D.creche ??= { valor: CR.VALOR_REF, percentual: CR.PERCENTUAL, empregados: {}, semelhante: {} };
+    const C = D.creche;
+    if (!A.ok) { box.innerHTML = `<div class="card opsec"><h2>Reembolso-creche</h2><div class="note bad">${esc(A.motivo)}</div></div>`; return; }
+    box.innerHTML = `<div class="card opsec"><h2>Reembolso-creche</h2>
+      <p class="muted small" style="margin-top:0">Estimativa mensal por posto: empregados × valor de referência por dependente × percentual de incidência, mais custos indiretos, lucro e tributos com os percentuais do Módulo 6 de cada posto. O valor dos postos não muda: o benefício entra numa aba "Reembolso Creche" e na Totalizadora, entre o subtotal dos postos e o total do contrato.</p>
+      <div class="row">
+        <div><label class="f">Valor de referência por dependente (R$)</label><input type="text" id="crV" value="${n2(C.valor)}"><span class="muted small">IN Seges/MGI nº 147/2026, Anexo I: R$ 526,64</span></div>
+        <div><label class="f">Percentual de incidência</label><input type="text" id="crP" value="${p2(C.percentual)}"><span class="muted small">Anexo II: 20%</span></div>
+      </div>
+      <details><summary class="small">Ajustar por posto (empregados ou benefício semelhante já pago pela CCT)</summary>
+        <p class="muted small">Se a CCT já paga benefício parecido, informe o valor por dependente: a estimativa usa só a diferença até o valor de referência.</p>
+        <div class="scroll" style="max-height:340px"><table class="small tcct"><thead><tr><th>Cód.</th><th>Posto</th><th>Município</th><th class="n">Empregados</th><th class="n">Benefício da CCT (R$)</th><th class="n">Estimativa</th></tr></thead><tbody>
+        ${A.postos.map(p => `<tr><td>${p.cod}</td><td>${esc(p.posto)}</td><td>${esc(p.municipio)}</td><td class="n"><input type="text" data-cre="${p.cod}" value="${C.empregados[p.cod] ?? ''}" placeholder="${p.empregados}" style="width:60px"></td><td class="n"><input type="text" data-sem="${p.cod}" value="${C.semelhante[p.cod] ? n2(C.semelhante[p.cod]) : ''}" placeholder="0,00" style="width:80px"></td><td class="n" data-crv="${p.cod}"></td></tr>`).join('')}
+        </tbody></table></div></details>
+      <div id="crTot" style="margin-top:8px"></div>
+      ${A.existe ? '<div class="note warn small">A planilha já tem a aba "Reembolso Creche": o robô cria outra ao lado e a Totalizadora passa a usar a nova.</div>' : ''}
+    </div>`;
+    const atual = () => {
+      const e = CR.estimar(A, D);
+      e.linhas.forEach(l => { const c = $(`[data-crv="${l.cod}"]`, box); if (c) c.textContent = l.emp ? 'R$ ' + brl(l.V) : '—'; });
+      $('#crTot', box).innerHTML = `<div class="note info">${e.linhas.reduce((a, l) => a + l.emp, 0)} empregado(s) · provisão R$ ${brl(e.provisao)} · <b>custo mensal estimado R$ ${brl(e.total)}</b> (com custos indiretos, lucro e tributos)</div>`;
+    };
+    const ler = () => {
+      C.valor = numBR($('#crV', box).value); C.percentual = pctBR($('#crP', box).value);
+      C.empregados = {}; $$('[data-cre]', box).forEach(i => { if (i.value.trim() !== '') C.empregados[i.dataset.cre] = numBR(i.value); });
+      C.semelhante = {}; $$('[data-sem]', box).forEach(i => { if (i.value.trim() !== '') C.semelhante[i.dataset.sem] = numBR(i.value); });
+      atual(); agendarMulti();
+    };
+    box.addEventListener('input', ler); atual();
+  }
+
+  // ---- reajuste de insumos
+  function montarInsumosOp(box) {
+    const D = S.dados, A = IN.analisar(S.wb);
+    const ano = new Date().getFullYear();
+    D.insumos ??= { percentual: '', rotulo: `IPCA julho/${String(ano - 1).slice(2)} a junho/${ano}`, ta: '' };
+    const I = D.insumos;
+    box.innerHTML = `<div class="card opsec"><h2>Reajuste de insumos</h2>
+      ${!A.ok ? `<div class="note bad">${esc(A.motivo)}</div>` : `
+      <p class="muted small" style="margin-top:0">O índice acumulado de 12 meses (IPCA/IBGE, pela Calculadora do Cidadão do Banco Central) entra numa linha no alto da aba Cadastro Insumos e o valor unitário reajustado de cada item passa a multiplicar também esse fator. ${A.fatores.length ? `Hoje a planilha já tem ${A.fatores.length} fator(es): ${A.fatores.map(f => esc(f.rotulo) + ' (' + ((f.fator - 1) * 100).toFixed(4).replace('.', ',') + '%)').join('; ')}.` : 'A planilha ainda não tem o quadro de fatores; o robô cria o primeiro.'}</p>
+      <div class="row">
+        <div><label class="f">Percentual do índice no período *</label><input type="text" id="insPct" value="${I.percentual === '' ? '' : String(I.percentual).replace('.', ',')}" placeholder="ex.: 4,641330"></div>
+        <div><label class="f">Índice e período *</label><input type="text" id="insRot" value="${esc(I.rotulo)}"></div>
+        <div><label class="f">TA (rótulo ao lado do fator)</label><input type="text" id="insTA" value="${esc(I.ta)}" placeholder="ex.: 24º TA"></div>
+      </div>
+      <p class="muted small">Itens com valor unitário encontrados: ${A.alvos.reduce((s, g) => s + g.itens.length, 0)} em ${A.alvos.length} quadro(s). O novo fator entra na linha ${A.linhaNova}.</p>`}
+    </div>`;
+    if (!A.ok) return;
+    const ler = () => { const tp = $('#insPct').value.trim(); I.percentual = /,/.test(tp) ? numBR(tp) : (tp === '' ? '' : +tp); I.rotulo = $('#insRot').value.trim(); I.ta = $('#insTA').value.trim(); agendarMulti(); };
+    box.addEventListener('input', ler);
+  }
+
+  // ---- prorrogação
+  function montarProrrogOp(box) {
+    const D = S.dados, A = PR.analisar(S.wb, S.m), E = A.estimativas;
+    D.prorrogacao ??= { estimativas: !!E, pisCofins: !!(A.piscofins && A.piscofins.pis), avisoTrabalhado: 'auto', ocorrencias: [], manual: {}, meses: Array.from({ length: 12 }, () => ({ mes: '', faturamento: '', pisApurada: '', pisCredito: '', cofinsApurada: '', cofinsCredito: '' })), periodo: '' };
+    const P = D.prorrogacao;
+    const desenharOc = () => {
+      if (!E) return;
+      const g = PR.agruparOcorrencias(E, P.ocorrencias || []);
+      const its = E.itens;
+      $('#proTab').innerHTML = `<table class="small tcct"><thead><tr><th>Cód.</th><th>Posto</th><th>Município</th>${its.map(it => `<th class="n" title="${esc(it.nome)}">${it.k}<br><span class="muted">${esc(it.ocorr)}</span></th>`).join('')}</tr></thead><tbody>
+        ${E.linhas.map(l => `<tr><td>${l.cod}</td><td>${esc(l.posto)}</td><td>${esc(l.municipio)}</td>${its.map(it => { const man = P.manual[l.cod] && P.manual[l.cod][it.k]; const imp = (g.porCod[l.cod] || {})[it.k];
+          return `<td class="n"><input type="text" data-oc="${l.cod}|${it.k}" value="${man != null && man !== '' ? String(man).replace('.', ',') : imp ? String(imp).replace('.', ',') : ''}" placeholder="0" style="width:52px" class="${imp && (man == null || man === '') ? 'sugerido' : ''}"><br><span class="muted" data-prev="${l.cod}|${it.k}">${prevEst(l, it, g)}</span></td>`; }).join('')}</tr>`).join('')}
+      </tbody></table>`;
+      $('#proOcInfo').innerHTML = (P.ocorrencias.length ? `<div class="note info">${P.ocorrencias.length} ocorrência(s) importada(s)${P.periodo ? ' (' + esc(P.periodo) + ')' : ''}; ${Object.keys(g.porCod).length} posto(s) com ocorrência.</div>` : '') +
+        (g.semPosto.length ? `<div class="note warn">${g.semPosto.length} ocorrência(s) sem posto na planilha: ${[...new Set(g.semPosto.map(o => esc(o.posto + ' – ' + o.cidade)))].slice(0, 6).join('; ')}. Digite os dias direto no posto certo, na tabela.</div>` : '') +
+        (g.semTipo.length ? `<div class="note warn">Tipos não reconhecidos (ficam de fora): ${[...new Set(g.semTipo.map(o => esc(o.tipo)))].join('; ')}.</div>` : '');
+    };
+    const prevEst = (l, it, g) => { const man = P.manual[l.cod] && P.manual[l.cod][it.k]; const imp = ((g || PR.agruparOcorrencias(E, P.ocorrencias || [])).porCod[l.cod] || {})[it.k]; const oc = man != null && man !== '' ? +man : (imp || 0); const nv = PR.novaEstimativa(it, l.v[it.k], oc, l.qtd, P); const muda = nv != null && Math.abs(nv - (l.v[it.k] ?? 0)) > 1e-9; return fmtEst(l.v[it.k]) + (muda ? ' → <b>' + fmtEst(nv) + '</b>' : ''); };
+    const fmtEst = v => v == null ? '—' : v >= 1 || v === 0 ? String(Math.round(v * 100) / 100).replace('.', ',') : (v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) + '%';
+    const pcfmt = c => c ? `${(c.valor * 100).toFixed(2).replace('.', ',')}%` : '—';
+    box.innerHTML = `<div class="card opsec"><h2>Prorrogação</h2>
+      <label class="chk"><input type="checkbox" id="proEst" ${P.estimativas ? 'checked' : ''} ${E ? '' : 'disabled'}><span><b>Custos não renováveis</b>: estimativas pelas ocorrências do período (sem passar do que estava estimado)</span></label>
+      <div id="proEstBox" class="${P.estimativas ? '' : 'hidden'}">
+        <p class="muted small">Importe o relatório de ocorrências da gestão (planilha com as colunas Posto de trabalho, Cidade, Tipo de ocorrência e Dias) ou cole a tabela copiada do Excel. Também dá para digitar direto na tabela: dias (4.1B, 4.1F), dias de licença (4.1C, 4.1D, 4.1E) e quantidade de demissões/avisos (3A, 3D). Embaixo de cada campo: estimativa vigente → nova.</p>
+        <div class="row"><div><label class="f">Relatório de ocorrências (.xlsx, .xlsm, .csv)</label><input type="file" id="proArq" accept=".xlsx,.xlsm,.csv,.txt"></div>
+          <div><label class="f">Período das ocorrências</label><input type="text" id="proPer" value="${esc(P.periodo)}" placeholder="ex.: 01/09/2025 a 31/08/2026"></div>
+          <div><label class="f">Aviso prévio trabalhado (3D)</label><select id="proAv">${[['auto', 'Automático: 10% do vigente na 1ª prorrogação'], ['10%', '10% do vigente'], ['manter', 'Manter'], ['zerar', 'Zerar'], ['ocorrencias', 'Pelas ocorrências']].map(([k, t]) => `<option value="${k}" ${P.avisoTrabalhado === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
+        <details><summary class="small">Colar a tabela de ocorrências</summary><textarea id="proCola" placeholder="Cole aqui as linhas copiadas do Excel, com o cabeçalho"></textarea><button class="btn sec" type="button" id="proColaOk">Ler tabela colada</button></details>
+        <div id="proOcInfo"></div>
+        <div class="scroll" id="proTab" style="max-height:420px"></div>
+      </div>
+      <label class="chk" style="margin-top:12px"><input type="checkbox" id="proPC" ${P.pisCofins ? 'checked' : ''} ${A.piscofins && A.piscofins.pis ? '' : 'disabled'}><span><b>PIS/COFINS</b>: percentual médio efetivo dos últimos 12 meses (hoje PIS ${pcfmt(A.piscofins && A.piscofins.pis)} e COFINS ${pcfmt(A.piscofins && A.piscofins.cofins)})</span></label>
+      <div id="proPCBox" class="${P.pisCofins ? '' : 'hidden'}">
+        <p class="muted small">Dados da escrituração da empresa (EFD-Contribuições). Pode colar as 12 linhas do Excel na primeira célula, na ordem: mês, faturamento, PIS apurado, crédito de PIS, COFINS apurada, crédito de COFINS. Percentual de cada mês = (apurado − crédito) ÷ faturamento; a média é simples.</p>
+        <table class="small tcct" id="proMeses"><thead><tr><th>Mês</th><th class="n">Faturamento</th><th class="n">PIS apurado</th><th class="n">Crédito PIS</th><th class="n">COFINS apurada</th><th class="n">Crédito COFINS</th><th class="n">PIS</th><th class="n">COFINS</th></tr></thead><tbody></tbody><tfoot></tfoot></table>
+      </div>
+    </div>`;
+    const K = ['mes', 'faturamento', 'pisApurada', 'pisCredito', 'cofinsApurada', 'cofinsCredito'];
+    const desenharMeses = () => {
+      $('#proMeses tbody', box).innerHTML = P.meses.map((x, i) => `<tr>${K.map(k => `<td><input type="text" data-mes="${i}|${k}" value="${k === 'mes' ? esc(x.mes) : x[k] === '' ? '' : n2(x[k])}" style="width:${k === 'mes' ? 70 : 105}px;${k === 'mes' ? 'text-align:left' : ''}"></td>`).join('')}<td class="n" data-pp="${i}"></td><td class="n" data-pc="${i}"></td></tr>`).join('');
+      calcMeses();
+    };
+    const calcMeses = () => {
+      let sp = 0, sc = 0, n = 0;
+      P.meses.forEach((x, i) => { const f = +x.faturamento; const ep = f > 0 ? Math.round(((+x.pisApurada || 0) - (+x.pisCredito || 0)) / f * 1e4) / 1e4 : null, ec = f > 0 ? Math.round(((+x.cofinsApurada || 0) - (+x.cofinsCredito || 0)) / f * 1e4) / 1e4 : null; const cp = $(`[data-pp="${i}"]`, box), cc = $(`[data-pc="${i}"]`, box); if (cp) cp.textContent = ep == null ? '' : (ep * 100).toFixed(2).replace('.', ',') + '%'; if (cc) cc.textContent = ec == null ? '' : (ec * 100).toFixed(2).replace('.', ',') + '%'; if (f > 0) { sp += ep; sc += ec; n++; } });
+      $('#proMeses tfoot', box).innerHTML = n ? `<tr><td colspan="6">Média (${n} mês(es))</td><td class="n"><b>${(Math.round(sp / n * 1e4) / 100).toFixed(2).replace('.', ',')}%</b></td><td class="n"><b>${(Math.round(sc / n * 1e4) / 100).toFixed(2).replace('.', ',')}%</b></td></tr>` : '';
+    };
+    desenharMeses(); desenharOc();
+    const lerTabela = (linhas) => {
+      const r = PR.lerTabelaOcorrencias(linhas);
+      if (r.erro) { $('#proOcInfo').innerHTML = `<div class="note bad">${esc(r.erro)}</div>`; return; }
+      P.ocorrencias = r.linhas;
+      const per = linhas.slice(0, 3).flat().map(String).find(t => /per[ií]odo/i.test(t)); if (per && !P.periodo) { P.periodo = per.replace(/.*per[ií]odo[^\d]*/i, '').replace(/\(.*\)/, '').trim(); $('#proPer').value = P.periodo; }
+      desenharOc(); agendarMulti();
+    };
+    $('#proArq', box).addEventListener('change', async e => {
+      const f = e.target.files[0]; if (!f) return;
+      try {
+        if (/\.(csv|txt)$/i.test(f.name)) { const t = await f.text(); lerTabela(t.split(/\r?\n/).map(l => l.split(/[;\t]/))); }
+        else {
+          const wb = new X.Workbook(new Uint8Array(await f.arrayBuffer())), sh = wb.sheets[0]; sh._load();
+          const linhas = []; let maxR = 0; for (const ref of sh.refs()) maxR = Math.max(maxR, +ref.replace(/^[A-Z]+/, ''));
+          for (let r = 1; r <= Math.min(maxR, 5000); r++) { const row = []; for (let c = 1; c <= 15; c++) { const v = sh.value(X.colLet(c) + r); row.push(v == null ? '' : v); } linhas.push(row); }
+          lerTabela(linhas);
+        }
+        DG.ev('ocorrências importadas: ' + f.name);
+      } catch (err) { DG.erro(err, 'ler ocorrências'); $('#proOcInfo').innerHTML = `<div class="note bad">Não consegui ler o arquivo: ${esc(err.message)}</div>`; }
+    });
+    $('#proColaOk', box).addEventListener('click', () => lerTabela($('#proCola').value.split(/\r?\n/).filter(Boolean).map(l => l.split('\t'))));
+    $('#proPer', box).addEventListener('input', e => { P.periodo = e.target.value.trim(); agendarMulti(); });
+    $('#proAv', box).addEventListener('change', e => { P.avisoTrabalhado = e.target.value; const g = PR.agruparOcorrencias(E, P.ocorrencias || []); $$('[data-prev]', box).forEach(sp => { const [cod, k] = sp.dataset.prev.split('|'); sp.innerHTML = prevEst(E.linhas.find(x => String(x.cod) === cod), E.itens.find(x => x.k === k), g); }); agendarMulti(); });
+    $('#proEst', box).addEventListener('change', e => { P.estimativas = e.target.checked; $('#proEstBox').classList.toggle('hidden', !P.estimativas); agendarMulti(); });
+    $('#proPC', box).addEventListener('change', e => { P.pisCofins = e.target.checked; $('#proPCBox').classList.toggle('hidden', !P.pisCofins); agendarMulti(); });
+    $('#proTab', box).addEventListener('change', e => {
+      const i = e.target.closest('[data-oc]'); if (!i) return;
+      const [cod, k] = i.dataset.oc.split('|'); P.manual[cod] = P.manual[cod] || {}; P.manual[cod][k] = i.value.trim() === '' ? '' : numBR(i.value);
+      i.classList.remove('sugerido');
+      const l = E.linhas.find(x => String(x.cod) === cod), it = E.itens.find(x => x.k === k), sp = $(`[data-prev="${cod}|${k}"]`, box);
+      if (l && it && sp) sp.innerHTML = prevEst(l, it);
+      agendarMulti();
+    });
+    $('#proMeses', box).addEventListener('paste', e => {
+      const i = e.target.closest('[data-mes]'); if (!i) return;
+      const t = (e.clipboardData || window.clipboardData).getData('text'); if (!/\t|\n/.test(t)) return;
+      e.preventDefault();
+      const [r0, k0] = i.dataset.mes.split('|'); const c0 = K.indexOf(k0);
+      t.split(/\r?\n/).filter(l => l.trim()).forEach((l, di) => { const r = +r0 + di; if (r > 11) return; l.split('\t').forEach((v, dc) => { const k = K[c0 + dc]; if (!k) return; P.meses[r][k] = k === 'mes' ? v.trim() : numBR(v.replace(/R\$\s*/g, '')); }); });
+      desenharMeses(); agendarMulti();
+    });
+    $('#proMeses', box).addEventListener('change', e => { const i = e.target.closest('[data-mes]'); if (!i) return; const [r, k] = i.dataset.mes.split('|'); P.meses[+r][k] = k === 'mes' ? i.value.trim() : numBR(i.value.replace(/R\$\s*/g, '')); calcMeses(); agendarMulti(); });
+  }
+
+  // ---- 4. revisão quando há várias operações (ou revisão, insumos, prorrogação)
+  function montarRevisaoMulti() {
+    const m = S.m, D = S.dados;
+    const restos = restaurarLista();
+    const ext = m.temMacros ? '.xlsm' : '.xlsx';
+    const limpa = t => t.replace(/[\\/:*?"<>|&#'()]/g, '-').replace(/\s+/g, ' ').trim();
+    const sugestao = (S.simul ? 'SIMULACAO - ' : '') + limpa(`${D.planilha || 'xx TA'} - ${String(D.motivo || '').slice(0, 90)}${D.proad ? ' - PROAD ' + D.proad : ''}`);
+    const blocos = S.ops.map(o => {
+      const v = (S.valMulti || {})[o] || { avisos: [] };
+      let txt = '';
+      if (o === 'repac') { const inc = (D.repac?.grupos || []).filter(g => g.incluir); txt = inc.map(g => `CCT ${esc(g.registro)} → <b>${esc(g.novo.registro)}</b> (data-base ${esc(fmtData(O.serialDe(g.novo.dataBase)))})`).join('<br>'); }
+      if (o === 'acrescimo') { const p = v.prev; txt = p ? `${p.nAcr || 0} acréscimo(s), ${p.nSup || 0} supressão(ões)${p.novos?.length ? `, ${p.novos.length} posto(s) novo(s)` : ''}.` : ''; }
+      if (o === 'revisao') { const R = D.revisao || {}; const it = []; for (const [k, n] of [['rat', 'RAT'], ['fap', 'FAP'], ['pis', 'PIS'], ['cofins', 'COFINS']]) if (R[k] !== '' && R[k] != null) it.push(`${n}: ${k === 'fap' ? String(R[k]).replace('.', ',') : p2(R[k]) + '%'}`); if (R.salarioMinimo) it.push(`salário mínimo R$ ${n2(R.salarioMinimo)}`); (R.iss || []).forEach(i => it.push(`ISS ${esc(i.municipio)}: ${p2(i.aliquota)}%`)); (R.vt || []).forEach(x => it.push(`VT ${esc(x.municipio)}: ${x.tarifas.filter(t => t !== '' && t != null).map(n2).join(' / ')}`)); if ((R.jornada || []).length) it.push(`jornada de ${R.jornada.length} posto(s)`); (R.rubricas || []).forEach(x => it.push(`exclui "${esc(x.rubrica)}" do código ${x.cod}`)); txt = it.join('; '); }
+      if (o === 'insumos') { const I = D.insumos || {}; txt = `${esc(I.rotulo)}: ${String(I.percentual).replace('.', ',')}%`; }
+      if (o === 'creche') { const e = v.prev; txt = e ? `${e.linhas.reduce((a, l) => a + l.emp, 0)} empregado(s) × R$ ${n2(e.valor)} × ${p2(e.percentual)}% → custo mensal estimado de <b>R$ ${brl(e.total)}</b>, somado na Totalizadora abaixo do subtotal dos postos.` : ''; }
+      if (o === 'prorrogacao') { const P = D.prorrogacao || {}; txt = [P.estimativas ? `custos não renováveis pelas ocorrências (${(P.ocorrencias || []).length} importada(s), ${Object.keys(P.manual || {}).length} posto(s) digitados)` : '', P.pisCofins ? 'PIS/COFINS médio de 12 meses' : ''].filter(Boolean).join('; '); }
+      return `<div class="item"><b>${esc(NOMES_OP[o])}</b><br><span class="small">${txt || '—'}</span>${(v.avisos || []).slice(0, 6).map(a => `<div class="note warn small">${esc(a)}</div>`).join('')}</div>`;
+    }).join('');
+    $('#s4').innerHTML = `
+    <div class="card"><h2>4. Revisar e gerar</h2>
+      <div class="kv">
+        <div><span>Valor mensal — antes</span><b class="big">R$ ${brl(m.valorMensal)}</b></div>
+        <div><span>Depois</span><b class="big" id="kvDepois">calculando…</b></div>
+        <div><span>Operações</span><b class="big">${S.ops.length}</b></div>
+      </div>
+      <div id="exato"><div class="note info">Calculando a planilha gerada com as fórmulas dela… (alguns segundos)</div></div>
+      <h3>O que vai ser feito</h3>${blocos}
+      <h3>Cadastro Pedidos</h3>
+      <table class="small"><tbody>
+        <tr><th style="width:170px">Planilha</th><td>${esc(D.planilha)}</td></tr><tr><th>PROAD</th><td>${esc(D.proad)}</td></tr>
+        <tr><th>Data Vigência</th><td>${esc(D.vigencia)}</td></tr><tr><th>Data do Pedido</th><td>${esc(String(D.dataPedido).split('-').reverse().join('/'))}</td></tr>
+        <tr><th>Motivo do pedido</th><td>${esc(D.motivo)}</td></tr><tr><th>Observações</th><td>${esc(D.observacoes || '—')}</td></tr>
+      </tbody></table>
+      ${[...S.correcoes].length || restos.length ? `<h3>Correções de fórmula</h3><ul class="small">${[...S.correcoes].map(id => `<li>${esc((M.CORRECOES.find(c => c.id === id) || {}).titulo || id)}</li>`).join('')}${restos.length ? `<li>${restos.length} fórmula(s) corrigida(s) conforme o diagnóstico.</li>` : ''}</ul>` : ''}
+      <h3>Aprimoramentos (não mudam nenhum valor)</h3>
+      <div class="checks">
+        <label><input type="checkbox" id="aprLeve" ${S.apr.leve ? 'checked' : ''}> <b>Arquivo mais leve</b>: tira as células vazias que só repetem formatação e os nomes quebrados (#REF!).</label>
+        <label><input type="checkbox" id="aprRef" ${S.apr.ref ? 'checked' : ''}> <b>Fórmulas com referência direta</b>: buscas pelo código do posto passam a apontar para a célula.</label>
+        ${S.temMacros ? `<label><input type="checkbox" id="aprMac" ${S.apr.mac ? 'checked' : ''}> <b>Macros de impressão</b> atualizadas para os postos cadastrados, com PDF único.</label>` : ''}
+      </div>
+      <p class="small muted">A aba "Execução Robô" registra tudo o que foi alterado, operação por operação.</p>
+      <div class="row" style="margin-top:12px"><div><label class="f">Nome do arquivo</label><input type="text" id="fNome" value="${esc(sugestao)}"></div></div>
+      <div class="bar"><button class="btn sec" data-volta="3">Voltar</button><button class="btn" id="gerar">Gerar planilha${S.ctrl && S.ops.includes('acrescimo') ? 's' : ''}</button></div>
+      <div id="resultado"></div>
+    </div>`;
+    passo(4);
+    $('#gerar').addEventListener('click', () => gerar(ext));
+    for (const [id, k] of [['aprLeve', 'leve'], ['aprRef', 'ref'], ['aprMac', 'mac']]) if ($('#' + id)) $('#' + id).addEventListener('change', e => {
+      S.apr[k] = e.target.checked; S.pronto = null; $('#resultado').innerHTML = '';
+      $('#exato').innerHTML = '<div class="note info">Recalculando com as opções escolhidas…</div>';
+      setTimeout(() => calcular().then(mostrarExato).catch(err => { console.error(err); $('#exato').innerHTML = `<div class="note bad">Não consegui calcular: ${esc(err.message)}</div>`; }), 60);
+    });
+    S.pronto = null;
+    setTimeout(() => calcular().then(mostrarExato).catch(err => { console.error(err); DG.erro(err, 'calcular'); $('#exato').innerHTML = `<div class="note bad">Não consegui calcular: ${esc(err.message)}</div>`; }), 60);
   }
 
   // ------------------------------------------------------------ 4. revisão e geração
@@ -4755,10 +6230,10 @@ ${FIM}`;
     const wb = new X.Workbook(S.bytes.slice());   // sempre parte do arquivo original
     const m = L.ler(wb);
     const D = S.dados;
-    const dados = { ...D, mov: S.mov, arquivoOrigem: S.nome };
-    const op = S.op === 'repac' ? 'repac' : 'acrescimo';
+    const dados = { ...D, mov: S.mov, arquivoOrigem: S.nome, simulacao: !!S.simul };
+    const op = S.ops.length === 1 ? S.ops[0] : S.ops;
     const extras = { correcoes: [...S.correcoes], restaurar: restaurarLista().map(x => ({ achado: x.achado, linha: x.linha })), aprimorar: S.apr.leve, referencias: S.apr.ref, macros: S.temMacros && S.apr.mac, tamanhoOriginal: S.bytes.length };
-    if (op === 'acrescimo' && S.ctrl) extras.controle = { wb: new X.Workbook(S.ctrl.bytes.slice()), info: { nomeTA: D.ctrlNome || D.planilha, descricao: D.motivo, proad: D.proad, numeroDem: D.ctrlDem, anoDem: (D.demonstrativo && D.demonstrativo.ano) || new Date().getFullYear(), valorAtualRotulo: (m.pedido && m.pedido.planilha) || '' } };
+    if (S.ops.includes('acrescimo') && S.ctrl) extras.controle = { wb: new X.Workbook(S.ctrl.bytes.slice()), info: { nomeTA: D.ctrlNome || D.planilha, descricao: D.motivo, proad: D.proad, numeroDem: D.ctrlDem, anoDem: (D.demonstrativo && D.demonstrativo.ano) || new Date().getFullYear(), valorAtualRotulo: (m.pedido && m.pedido.planilha) || '' } };
     const t0 = performance.now();
     DG.ev('cálculo da planilha gerada: início');
     try { S.pronto = O.gerar(wb, m, op, dados, extras); }
@@ -4785,6 +6260,7 @@ ${FIM}`;
     $('#exato').innerHTML = `
       <div class="note ok"><b>Valores calculados pelo robô</b> com as fórmulas da própria planilha (mesma conta do Excel):
         valor mensal R$ ${brl(R.mensalAntes)}${temCorr ? ` → R$ ${brl(R.mensalCorr)} com as correções de fórmula` : ''} → <b>R$ ${brl(R.mensalDepois)}</b> (${dif >= 0 ? '+' : '−'} R$ ${brl(Math.abs(dif))} por mês).</div>
+      ${R.creche ? `<div class="note info">Postos: R$ ${brl(R.mensalDepois)} + reembolso-creche estimado R$ ${brl(R.creche.total)} = <b>total do contrato R$ ${brl(R.creche.contrato)}</b> por mês (linha "Total Discriminado" da Totalizadora).</div>` : ''}
       ${resumoApr(R)}
       ${R.errosNovos.length ? `<div class="note bad">${R.errosNovos.length} célula(s) passaram a dar erro: ${R.errosNovos.slice(0, 6).map(e => esc(`${e.aba}!${e.ref} ${e.erro}`)).join(', ')}${R.errosNovos.length > 6 ? '…' : ''}</div>` : ''}
       <table class="small"><thead><tr><th>Cód.</th><th>Posto</th><th>Município</th><th class="n">Qtd</th><th class="n">Valor do posto antes</th>${temCorr ? '<th class="n">Com correções</th>' : ''}<th class="n">Valor do posto depois</th></tr></thead><tbody>
