@@ -5528,7 +5528,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.1';
+  const VERSAO = '0.9.2';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -6171,7 +6171,7 @@ ${FIM}`;
     { id: 'insumos', nome: 'Reajuste de insumos', desc: 'Módulo 5 pelo IPCA acumulado', ativo: true },
     { id: 'creche', nome: 'Reembolso-creche', desc: 'Estimativa por posto (valor de referência × % de incidência)', ativo: true },
     { id: 'reeq', nome: 'Reequilíbrio', desc: 'Fato gerador e itens afetados' },
-    { id: 'painel', nome: 'Painel de contratos', desc: 'Consulta da pasta da equipe: último TA, valores, CCTs e histórico de cada contrato', ativo: true },
+    { id: 'painel', nome: 'Painel de contratos', desc: 'Em revisão: desativado até a leitura da pasta ficar segura no Google Drive' },
     { id: 'nova', nome: 'Nova contratação', desc: 'Análise da proposta: confere as planilhas de custos posto a posto', ativo: true },
     { id: 'simul', nome: 'Simulação de custos', desc: 'Marque junto com outra operação: gera o arquivo sem registrar pedido', ativo: true },
   ];
