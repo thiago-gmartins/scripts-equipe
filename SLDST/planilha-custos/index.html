@@ -95,7 +95,7 @@
 <header>
   <h1>Sistema Planilha de Custos</h1>
   <span class="sub">SELD · TRT-3</span>
-  <span class="ver"><span id="ver"></span> · <a href="#" id="btnDiag" title="Baixa um arquivo com o que o robô leu, o que fez, quanto tempo levou e os erros. Não leva a planilha.">Relatório de diagnóstico</a></span>
+  <span class="ver"><span id="ver"></span> · <a href="#" id="btnDiag" title="Baixa um arquivo com o que o sistema leu, o que fez, quanto tempo levou e os erros. Não leva a planilha.">Relatório de diagnóstico</a></span>
 </header>
 <main>
   <div class="steps" id="steps"></div>
@@ -1713,7 +1713,7 @@
         if (c.f == null) dig.push(p.cod);
       }
       if (dif.length) out.push({ nivel: 'erro', titulo: `${t.nome}: quantidade de postos diferente do Cadastro Contratação`, detalhe: 'Códigos ' + dif.join('; ') + '.' });
-      if (dig.length) out.push({ nivel: 'atencao', titulo: `${t.nome}: quantidade de postos digitada em ${dig.length} código(s)`, detalhe: `Na coluna "Qtd de postos Contratados" a quantidade está digitada, sem fórmula (códigos ${dig.slice(0, 20).join(', ')}${dig.length > 20 ? '…' : ''}). O robô atualiza esses valores junto na operação.` });
+      if (dig.length) out.push({ nivel: 'atencao', titulo: `${t.nome}: quantidade de postos digitada em ${dig.length} código(s)`, detalhe: `Na coluna "Qtd de postos Contratados" a quantidade está digitada, sem fórmula (códigos ${dig.slice(0, 20).join(', ')}${dig.length > 20 ? '…' : ''}). O sistema atualiza esses valores junto na operação.` });
       // TOTAL cobre todas as linhas?
       const first = Math.min(...t.linhas.map(l => l.row)), last = Math.max(...t.linhas.map(l => l.row));
       const colQ = t.cols.qtd, colM = t.cols.mensal;
@@ -1727,7 +1727,7 @@
       }
     }
     // 1b. números digitados como texto ("21,04 ", "12%") no Cadastro Contratação: funcionam no Excel em
-    //     português, mas quebram em outro idioma e em comparações; o robô só avisa
+    //     português, mas quebram em outro idioma e em comparações; o sistema só avisa
     {
       const cols = Object.entries(cc.cols).filter(([k]) => ['empPorPosto', 'qtd', 'imediata', 'futura'].includes(k));
       const H = (typeof root !== 'undefined' && root.RPC_LEITOR ? root.RPC_LEITOR : require('./leitor.js')).acharCabecalho(cc.sheet, { dias: ['Quant. de dias por mês (média)'], pgaf: ['%GAF'], pins: ['%Insalubridade'] }, [], 12);
@@ -2371,7 +2371,7 @@
 })(this);
 </script>
 <script>/* Sistema Planilha de Custos — planilha de controle de acréscimos e supressões
-   (abas "1- Dados", "2- Histórico do contrato" e "3- Demonstrativo"). O robô registra o TA num bloco da aba
+   (abas "1- Dados", "2- Histórico do contrato" e "3- Demonstrativo"). O sistema registra o TA num bloco da aba
    1- Dados (valor por empregado de cada posto e a variação de empregados), a linha do TA no Histórico e o
    cabeçalho do Demonstrativo. As fórmulas da própria planilha calculam valores e percentuais. */
 (function (root) {
@@ -2879,7 +2879,7 @@ var Base64_map="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/
 var t=r||{};var i=t.boundary||"SheetJS";i="------="+i;var n=["MIME-Version: 1.0",'Content-Type: multipart/related; boundary="'+i.slice(2)+'"',"","",""];var a=e.FullPaths[0],f=a,s=e.FileIndex[0];for(var l=1;l<e.FullPaths.length;++l){f=e.FullPaths[l].slice(a.length);s=e.FileIndex[l];if(!s.size||!s.content||f=="Sh33tJ5")continue;f=f.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7E-\xFF]/g,function(e){return"_x"+e.charCodeAt(0).toString(16)+"_"}).replace(/[\u0080-\uFFFF]/g,function(e){return"_u"+e.charCodeAt(0).toString(16)+"_"});var h=s.content;var o=has_buf&&Buffer.isBuffer(h)?h.toString("binary"):L(h);var u=0,c=Math.min(1024,o.length),v=0;for(var _=0;_<=c;++_)if((v=o.charCodeAt(_))>=32&&v<128)++u;var d=u>=c*4/5;n.push(i);n.push("Content-Location: "+(t.root||"file:///C:/SheetJS/")+f);n.push("Content-Transfer-Encoding: "+(d?"quoted-printable":"base64"));n.push("Content-Type: "+Ce(s,f));n.push("");n.push(d?Be(o):Ae(o))}n.push(i+"--\r\n");return n.join("\r\n")}function Re(e){var r={};m(r,e);return r}function ze(e,r,t,n){var a=n&&n.unsafe;if(!a)m(e);var f=!a&&CFB.find(e,r);if(!f){var s=e.FullPaths[0];if(r.slice(0,s.length)==s)s=r;else{if(s.slice(-1)!="/")s+="/";s=(s+r).replace("//","/")}f={name:i(r),type:2};e.FileIndex.push(f);e.FullPaths.push(s);if(!a)CFB.utils.cfb_gc(e)}f.content=t;f.size=t?t.length:0;if(n){if(n.CLSID)f.clsid=n.CLSID;if(n.mt)f.mt=n.mt;if(n.ct)f.ct=n.ct}return f}function Le(e,r){m(e);var t=CFB.find(e,r);if(t)for(var i=0;i<e.FileIndex.length;++i)if(e.FileIndex[i]==t){e.FileIndex.splice(i,1);e.FullPaths.splice(i,1);return true}return false}function Pe(e,r,t){m(e);var n=CFB.find(e,r);if(n)for(var a=0;a<e.FileIndex.length;++a)if(e.FileIndex[a]==n){e.FileIndex[a].name=i(t);e.FullPaths[a]=t;return true}return false}function De(e){I(e,true)}e.find=A;e.read=y;e.parse=h;e.write=P;e.writeFile=z;e.utils={cfb_new:Re,cfb_add:ze,cfb_del:Le,cfb_mov:Pe,cfb_gc:De,ReadShift:ReadShift,CheckField:CheckField,prep_blob:prep_blob,bconcat:bconcat,use_zlib:M,_deflateRaw:ue,_inflateRaw:be,consts:R};return e}();if(typeof require!=="undefined"&&typeof module!=="undefined"&&typeof DO_NOT_EXPORT_CFB==="undefined"){module.exports=CFB}
 </script>
 <script>/* Sistema Planilha de Custos — leitura e gravação do código das macros (vbaProject.bin), pela especificação MS-OVBA.
-   O robô troca só o texto de módulos que já existem. O código compilado antigo é descartado (o Excel recompila
+   O sistema troca só o texto de módulos que já existem. O código compilado antigo é descartado (o Excel recompila
    o texto ao abrir), e o resto do projeto (formulários, referências, módulos das abas) fica como estava. */
 (function (root) {
   'use strict';
@@ -3037,7 +3037,7 @@ var t=r||{};var i=t.boundary||"SheetJS";i="------="+i;var n=["MIME-Version: 1.0"
 <script>/* Sistema Planilha de Custos — macros de impressão dos postos.
    As macros antigas (Teste_Imprimir_Oculto, Imprimir_PlanCustos_IN05, imprimir) tinham a lista de postos escrita
    no código (1, 2, 3… até um número fixo): posto incluído depois não saía, código inexistente saía com erro.
-   O robô mantém os mesmos nomes (os botões continuam funcionando) e faz cada uma chamar uma rotina que lê os postos
+   O sistema mantém os mesmos nomes (os botões continuam funcionando) e faz cada uma chamar uma rotina que lê os postos
    da própria planilha e pergunta se o usuário quer um PDF único ou a impressora. */
 (function (root) {
   'use strict';
@@ -3255,7 +3255,7 @@ ${FIM}`;
     const out = P.salvar(); if (!out) return null;
     wb.files['xl/vbaProject.bin'] = out;
     const nomes = [...new Set(trocados)];
-    log.push(`Macros de impressão (${nomes.join(', ') || 'rotina do robô'}): continuam com os mesmos nomes e botões, mas agora leem os postos da aba "${abaCadastro}" (inclusive os novos) e perguntam se é PDF único ou impressora. O Excel recompila as macros ao abrir.`);
+    log.push(`Macros de impressão (${nomes.join(', ') || 'rotina do sistema'}): continuam com os mesmos nomes e botões, mas agora leem os postos da aba "${abaCadastro}" (inclusive os novos) e perguntam se é PDF único ou impressora. O Excel recompila as macros ao abrir.`);
     return { modulo: ondeBloco.nomeU || ondeBloco.nome, trocados: nomes };
   }
 
@@ -4034,7 +4034,7 @@ ${FIM}`;
    1) custos não renováveis: as estimativas da "Cadastro Estimativas" (aviso prévio, ausências legais, licenças, doença…)
       passam a seguir as ocorrências do último período informadas pela gestão, sem passar do que estava estimado;
    2) PIS/COFINS: percentual médio efetivo dos 12 meses (contribuição devida ÷ faturamento, média simples).
-   O robô monta duas abas de demonstrativo ("Prorrogação – Estimativas" e "Prorrogação – PIS-COFINS") com as contas em
+   O sistema monta duas abas de demonstrativo ("Prorrogação – Estimativas" e "Prorrogação – PIS-COFINS") com as contas em
    fórmula, e as células da Cadastro Estimativas e da Cadastro Tributos passam a apontar para elas. */
 (function (root) {
   'use strict';
@@ -4108,7 +4108,7 @@ ${FIM}`;
 
   // Limite de cada estimativa: o que foi estimado na proposta (contrato inicial). Vem das abas de apuração de uma
   // prorrogação anterior ("4.1B" … "4.1F", "3A e D", com o bloco "Estimativa - Contrato Inicial") ou da coluna
-  // "Limite" da aba que o robô gerou antes. Sem nenhuma das duas, o limite é a estimativa vigente.
+  // "Limite" da aba que o sistema gerou antes. Sem nenhuma das duas, o limite é a estimativa vigente.
   function lerLimites(wb, E) {
     const achados = {}, fontes = new Set();
     const casar = (dados, k) => {
@@ -4144,7 +4144,7 @@ ${FIM}`;
           if (dados.length && casar(dados, '3A')) fontes.add(s3.name); }
       }
     }
-    // aba gerada pelo robô numa prorrogação anterior
+    // aba gerada pelo sistema numa prorrogação anterior
     const prev = wb.sheets.filter(x => x.name.startsWith(ABA_EST)).pop();
     if (prev) {
       prev._load();
@@ -4252,7 +4252,7 @@ ${FIM}`;
       else if (E.limites && E.limites.fontes.length) avisos.push(`Limite de cada estimativa (contrato inicial) lido de ${E.limites.fontes.map(x => '"' + x + '"').join(', ')}: posto com ocorrência volta a ter a estimativa da proposta, mesmo que hoje esteja zerada.`);
       else avisos.push('Não achei na planilha a estimativa do contrato inicial: o limite de cada item é a estimativa vigente (posto zerado numa prorrogação anterior continua zerado, mesmo com ocorrência). Para usar o estimado na proposta, envie a planilha do contrato inicial no campo próprio.');
       const ext = new Set(); for (const l of E.linhas) for (const f of Object.values(l.f || {})) { const mm = f && /^'?([^'!]+)'?!/.exec(f); if (mm) ext.add(mm[1]); }
-      if (ext.size) avisos.push(`Hoje a Cadastro Estimativas busca os valores em ${[...ext].map(x => '"' + x + '"').join(', ')}; depois da prorrogação passa a buscar na aba nova do robô (as abas antigas ficam na planilha).`);
+      if (ext.size) avisos.push(`Hoje a Cadastro Estimativas busca os valores em ${[...ext].map(x => '"' + x + '"').join(', ')}; depois da prorrogação passa a buscar na aba nova do sistema (as abas antigas ficam na planilha).`);
     }
     return { erros, avisos, analise: A };
   }
@@ -4692,7 +4692,7 @@ ${FIM}`;
     if (C.valor !== undefined && C.valor !== '' && !(+C.valor > 0)) erros.push('Reembolso-creche: informe o valor de referência por dependente.');
     if (C.percentual !== undefined && C.percentual !== '' && !(+C.percentual > 0 && +C.percentual <= 1)) erros.push('Reembolso-creche: o percentual de incidência deve ficar entre 0% e 100%.');
     if (A.imediata) avisos.push('O contrato tem postos de implantação imediata e futura: contei só os empregados dos postos imediatos. Se os futuros já foram implantados, ajuste a quantidade por posto.');
-    if (A.existe) avisos.push(`A planilha já tem a aba "${ABA}": o robô cria outra ao lado e a Totalizadora passa a usar a nova.`);
+    if (A.existe) avisos.push(`A planilha já tem a aba "${ABA}": o sistema cria outra ao lado e a Totalizadora passa a usar a nova.`);
     if (!A.T) avisos.push('Não achei a linha "Total Discriminado" na Totalizadora: o custo do benefício fica só na aba própria.');
     const semM6 = A.postos.filter(p => !p.l6); if (semM6.length) avisos.push(`${semM6.length} posto(s) sem linha no Módulo 6 (${semM6.slice(0, 5).map(p => p.cod).join(', ')}): ficam sem custos indiretos, lucro e tributos sobre o benefício.`);
     return { erros, avisos, prev: estimar(A, dados) };
@@ -5397,7 +5397,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.8.0';
+  const VERSAO = '0.8.1';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -5506,7 +5506,7 @@ ${FIM}`;
     const pSup = (+lim.supAnterior || 0) + (base ? prev.vSup / base * 100 : 0);
     if (pAcr > 25) avisos.push(`Acréscimos acumulados chegam a ${pAcr.toFixed(2).replace('.', ',')}% do valor de referência, acima do limite de 25%.`);
     if (pSup > 25) avisos.push(`Supressões acumuladas chegam a ${pSup.toFixed(2).replace('.', ',')}%. Acima de 25% só por acordo entre as partes.`);
-    if (prev.novos.length) avisos.push(`${prev.novos.length} posto(s) novo(s): no limite de 25% do passo 3 eles entram pelo valor do posto-base (estimativa). Os valores exatos estão logo abaixo, calculados pelo robô.`);
+    if (prev.novos.length) avisos.push(`${prev.novos.length} posto(s) novo(s): no limite de 25% do passo 3 eles entram pelo valor do posto-base (estimativa). Os valores exatos estão logo abaixo, calculados pelo sistema.`);
     return { prev, erros, avisos, pAcr, pSup, base };
   }
 
@@ -5684,11 +5684,11 @@ ${FIM}`;
     if (apr.macros) {
       try { apr.impressao = IMP.atualizarMacros(wb, m, VERSAO, log); } catch (e) { log.push('Macros mantidas como estavam (' + e.message + ').'); }
     }
-    // o robô calcula a planilha inteira com as fórmulas dela (mesma lógica do Excel) e grava os resultados
+    // o sistema calcula a planilha inteira com as fórmulas dela (mesma lógica do Excel) e grava os resultados
     marca('macros_ms');
     const calc = K.gravarValores(wb);
     marca('calculo_ms');
-    log.push(`Cálculo: ${calc.formulas.toLocaleString('pt-BR')} fórmulas calculadas pelo robô; ${calc.alteradas.toLocaleString('pt-BR')} resultados atualizados no arquivo.`);
+    log.push(`Cálculo: ${calc.formulas.toLocaleString('pt-BR')} fórmulas calculadas pelo sistema; ${calc.alteradas.toLocaleString('pt-BR')} resultados atualizados no arquivo.`);
     if (calc.errosNovos.length) log.push(`Atenção: ${calc.errosNovos.length} célula(s) passaram a dar erro: ` + calc.errosNovos.slice(0, 8).map(e => `${e.aba}!${e.ref} ${e.erro}`).join(', ') + (calc.errosNovos.length > 8 ? '…' : ''));
     const mDepois = L.ler(wb);
     const resultado = quadro(mAntes, mCorr, mDepois);
@@ -5714,10 +5714,10 @@ ${FIM}`;
     const r2 = x => Math.round(x * 100) / 100;
     const linhas = [
       ['Execução do Sistema Planilha de Custos'], [],
-      ['Versão do robô', VERSAO], ['Data e hora', new Date().toLocaleString('pt-BR')], ['Operação', ops.map(o => OPERACOES[o].nome).join(' + ')],
+      ['Versão do sistema', VERSAO], ['Data e hora', new Date().toLocaleString('pt-BR')], ['Operação', ops.map(o => OPERACOES[o].nome).join(' + ')],
       ['Planilha de origem', dados.arquivoOrigem || ''], ['Contrato', String((m.contrato && m.contrato.numero) || '')], ['Empresa', String((m.contrato && m.contrato.empresa) || '')], [],
     ];
-    linhas.push(['Valores calculados pelo robô com as fórmulas da própria planilha']);
+    linhas.push(['Valores calculados pelo sistema com as fórmulas da própria planilha']);
     linhas.push(['Valor mensal da planilha recebida', r2(resultado.mensalAntes)]);
     if (resultado.mensalCorr != null) linhas.push(['Valor mensal depois das correções de fórmula', r2(resultado.mensalCorr)]);
     linhas.push(['Valor mensal da planilha gerada', r2(resultado.mensalDepois)], ['Diferença', r2(resultado.mensalDepois - resultado.mensalAntes)], []);
@@ -5789,7 +5789,7 @@ ${FIM}`;
   Object.defineProperty(S, 'temMacros', { get: () => !!(S.m && S.m.temMacros) });
 
   // ------------------------------------------------------------ relatório de diagnóstico
-  // Guarda o que o robô leu, o que fez, quanto tempo levou e os erros. Não guarda a planilha.
+  // Guarda o que o sistema leu, o que fez, quanto tempo levou e os erros. Não guarda a planilha.
   const DG = (() => {
     const t00 = performance.now(), inicio = new Date();
     const st = { eventos: [], erros: [], tempos: {}, arquivo: null, ultimo: null };
@@ -5858,7 +5858,7 @@ ${FIM}`;
     };
     window.addEventListener('error', e => api.erro(e.error || e.message, 'página'));
     window.addEventListener('unhandledrejection', e => api.erro(e.reason, 'página (promessa)'));
-    api.ev('robô aberto, versão ' + O.VERSAO);
+    api.ev('sistema aberto, versão ' + O.VERSAO);
     return api;
   })();
   $('#btnDiag').addEventListener('click', e => {
@@ -6064,12 +6064,12 @@ ${FIM}`;
       (S.simul ? `<div class="note warn"><b>Simulação</b>: ${S.ops.length ? 'o arquivo sai com as operações aplicadas, mas sem registro no Cadastro Pedidos e com "SIMULACAO" no nome.' : 'marque também a operação que quer simular.'}</div>` : '');
   }
   const DICA_PLAN = {
-    acrescimo: 'Envie a planilha vigente (o último TA). O robô parte dela para incluir, suprimir ou implantar postos.',
-    repac: 'Envie a planilha vigente antes da CCT nova (o último TA). O robô mostra as CCTs em uso nela para você informar os valores novos.',
-    prorrogacao: 'Envie a planilha vigente (o último TA). O robô recalcula as estimativas pelas ocorrências do período e o PIS/COFINS médio.',
-    revisao: 'Envie a planilha vigente (o último TA). O robô mostra os parâmetros atuais (VT, tributos, salário mínimo, jornada, rubricas do Módulo 1) para você informar os novos.',
-    creche: 'Envie a planilha vigente (o último TA). O robô monta a estimativa do reembolso-creche por posto, com os percentuais do Módulo 6, e soma na Totalizadora.',
-    insumos: 'Envie a planilha vigente (o último TA). O robô aplica o índice acumulado nos insumos do Módulo 5.',
+    acrescimo: 'Envie a planilha vigente (o último TA). O sistema parte dela para incluir, suprimir ou implantar postos.',
+    repac: 'Envie a planilha vigente antes da CCT nova (o último TA). O sistema mostra as CCTs em uso nela para você informar os valores novos.',
+    prorrogacao: 'Envie a planilha vigente (o último TA). O sistema recalcula as estimativas pelas ocorrências do período e o PIS/COFINS médio.',
+    revisao: 'Envie a planilha vigente (o último TA). O sistema mostra os parâmetros atuais (VT, tributos, salário mínimo, jornada, rubricas do Módulo 1) para você informar os novos.',
+    creche: 'Envie a planilha vigente (o último TA). O sistema monta a estimativa do reembolso-creche por posto, com os percentuais do Módulo 6, e soma na Totalizadora.',
+    insumos: 'Envie a planilha vigente (o último TA). O sistema aplica o índice acumulado nos insumos do Módulo 5.',
   };
   $('#ir2').addEventListener('click', () => {
     if (S.ops.length === 1 && S.ops[0] === 'nova') { montarNova(); return; }
@@ -6123,17 +6123,17 @@ ${FIM}`;
       <div id="faltaPedido"></div>
     </div>`}
     <div class="card"><h2>Postos existentes</h2>
-      <div class="row"><div><input type="text" id="filtro" placeholder="Filtrar por posto, município ou código"></div><div class="muted small" style="align-self:center">Na quantidade de cada posto alterado o robô escreve a conta (por exemplo <code>=37+1</code>), como vocês já fazem.${imfut ? ' Em cada acréscimo, escolha se entra na implantação imediata ou futura; na supressão, de onde sai. "Implantar" passa postos da futura para a imediata.' : ''}</div></div>
+      <div class="row"><div><input type="text" id="filtro" placeholder="Filtrar por posto, município ou código"></div><div class="muted small" style="align-self:center">Na quantidade de cada posto alterado o sistema escreve a conta (por exemplo <code>=37+1</code>), como vocês já fazem.${imfut ? ' Em cada acréscimo, escolha se entra na implantação imediata ou futura; na supressão, de onde sai. "Implantar" passa postos da futura para a imediata.' : ''}</div></div>
       <div class="scroll"><table id="tPostos"><thead><tr><th>Cód.</th><th>Posto</th><th>Município</th><th class="n">Atual</th>${imfut ? '<th class="n">Imed.</th><th class="n">Fut.</th>' : ''}<th class="n">Acréscimo</th>${imfut ? '<th>entra em</th>' : ''}<th class="n">Supressão</th>${imfut ? '<th>sai de</th><th class="n">Implantar</th>' : ''}<th class="n">Depois</th><th class="n">Valor por posto</th><th class="n">Efeito mensal</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
       <div id="avisosPostos"></div>
     </div>
     <div class="card"><h2>Postos novos</h2>
-      <p class="muted small" style="margin-top:0">Para um posto ou município que ainda não existe na planilha. O robô copia a linha de um posto parecido (o posto-base) em todas as abas por posto — Cadastros, Resumo CCT, Módulos, Totalizadoras, Glosas, Recesso, Conta Vinculada${m.temProrrogacao ? ', 3A e D, 4.1' : ''}${m.abasPorPosto ? ' e a aba do posto para impressão' : ''} — e aplica o que você informar aqui. As estimativas (aviso prévio, ausências) ficam iguais às do posto-base.</p>
+      <p class="muted small" style="margin-top:0">Para um posto ou município que ainda não existe na planilha. O sistema copia a linha de um posto parecido (o posto-base) em todas as abas por posto — Cadastros, Resumo CCT, Módulos, Totalizadoras, Glosas, Recesso, Conta Vinculada${m.temProrrogacao ? ', 3A e D, 4.1' : ''}${m.abasPorPosto ? ' e a aba do posto para impressão' : ''} — e aplica o que você informar aqui. As estimativas (aviso prévio, ausências) ficam iguais às do posto-base.</p>
       <div id="listaNovos"></div>
       <button class="btn sec" id="addNovo" type="button">+ Incluir posto novo</button>
     </div>
     <div class="card"><h2>Planilha de controle de acréscimos e supressões <span class="tag">opcional</span></h2>
-      <p class="muted small" style="margin-top:0">Se enviar a planilha de controle do contrato (abas "1- Dados", "2- Histórico do contrato" e "3- Demonstrativo"), o robô registra este TA nela e devolve preenchida, e o limite de 25% passa a usar o histórico dela.</p>
+      <p class="muted small" style="margin-top:0">Se enviar a planilha de controle do contrato (abas "1- Dados", "2- Histórico do contrato" e "3- Demonstrativo"), o sistema registra este TA nela e devolve preenchida, e o limite de 25% passa a usar o histórico dela.</p>
       <input type="file" id="fCtrl" accept=".xlsx,.xlsm">
       <div id="ctrlInfo"></div>
     </div>
@@ -6143,7 +6143,7 @@ ${FIM}`;
         <label class="chk"><input type="checkbox" id="fVT" ${D.atualizarVT ? 'checked' : ''}><span>Atualizar a quantidade de empregados com opção de VT (Cadastro Transporte) nos postos alterados, somando ou tirando os empregados que entram ou saem. Quem hoje não optou continua sem VT.</span></label>` : ''}
       <h3>Limite de acréscimos e supressões</h3>
       <div id="limiteManual">
-        <p class="muted small">Sem a planilha de controle, informe os acumulados (se não informar o valor inicial atualizado, o robô usa o valor mensal atual como referência).</p>
+        <p class="muted small">Sem a planilha de controle, informe os acumulados (se não informar o valor inicial atualizado, o sistema usa o valor mensal atual como referência).</p>
         <div class="row">
           <div><label class="f">Valor inicial atualizado (mensal, R$)</label><input type="text" id="lBase" value="${esc(D.limiteTxt.base)}" placeholder="opcional"></div>
           <div><label class="f">Acréscimos já feitos (%)</label><input type="text" id="lAcr" value="${esc(D.limiteTxt.acr)}" placeholder="ex.: 22,84"></div>
@@ -6152,7 +6152,7 @@ ${FIM}`;
       </div>
       <div id="limiteRes"></div>
       <h3>Impacto Orçamentário</h3>
-      <p class="small muted">Nesta versão o robô ainda não refaz a aba Impacto Orçamentário; confira-a depois de abrir a planilha.</p>
+      <p class="small muted">Nesta versão o sistema ainda não refaz a aba Impacto Orçamentário; confira-a depois de abrir a planilha.</p>
     </div>
     ${emb ? '' : '<div class="bar"><button class="btn sec" data-volta="2">Voltar</button><button class="btn" id="ir4">Revisar</button></div>'}`;
     const sel = (k, v) => `<select data-k="${k}" style="width:auto;padding:3px 4px"><option value="imediata" ${v !== 'futura' ? 'selected' : ''}>imediata</option><option value="futura" ${v === 'futura' ? 'selected' : ''}>futura</option></select>`;
@@ -6233,7 +6233,7 @@ ${FIM}`;
           <div><label class="f">Tarifa de VT do município (R$)</label><input type="text" data-n="tarifaVT" data-num="1" value="${esc(n.tarifaVT === '' ? '' : String(n.tarifaVT).replace('.', ','))}"></div>
         </div>
         ${op.temColCCT && !op.cctAuto ? `<div class="row"><div><label class="f">CCT do posto (Cadastro CCT)</label><select data-n="cctCod">${op.ccts.map(c => `<option value="${c.cod}" ${+n.cctCod === c.cod ? 'selected' : ''}>${c.cod} – ${esc(c.cct)} · ${esc(c.posto || '')} · ${esc(c.municipio || '')}</option>`).join('')}</select></div></div>` : ''}
-        ${munNovo ? `<div class="note warn">${esc(n.municipio)} ainda não está no Cadastro Tributos. Informe o ISS para o robô incluir o município.</div>
+        ${munNovo ? `<div class="note warn">${esc(n.municipio)} ainda não está no Cadastro Tributos. Informe o ISS para o sistema incluir o município.</div>
           <div class="row"><div><label class="f">ISS do município (%) *</label><input type="text" data-n="iss" data-pct="1" value="${esc(pct(n.iss))}"></div><div><label class="f">Legislação do ISS</label><input type="text" data-n="legislacao" value="${esc(n.legislacao || '')}"></div></div>` : ''}
         <p class="muted small" style="margin:4px 0 0">Os demais dados (encargos, benefícios, insumos, estimativas) ficam iguais aos do posto-base. Confira na planilha gerada.</p>
       </div>`;
@@ -6274,10 +6274,10 @@ ${FIM}`;
     const rasc = usados.filter(n => /^x+\s*º?\s*ta/i.test(n));
     el.innerHTML = `<p class="small">Arquivo: <b>${esc(S.ctrl.nome)}</b> · ${K.linhas.length} postos · TAs registrados: ${usados.map(esc).join(', ') || '—'}.</p>
       <div class="row">
-        <div><label class="f">Nome do TA na planilha de controle *</label><input type="text" id="cNome" value="${esc(D.ctrlNome || D.planilha || '')}" placeholder="ex.: 7º TA"><span class="muted small">Precisa ser igual em "1- Dados" e "2- Histórico"; o robô cuida disso.</span></div>
+        <div><label class="f">Nome do TA na planilha de controle *</label><input type="text" id="cNome" value="${esc(D.ctrlNome || D.planilha || '')}" placeholder="ex.: 7º TA"><span class="muted small">Precisa ser igual em "1- Dados" e "2- Histórico"; o sistema cuida disso.</span></div>
         <div><label class="f">Nº do demonstrativo (aba 3- Demonstrativo)</label><input type="text" id="cDem" value="${esc(D.ctrlDem || '')}" placeholder="opcional"></div>
       </div>
-      ${rasc.length ? `<div class="note warn">A planilha tem o TA "${esc(rasc.join('", "'))}", que parece um rascunho ainda não formalizado e entra no acumulado. Se for este mesmo TA, use o mesmo nome para o robô substituí-lo.</div>` : ''}
+      ${rasc.length ? `<div class="note warn">A planilha tem o TA "${esc(rasc.join('", "'))}", que parece um rascunho ainda não formalizado e entra no acumulado. Se for este mesmo TA, use o mesmo nome para o sistema substituí-lo.</div>` : ''}
       <div id="ctrlAviso"></div>`;
     $('#cNome').addEventListener('input', e => { D.ctrlNome = e.target.value.trim(); atualizar(); });
     $('#cDem').addEventListener('input', e => { D.ctrlDem = e.target.value.trim(); });
@@ -6392,7 +6392,7 @@ ${FIM}`;
             ${temReg ? `<div><label class="f">Data do registro</label><input type="date" data-n="dataReg" value="${esc(g.novo.dataReg)}" class="${sugN(g, 'dataReg')}"></div>` : ''}
             ${temFolhas ? `<div><label class="f">Folhas e PROAD</label><input type="text" data-n="folhas" value="${esc(g.novo.folhas)}" placeholder="opcional"></div>` : ''}
           </div>
-          <p class="muted small" style="margin:4px 0 8px">Digite o valor novo de cada cargo, ou um <b>% de reajuste</b> na linha de cima para aplicar a todos os cargos (o robô deixa a conta na célula, como =ROUND(K8*1,07;2)). Embaixo de cada campo fica o valor da CCT atual.</p>
+          <p class="muted small" style="margin:4px 0 8px">Digite o valor novo de cada cargo, ou um <b>% de reajuste</b> na linha de cima para aplicar a todos os cargos (o sistema deixa a conta na célula, como =ROUND(K8*1,07;2)). Embaixo de cada campo fica o valor da CCT atual.</p>
           <div class="scroll" style="max-height:none"><table class="small tcct"><thead>
             <tr><th>Cargo</th><th>Município</th>${campos.map(c => `<th class="n">${esc(c.rot)}${c.formula ? ' <span class="tag" title="Na planilha este valor é uma conta; se não mudar, a conta é mantida">conta</span>' : ''}</th>`).join('')}</tr>
             <tr class="muted"><td colspan="2">% de reajuste para todos</td>${campos.map(c => `<td class="n"><input type="text" data-pct="${c.k}" value="${esc(g.pct[c.k] != null && g.pct[c.k] !== '' ? p2(g.pct[c.k]) : '')}" placeholder="%"></td>`).join('')}</tr>
@@ -6424,12 +6424,12 @@ ${FIM}`;
       <div id="faltaPedido"></div>
     </div>`}
     <div class="card"><h2>CCTs novas em PDF <span class="tag">opcional</span></h2>
-      <p class="muted small" style="margin-top:0">Envie os PDFs das CCTs novas (extrato do Mediador). O robô lê número e data de registro, data-base, municípios, pisos e benefícios, descobre qual CCT da planilha cada uma substitui e já preenche os campos abaixo, marcados em amarelo para você conferir. PDF que é imagem passa por reconhecimento de texto no próprio navegador (leva alguns minutos). Nada sai do computador.</p>
+      <p class="muted small" style="margin-top:0">Envie os PDFs das CCTs novas (extrato do Mediador). O sistema lê número e data de registro, data-base, municípios, pisos e benefícios, descobre qual CCT da planilha cada uma substitui e já preenche os campos abaixo, marcados em amarelo para você conferir. PDF que é imagem passa por reconhecimento de texto no próprio navegador (leva alguns minutos). Nada sai do computador.</p>
       <input type="file" id="cctArq" accept=".pdf" multiple>
       <div id="cctStatus"></div>
     </div>
     <div class="card"><h2>CCTs em uso nesta planilha</h2>
-      <p class="muted small" style="margin-top:0">Marque as CCTs que mudaram. Para cada uma o robô inclui linhas novas no fim da aba "Cadastro CCT" (uma por cargo, com código novo, copiando a linha atual), e na "Resumo CCT" os postos passam a apontar para elas. A CCT anterior fica no histórico. Salário, encargos, auxílio-alimentação mensal, VT e totais são recalculados pelas fórmulas da própria planilha.</p>
+      <p class="muted small" style="margin-top:0">Marque as CCTs que mudaram. Para cada uma o sistema inclui linhas novas no fim da aba "Cadastro CCT" (uma por cargo, com código novo, copiando a linha atual), e na "Resumo CCT" os postos passam a apontar para elas. A CCT anterior fica no histórico. Salário, encargos, auxílio-alimentação mensal, VT e totais são recalculados pelas fórmulas da própria planilha.</p>
       ${A.semCCT.length ? `<div class="note warn">${A.semCCT.length} posto(s) da Resumo CCT apontam para um código que não existe na Cadastro CCT (${A.semCCT.slice(0, 6).map(p => p.cod).join(', ')}); eles ficam como estão.</div>` : ''}
       <div id="gruposCCT">${A.grupos.map(grupoHTML).join('')}</div>
     </div>
@@ -6681,7 +6681,7 @@ ${FIM}`;
       </div>
       <h3>Antes de juntar ao processo</h3>
       <ul class="small">
-        <li>Os valores foram calculados pelo robô com as fórmulas da própria planilha; ao abrir, o Excel recalcula e chega aos mesmos números.</li>
+        <li>Os valores foram calculados pelo sistema com as fórmulas da própria planilha; ao abrir, o Excel recalcula e chega aos mesmos números.</li>
         <li>Confira na Resumo CCT se nenhum posto ficou marcado "A REPACTUAR".</li>
         <li>Para o retroativo, use o Robô Dif Repac com esta planilha e a anterior.</li>
       </ul>
@@ -6849,7 +6849,7 @@ ${FIM}`;
         ${A.postos.map(p => `<tr><td>${p.cod}</td><td>${esc(p.posto)}</td><td>${esc(p.municipio)}</td><td class="n"><input type="text" data-cre="${p.cod}" value="${C.empregados[p.cod] ?? ''}" placeholder="${p.empregados}" style="width:60px"></td><td class="n"><input type="text" data-sem="${p.cod}" value="${C.semelhante[p.cod] ? n2(C.semelhante[p.cod]) : ''}" placeholder="0,00" style="width:80px"></td><td class="n" data-crv="${p.cod}"></td></tr>`).join('')}
         </tbody></table></div></details>
       <div id="crTot" style="margin-top:8px"></div>
-      ${A.existe ? '<div class="note warn small">A planilha já tem a aba "Reembolso Creche": o robô cria outra ao lado e a Totalizadora passa a usar a nova.</div>' : ''}
+      ${A.existe ? '<div class="note warn small">A planilha já tem a aba "Reembolso Creche": o sistema cria outra ao lado e a Totalizadora passa a usar a nova.</div>' : ''}
     </div>`;
     const atual = () => {
       const e = CR.estimar(A, D);
@@ -6874,7 +6874,7 @@ ${FIM}`;
     const I = D.insumos;
     box.innerHTML = `<div class="card opsec"><h2>Reajuste de insumos</h2>
       ${!A.ok ? `<div class="note bad">${esc(A.motivo)}</div>` : `
-      <p class="muted small" style="margin-top:0">O índice acumulado de 12 meses (IPCA/IBGE, pela Calculadora do Cidadão do Banco Central) entra numa linha no alto da aba Cadastro Insumos e o valor unitário reajustado de cada item passa a multiplicar também esse fator. ${A.fatores.length ? `Hoje a planilha já tem ${A.fatores.length} fator(es): ${A.fatores.map(f => esc(f.rotulo) + ' (' + ((f.fator - 1) * 100).toFixed(4).replace('.', ',') + '%)').join('; ')}.` : 'A planilha ainda não tem o quadro de fatores; o robô cria o primeiro.'}</p>
+      <p class="muted small" style="margin-top:0">O índice acumulado de 12 meses (IPCA/IBGE, pela Calculadora do Cidadão do Banco Central) entra numa linha no alto da aba Cadastro Insumos e o valor unitário reajustado de cada item passa a multiplicar também esse fator. ${A.fatores.length ? `Hoje a planilha já tem ${A.fatores.length} fator(es): ${A.fatores.map(f => esc(f.rotulo) + ' (' + ((f.fator - 1) * 100).toFixed(4).replace('.', ',') + '%)').join('; ')}.` : 'A planilha ainda não tem o quadro de fatores; o sistema cria o primeiro.'}</p>
       <div class="row">
         <div><label class="f">Percentual do índice no período *</label><input type="text" id="insPct" value="${I.percentual === '' ? '' : String(I.percentual).replace('.', ',')}" placeholder="ex.: 4,641330"></div>
         <div><label class="f">Índice e período *</label><input type="text" id="insRot" value="${esc(I.rotulo)}"></div>
@@ -7103,7 +7103,7 @@ ${FIM}`;
       </div>
       <h3>Antes de juntar ao processo</h3>
       <ul class="small">
-        <li>Os valores acima foram calculados pelo robô com as fórmulas da própria planilha, como o Excel faz; ao abrir, o Excel recalcula e chega aos mesmos números.</li>
+        <li>Os valores acima foram calculados pelo sistema com as fórmulas da própria planilha, como o Excel faz; ao abrir, o Excel recalcula e chega aos mesmos números.</li>
         ${p.novos.length ? '<li>Confira os postos novos: CCT, encargos, benefícios, insumos e estimativas vieram do posto-base.</li>' : ''}
         <li>Refaça ou confira a <b>Impacto Orçamentário</b> a partir da data de implantação (Ordem de Serviço).</li>
       </ul>
@@ -7161,7 +7161,7 @@ ${FIM}`;
     const temCorr = R.mensalCorr != null;
     const linhas = R.linhas.filter(l => l.novo || l.qtdAntes !== l.qtdDepois || Math.abs((l.valorPostoAntes || 0) - (l.valorPostoDepois || 0)) >= 0.005);
     $('#exato').innerHTML = `
-      <div class="note ok"><b>Valores calculados pelo robô</b> com as fórmulas da própria planilha (mesma conta do Excel):
+      <div class="note ok"><b>Valores calculados pelo sistema</b> com as fórmulas da própria planilha (mesma conta do Excel):
         valor mensal R$ ${brl(R.mensalAntes)}${temCorr ? ` → R$ ${brl(R.mensalCorr)} com as correções de fórmula` : ''} → <b>R$ ${brl(R.mensalDepois)}</b> (${dif >= 0 ? '+' : '−'} R$ ${brl(Math.abs(dif))} por mês).</div>
       ${R.creche ? `<div class="note info">Postos: R$ ${brl(R.mensalDepois)} + reembolso-creche estimado R$ ${brl(R.creche.total)} = <b>total do contrato R$ ${brl(R.creche.contrato)}</b> por mês (linha "Total Discriminado" da Totalizadora).</div>` : ''}
       ${resumoApr(R)}
