@@ -5782,7 +5782,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.4';
+  const VERSAO = '0.9.5';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -7098,7 +7098,10 @@ ${FIM}`;
   // ------------------------------------------------------------ comparativos
   function telaComparativos() {
     return `<div class="note info small">Contratos de serviços diferentes (vigilância, limpeza, brigada, apoio) não são diretamente comparáveis: use os números como indicação do que merece um olhar mais de perto.</div>
+      <div class="card pn-ch"><h2>Postos e empregados por contrato</h2><p class="muted small">Último TA de cada contrato, do maior para o menor número de empregados. Clique numa barra para abrir a ficha.</p>
+        <div class="pn-leg" style="margin:0 0 8px"><span><i style="background:#257de0;border-radius:2px"></i>Postos</span><span><i style="background:#f47230;border-radius:2px"></i>Empregados</span></div><div id="gPostos" class="pn-svg"></div></div>
       <div class="pn-grid2">
+        <div class="card pn-ch"><h2>Empregados por posto</h2><p class="muted small">Empregados ÷ postos. Acima de 1, há postos com mais de uma pessoa (escalas como 12x36 ou revezamento).</p><div id="gRazao" class="pn-svg"></div><p class="muted small" id="gRazaoNota"></p></div>
         <div class="card pn-ch"><h2>Valor mensal por empregado</h2><p class="muted small">Valor mensal do último TA ÷ empregados. A linha tracejada é a mediana.</p><div id="gEmp" class="pn-svg"></div></div>
         <div class="card pn-ch"><h2>RAT ajustado (RAT × FAP)</h2><p class="muted small">Percentual que incide sobre a folha. FAP acima de 1 aumenta o RAT.</p><div id="gRat" class="pn-svg"></div></div>
         <div class="card pn-ch"><h2>PIS + COFINS</h2><p class="muted small">Soma dos percentuais do último TA (média efetiva no regime não cumulativo).</p><div id="gPc" class="pn-svg"></div><p class="muted small" id="gPcNota"></p></div>
@@ -7155,6 +7158,26 @@ ${FIM}`;
     el.innerHTML = s + '</svg>';
     el.querySelectorAll('[data-ficha]').forEach(g => g.addEventListener('click', () => abrirFicha(g.dataset.ficha)));
     el.querySelectorAll('[data-ficha]').forEach(g => g.addEventListener('keydown', e => { if (e.key === 'Enter') abrirFicha(g.dataset.ficha); }));
+    ligaDicas(el, g => itens[+g.dataset.tip].tip);
+  }
+  // barras horizontais agrupadas (duas séries lado a lado): itens [{rot, valores:[a,b], ficha, tip}], series [{nome, cor}]
+  function barrasH2(el, itens, series, { fmt = v => v.toLocaleString('pt-BR') } = {}) {
+    if (!el) return;
+    const W = el.clientWidth || 600, rotW = Math.min(230, Math.max(130, W * 0.28)), valW = 54, bh = 11, gap = 2, alt = series.length * (bh + gap) + 12, H = itens.length * alt + 6;
+    const max = Math.max(...itens.flatMap(i => i.valores)) || 1, x0 = rotW + 8, x1 = W - valW, X = v => x0 + v / max * (x1 - x0);
+    const st = passoBonito(max, 5);
+    let s = `<svg width="${W}" height="${H + 18}" role="img" aria-label="gráfico de barras agrupadas">`;
+    for (let v = st; v <= max; v += st) s += `<line x1="${X(v)}" x2="${X(v)}" y1="0" y2="${H}" stroke="#e7e7e7"/><text x="${X(v)}" y="${H + 14}" text-anchor="middle" class="pn-eixo">${v.toLocaleString('pt-BR')}</text>`;
+    s += `<line x1="${x0}" x2="${x0}" y1="0" y2="${H}" stroke="#c2c2c2"/>`;
+    itens.forEach((it, i) => {
+      const y = 4 + i * alt;
+      s += `<g class="pn-bar${it.ficha ? ' clic' : ''}" data-tip="${i}" tabindex="0"${it.ficha ? ` data-ficha="${esc(it.ficha)}"` : ''}><rect x="0" y="${y - 3}" width="${W}" height="${alt}" fill="transparent"/>
+        <text x="${rotW}" y="${y + alt / 2 - 2}" text-anchor="end" class="pn-rot">${esc(it.rot)}</text>`;
+      it.valores.forEach((v, k) => { const yy = y + k * (bh + gap); s += `<rect x="${x0}" y="${yy}" width="${Math.max(2, X(v) - x0)}" height="${bh}" rx="3" fill="${series[k].cor}"/><text x="${X(v) + 5}" y="${yy + bh - 1.5}" class="pn-val" style="font-size:11px">${esc(fmt(v))}</text>`; });
+      s += '</g>';
+    });
+    el.innerHTML = s + '</svg>';
+    el.querySelectorAll('[data-ficha]').forEach(g => { g.addEventListener('click', () => abrirFicha(g.dataset.ficha)); g.addEventListener('keydown', e => { if (e.key === 'Enter') abrirFicha(g.dataset.ficha); }); });
     ligaDicas(el, g => itens[+g.dataset.tip].tip);
   }
   // linha no tempo: pts [{x: Date, y, cor?, tip:[[v,r,cor]]}]; degraus (o valor vale até a próxima mudança)
@@ -7226,6 +7249,15 @@ ${FIM}`;
       const cs = D.contratos.filter(c => c.ultimo);
       const med = arr => { const a = arr.filter(v => v != null).sort((x, y) => x - y); return a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : null; };
       const rot = c => `${c.numero} · ${window.RPC_ANALISE.nomeCurto(c.empresa).split(' ')[0]}`;
+      const pe = cs.filter(c => c.ultimo.postos != null || c.ultimo.empregados != null).sort((a, b) => (b.ultimo.empregados || 0) - (a.ultimo.empregados || 0) || (b.ultimo.postos || 0) - (a.ultimo.postos || 0));
+      const tp = D.tot.postos || 1, te = D.tot.empregados || 1, fp = v => (v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
+      barrasH2($('#gPostos'), pe.map(c => ({ rot: `${c.numero} · ${window.RPC_ANALISE.nomeCurto(c.empresa)}`, valores: [c.ultimo.postos || 0, c.ultimo.empregados || 0], ficha: c.pasta,
+        tip: [[String(c.ultimo.postos ?? '—'), `postos (${fp((c.ultimo.postos || 0) / tp)} do total)`, '#257de0'], [String(c.ultimo.empregados ?? '—'), `empregados (${fp((c.ultimo.empregados || 0) / te)} do total)`, '#f47230'], [String(c.ultimo.codigos ?? '—'), 'códigos de posto'], [c.empresa, rotTA(c.ultimo)]] })),
+        [{ nome: 'Postos', cor: '#257de0' }, { nome: 'Empregados', cor: '#f47230' }]);
+      const rz = cs.filter(c => c.ultimo.postos && c.ultimo.empregados).map(c => ({ c, r: c.ultimo.empregados / c.ultimo.postos })).sort((a, b) => b.r - a.r);
+      const iguais = rz.filter(x => Math.abs(x.r - 1) < 0.005), dif = rz.filter(x => Math.abs(x.r - 1) >= 0.005);
+      if (iguais.length) $('#gRazaoNota').textContent = `${dif.length ? 'Os outros ' : 'Todos os '}${iguais.length} contrato(s) têm 1 empregado por posto: ${iguais.map(x => x.c.numero).join(', ')}.`;
+      if (!dif.length) $('#gRazao').innerHTML = ''; else barrasH($('#gRazao'), dif.map(({ c, r }) => ({ rot: rot(c), valor: r, cor: '#257de0', ficha: c.pasta, tip: [[r.toLocaleString('pt-BR', { maximumFractionDigits: 2 }), 'empregado(s) por posto'], [`${c.ultimo.empregados} empregados em ${c.ultimo.postos} postos`, '']] })), { fmt: v => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), ref: 1, refRot: '1 por posto' });
       const e = cs.filter(c => c.custoEmp != null).sort((a, b) => b.custoEmp - a.custoEmp), me = med(e.map(c => c.custoEmp));
       barrasH($('#gEmp'), e.map(c => ({ rot: rot(c), valor: c.custoEmp, cor: '#257de0', ficha: c.pasta, tip: [[brl(c.custoEmp), 'por empregado/mês'], [`${c.ultimo.empregados} empregados`, c.empresa]] })), { fmt: v => 'R$ ' + Math.round(v).toLocaleString('pt-BR'), ref: me, refRot: 'mediana ' + Math.round(me).toLocaleString('pt-BR') });
       const r = cs.filter(c => c.ratAj != null).sort((a, b) => b.ratAj - a.ratAj);
