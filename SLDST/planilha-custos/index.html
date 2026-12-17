@@ -135,16 +135,12 @@
   <!-- 4. revisar e gerar -->
   <section id="s4" class="hidden"></section>
 
-  <!-- painel de contratos (só leitura) -->
+  <!-- painel de contratos (só consulta) -->
   <section id="sP" class="hidden">
     <div class="card">
       <h2>2. Painel de contratos</h2>
-      <p class="muted small" style="margin-top:-6px">Escolha a pasta da equipe (ex.: <b>SLDST</b> no Google Drive). O sistema reconhece as pastas de contrato pelo nome (ex.: "25 10045 - TRABISERV", "22SR008 - SURICATE"), acha a planilha do TA mais recente de cada uma e mostra o resumo. <b>Só leitura:</b> nada é criado, alterado ou apagado nas pastas.</p>
-      <div class="bar" style="justify-content:flex-start;margin-top:4px;align-items:center">
-        <button class="btn" id="pnPasta">Escolher a pasta dos contratos</button>
-        <input type="file" id="pnDir" webkitdirectory directory multiple class="hidden">
-        <label class="chk small" style="margin:0"><input type="checkbox" id="pnEnc"> incluir contratos encerrados</label>
-      </div>
+      <p class="muted small" style="margin-top:-6px">Dados de todas as planilhas de custos das pastas dos contratos, reunidos automaticamente toda noite: último TA, valores, postos, CCTs, tributos e histórico. <b>Só consulta:</b> o sistema não abre nenhuma pasta nem arquivo, e nada é alterado. Para ver, é preciso estar logado no navegador com o e-mail do TRT-3.</p>
+      <div class="bar" style="justify-content:flex-start;margin-top:4px;align-items:center"><button class="btn sec" id="pnAtual">Atualizar</button></div>
       <div id="pnSt"></div>
     </div>
     <div id="pnRes"></div>
@@ -3645,7 +3641,7 @@ ${FIM}`;
     const pega = (k, rotulo, pos) => { if (!pos) return; const ref = L(pos.c) + linhaValor, c = sh.get(ref); t.campos[k] = { ref, rotulo, valor: c ? num(c.v) : null, formula: c && c.f }; };
     pega('rat', 'RAT', rat); pega('fap', 'FAP', fap);
     pega('pis', 'PIS', acha(/(^|\s)pis$|c\.1 pis/));
-    pega('cofins', 'COFINS', acha(/cofins$/));
+    const pc = acha(/(^|\s)cofins(\s|$)/); pega('cofins', pc && /cprb/.test(norm(sh.value(L(pc.c) + pc.r))) ? 'COFINS + CPRB' : 'COFINS', pc);
     // ISS: tabela por município, uma coluna por tipo de serviço, até "Legislação"
     const mun = acha(/^municipio$/, 2, 8, 4, 12);
     if (mun) {
@@ -5504,7 +5500,22 @@ ${FIM}`;
     return '\ufeff' + [colunas.map(c => q(c[1])).join(';'), ...linhas.map(l => colunas.map(c => q(fmt(typeof c[0] === 'function' ? c[0](l) : l[c[0]]))).join(';'))].join('\r\n');
   }
 
-  const PAINEL = { classificar, resumo, linha, csv, taDe, rotuloTA, decod };
+  // pastas de TA de um contrato, da mais recente para a mais antiga (rascunhos "xx TA" à parte)
+  function ordenarTAs(nomes) {
+    const ok = [], rasc = [];
+    for (const n of nomes) { const t = taDe(n); if (!t) continue; if (t.rascunho) rasc.push(n); else ok.push({ nome: n, ta: t.ta, sub: t.sub ?? 0 }); }
+    ok.sort((a, b) => (b.ta - a.ta) || (b.sub - a.sub) || b.nome.localeCompare(a.nome, 'pt-BR', { numeric: true }));
+    return { tas: ok, rascunhos: rasc };
+  }
+  // entre os arquivos de uma pasta de TA, o da maior parte ("23 TA 8" depois de "23 TA 7"); empate: o mais novo pelo nome
+  function ordenarArquivos(nomes) {
+    const ok = nomes.filter(n => /\.xls[xm]$/i.test(n) && !IGNORAR_ARQ.test(decod(n)));
+    return ok.map(n => ({ nome: n, t: taDe(n) || {} })).sort((a, b) => ((b.t.sub ?? 0) - (a.t.sub ?? 0)) || b.nome.localeCompare(a.nome, 'pt-BR', { numeric: true })).map(x => x.nome);
+  }
+  const ehContrato = n => RE_CONTRATO.some(d => d.re.test(String(n).trim()));
+  function dadosContrato(n) { for (const d of RE_CONTRATO) { const m = d.re.exec(String(n).trim()); if (m) return { numero: d.num(m), nome: d.nome(m).trim() }; } return null; }
+
+  const PAINEL = { ordenarTAs, ordenarArquivos, ehContrato, dadosContrato, classificar, resumo, linha, csv, taDe, rotuloTA, decod };
   if (isNode) module.exports = PAINEL; else root.RPC_PAINEL = PAINEL;
 })(this);
 </script>
@@ -5528,7 +5539,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.2';
+  const VERSAO = '0.9.3';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -5908,7 +5919,7 @@ ${FIM}`;
   if (isNode) module.exports = OPS; else root.RPC_OPS = OPS;
 })(this);
 </script>
-<script>'use strict';
+<script id="appScript">'use strict';
 (function () {
   const X = window.RPC_XLSX, L = window.RPC_LEITOR, M = window.RPC_MODELO, O = window.RPC_OPS;
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -6163,6 +6174,9 @@ ${FIM}`;
     nova: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 12v6M9 15h6"/></svg>',
     simul: '<svg viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>',
   };
+  // painel de contratos: a base é montada por um robô no Google (só leitura das pastas). O sistema consulta o
+  // ponto de consulta desse robô (só contas do TRT-3); não lê pasta nenhuma do computador nem do Drive.
+  const PAINEL_API = 'https://script.google.com/a/macros/trt3.jus.br/s/AKfycbz9M5JaZd6koTroJlFPjNWLtiAthdriFtgRylYLS1EehLlfRNvwpDXGTJMSyXU2YFEA/exec';
   const LISTA = [
     { id: 'acrescimo', nome: 'Acréscimo e supressão', desc: 'Mudar a quantidade de postos e incluir posto novo (código novo)', ativo: true },
     { id: 'repac', nome: 'Repactuação', desc: 'CCT nova: pisos, auxílio-alimentação e benefícios', ativo: true },
@@ -6171,7 +6185,7 @@ ${FIM}`;
     { id: 'insumos', nome: 'Reajuste de insumos', desc: 'Módulo 5 pelo IPCA acumulado', ativo: true },
     { id: 'creche', nome: 'Reembolso-creche', desc: 'Estimativa por posto (valor de referência × % de incidência)', ativo: true },
     { id: 'reeq', nome: 'Reequilíbrio', desc: 'Fato gerador e itens afetados' },
-    { id: 'painel', nome: 'Painel de contratos', desc: 'Em revisão: desativado até a leitura da pasta ficar segura no Google Drive' },
+    { id: 'painel', nome: 'Painel de contratos', desc: 'Último TA, valores, CCTs e histórico de cada contrato, atualizados toda noite', ativo: !!PAINEL_API },
     { id: 'nova', nome: 'Nova contratação', desc: 'Análise da proposta: confere as planilhas de custos posto a posto', ativo: true },
     { id: 'simul', nome: 'Simulação de custos', desc: 'Marque junto com outra operação: gera o arquivo sem registrar pedido', ativo: true },
   ];
@@ -6181,9 +6195,10 @@ ${FIM}`;
     $('#ops').innerHTML = LISTA.map(o => `<button class="op ${S.ops.includes(o.id) || (o.id === 'simul' && S.simul) ? 'sel' : ''}" data-op="${o.id}" ${o.ativo ? '' : 'disabled'}>${ICON[o.id] || ''}<b>${o.nome}${o.ativo ? '' : '<span class="tag">em construção</span>'}</b><small>${o.desc}</small>${o.ativo ? `<span class="marca">${S.ops.includes(o.id) ? '✓' : ''}</span>` : ''}</button>`).join('');
     $$('[data-op]').forEach(b => { b.addEventListener('click', () => {
       const id = b.dataset.op;
+      if (id === 'painel') { S.ops = []; S.op = null; montarPainel(); return; }
       if (id === 'simul') { S.simul = !S.simul; S.pronto = null; montarOps(); return; }
-      if (id === 'nova' || id === 'painel') S.ops = S.ops.includes(id) ? [] : [id];          // feitas sozinhas: não partem de uma planilha vigente
-      else S.ops = S.ops.includes(id) ? S.ops.filter(x => x !== id) : O.ordenarOps([...S.ops.filter(x => x !== 'nova' && x !== 'painel'), id]);
+      if (id === 'nova') S.ops = S.ops.includes(id) ? [] : [id];          // feitas sozinhas: não partem de uma planilha vigente
+      else S.ops = S.ops.includes(id) ? S.ops.filter(x => x !== id) : O.ordenarOps([...S.ops.filter(x => x !== 'nova'), id]);
       S.op = S.ops.length === 1 ? S.ops[0] : S.ops.length ? 'multi' : null;
       S.pronto = null; S.multiPronto = false;
       DG.ev('operações escolhidas: ' + (S.ops.join(' + ') || 'nenhuma'));
@@ -6191,7 +6206,6 @@ ${FIM}`;
     }); b.addEventListener('dblclick', () => { if (S.ops.length) $('#ir2').click(); }); });
     $('#ir2').disabled = !S.ops.length;
     const nomes = S.ops.map(id => LISTA.find(x => x.id === id).nome);
-    if (S.ops[0] === 'painel') { $('#opsSel').innerHTML = '<div class="note info"><b>Painel de contratos</b>: só consulta. No próximo passo você escolhe a pasta da equipe; nada é alterado nela.</div>'; return; }
     if (S.ops[0] === 'nova') { $('#opsSel').innerHTML = '<div class="note info"><b>Nova contratação</b>: no próximo passo você envia a proposta da empresa e a estimativa. Ela é feita sozinha, sem planilha vigente.</div>'; return; }
     $('#opsSel').innerHTML = (S.ops.length > 1 ? `<div class="note info">Operações marcadas: <b>${nomes.map(esc).join(' + ')}</b>. A planilha sai com todas aplicadas, nesta ordem, e um único registro no Cadastro Pedidos.</div>` : '') +
       (S.simul ? `<div class="note warn"><b>Simulação</b>: ${S.ops.length ? 'o arquivo sai com as operações aplicadas, mas sem registro no Cadastro Pedidos e com "SIMULACAO" no nome.' : 'marque também a operação que quer simular.'}</div>` : '');
@@ -6206,7 +6220,6 @@ ${FIM}`;
   };
   $('#ir2').addEventListener('click', () => {
     if (S.ops.length === 1 && S.ops[0] === 'nova') { montarNova(); return; }
-    if (S.ops.length === 1 && S.ops[0] === 'painel') { montarPainel(); return; }
     $('#tPlan').textContent = `2. Planilha mais recente do contrato — ${S.ops.map(id => LISTA.find(x => x.id === id).nome).join(' + ')}`;
     $('#dicaPlan').textContent = S.ops.length === 1 ? (DICA_PLAN[S.ops[0]] || '') : 'Envie a planilha vigente (o último TA). Todas as operações marcadas partem dela.';
     $('#ir3').disabled = !(S.m && S.m.reconhecida);
@@ -6673,160 +6686,116 @@ ${FIM}`;
 
 
 
-  // ======================================================================= painel de contratos (só leitura)
+  // ======================================================================= painel de contratos (só consulta)
+  // Os dados vêm prontos do robô da base (Apps Script no Google), que lê as pastas dos contratos toda noite.
+  // O sistema não lê pasta nem arquivo nenhum: faz UMA consulta quando a tela é aberta (ou quando a pessoa pede).
+  // O ponto de consulta responde só a contas do TRT-3 e não dá acesso à planilha da base.
   const norm = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   function montarPainel() {
-    const PN = window.RPC_PAINEL;
-    S.pn = S.pn || { arquivos: null, contratos: [], linhas: [], resumos: new Map() };
+    S.pn = S.pn || { filtro: '', dados: null };
     $('#steps').innerHTML = ['Operação', 'Painel de contratos'].map((p, i) => `<span class="step ${i === 1 ? 'on' : 'done'}">${i + 1}. ${p}</span>`).join('');
     for (let i = 1; i <= 4; i++) $('#s' + i).classList.add('hidden');
     $('#sN').classList.add('hidden'); $('#sP').classList.remove('hidden'); window.scrollTo(0, 0);
     DG.ev('passo painel de contratos');
-    if (S.pn.ligado) return;
-    S.pn.ligado = true;
-    window.RPC_PAINEL_UI = { listarPasta, carregarPasta };   // usado nos testes automáticos
-    $('#pnPasta').addEventListener('click', async () => {
-      if (window.showDirectoryPicker) {
-        try { const h = await window.showDirectoryPicker({ mode: 'read', id: 'pastaContratos' }); await carregarPasta(await listarPasta(h)); }
-        catch (e) { if (e && e.name === 'AbortError') return; DG.erro(e, 'painel: pasta'); $('#pnDir').click(); }
-      } else $('#pnDir').click();
+    if (!S.pn.ligado) { S.pn.ligado = true; $('#pnAtual').addEventListener('click', () => consultarPainel()); }
+    if (S.pn.dados) mostrarPainel(); else consultarPainel();
+  }
+  // consulta por <script> (JSONP): o navegador vai ao Google com o login do TRT da própria pessoa
+  function consultaJsonp(url, ms) {
+    return new Promise((ok, falha) => {
+      const cb = 'rpcPainelCb_' + Date.now(), sc = document.createElement('script'); let fim = false;
+      const acaba = (f, v) => { if (fim) return; fim = true; clearTimeout(tm); try { delete window[cb]; } catch (e) { window[cb] = undefined; } sc.remove(); f(v); };
+      const tm = setTimeout(() => acaba(falha, new Error('demorou')), ms);
+      window[cb] = d => acaba(ok, d);
+      sc.onerror = () => acaba(falha, new Error('rede'));
+      sc.onload = () => setTimeout(() => acaba(falha, new Error('sem acesso')), 1500);   // carregou mas não respondeu: tela de login do Google
+      sc.src = url + (url.includes('?') ? '&' : '?') + 'callback=' + cb + '&t=' + Date.now();
+      document.head.appendChild(sc);
     });
-    $('#pnDir').addEventListener('change', async e => {
-      const fs = [...e.target.files]; e.target.value = '';
-      await carregarPasta(fs.filter(f => /\.xls[xm]$/i.test(f.name)).map(f => ({ caminho: f.webkitRelativePath || f.name, tamanho: f.size, modificado: f.lastModified, ref: f })));
-    });
-    $('#pnEnc').addEventListener('change', () => { if (S.pn.arquivos) carregarPasta(S.pn.arquivos); });
   }
-  // percorre a pasta só lendo e só onde interessa: pastas de contrato → "PLANILHAS DE CUSTOS" → pastas de TA → arquivos.
-  // Não abre subpastas de TA (BKP, Dif Repac, faturamentos) nem outras pastas do contrato; no Google Drive cada pasta aberta é uma ida à rede.
-  async function listarPasta(raiz) {
-    const st = $('#pnSt'), out = []; let pastas = 0; const t0 = performance.now();
-    const enc = $('#pnEnc').checked;
-    const ehContrato = n => /^(\d{2})\s+(\d{4,5})\s*[-–]|^\d{2}SR\d{3}\s*[-–]/i.test(n.trim());
-    const ehTA = n => /^\s*(\d{1,3}|x+)\s*[ºo°]?\s*T\.?\s*A\b|contrato inicial/i.test(window.RPC_PAINEL.decod(n));
-    const ehPlanilhas = n => /planilhas?\s+de\s+custos?/i.test(n);
-    const ehPlanilha = n => /\.xls[xm]$/i.test(n) && !/^~\$/.test(n);
-    const mostra = (onde) => { st.innerHTML = `<div class="note info small">Procurando as planilhas… ${pastas} pasta(s) abertas, ${out.length} planilha(s) · ${Math.round((performance.now() - t0) / 1000)} s<div class="muted">${esc(onde)}</div></div>`; };
-    const filhos = async h => { const fs = []; for await (const [nome, e] of h.entries()) fs.push([nome, e]); pastas++; return fs; };
-    // várias pastas ao mesmo tempo (a rede responde melhor)
-    async function emParalelo(itens, fn, n = 6) { let k = 0; await Promise.all(Array.from({ length: Math.min(n, itens.length) }, async () => { while (k < itens.length) { const it = itens[k++]; await fn(it); } })); }
-    async function pastaTA(h, rel) { mostra(rel); for (const [nome, e] of await filhos(h)) if (e.kind === 'file' && ehPlanilha(nome)) out.push({ caminho: rel + '/' + nome, ref: e }); }
-    async function contrato(h, rel) {
-      mostra(rel);
-      const fs = await filhos(h), tas = [];
-      for (const [nome, e] of fs) {
-        if (e.kind === 'file') { if (ehPlanilha(nome)) out.push({ caminho: rel + '/' + nome, ref: e }); continue; }
-        if (ehPlanilhas(nome)) { for (const [n2, e2] of await filhos(e)) { if (e2.kind === 'file') { if (ehPlanilha(n2)) out.push({ caminho: `${rel}/${nome}/${n2}`, ref: e2 }); } else if (ehTA(n2)) tas.push([e2, `${rel}/${nome}/${n2}`]); } }
-        else if (ehTA(nome)) tas.push([e, rel + '/' + nome]);
-      }
-      await emParalelo(tas, ([e, r]) => pastaTA(e, r));
-    }
-    async function agrupamento(h, rel, prof) {
-      const fs = await filhos(h), cs = [], gs = [];
-      for (const [nome, e] of fs) {
-        if (e.kind !== 'directory') continue;
-        if (ehContrato(nome)) cs.push([e, rel + '/' + nome]);
-        else if (prof < 2 && !/^(issqn|modelos?|legisla|procedimentos|sldst-digest|~)/i.test(nome.trim()) && (enc || !/encerrad/i.test(nome))) gs.push([e, rel + '/' + nome]);
-      }
-      await emParalelo(cs, ([e, r]) => contrato(e, r), 4);
-      for (const [e, r] of gs) await agrupamento(e, r, prof + 1);
-    }
-    if (ehContrato(raiz.name)) await contrato(raiz, raiz.name); else await agrupamento(raiz, raiz.name, 0);
-    return out;
+  async function consultarPainel() {
+    if (S.pn.rodando) return;
+    const st = $('#pnSt');
+    if (!PAINEL_API) { st.innerHTML = '<div class="note warn">O painel ainda não foi configurado.</div>'; return; }
+    S.pn.rodando = true; $('#pnAtual').disabled = true;
+    st.innerHTML = '<div class="note info">Consultando a base de contratos…</div>';
+    try {
+      const d = await consultaJsonp(PAINEL_API, 25000);
+      if (!d || !d.ok || !Array.isArray(d.linhas) || !Array.isArray(d.campos)) throw new Error('resposta: ' + (d && d.erro || 'inesperada'));
+      S.pn.dados = organizarPainel(d); st.innerHTML = '';
+      DG.ev(`painel: ${d.linhas.length} planilhas, ${S.pn.dados.contratos.length} contratos`);
+      mostrarPainel();
+    } catch (e) {
+      DG.ev('painel: consulta falhou (' + e.message + ')');
+      st.innerHTML = `<div class="note bad"><b>Não consegui consultar a base de contratos.</b>${e.message === 'demorou' ? ' O Google demorou a responder; tente de novo em instantes.' : ''}
+        <ul style="margin:6px 0 0 18px"><li>Confira se você está logado no navegador com o <b>e-mail do TRT-3</b>.</li>
+        <li>Se estiver logado em <b>mais de uma conta Google</b> (por exemplo, a pessoal e a do TRT), o Google pode usar a conta errada. Abra o sistema numa janela anônima e entre só com a conta do TRT, ou saia da outra conta.</li>
+        <li>Na primeira vez, <a href="${esc(PAINEL_API)}" target="_blank" rel="noopener">abra este link</a>: se o Google pedir para escolher a conta, escolha a do TRT-3 e depois clique em <b>Atualizar</b> aqui.</li></ul><div class="muted small">Detalhe técnico: ${esc(e.message)}</div></div>`;
+    } finally { S.pn.rodando = false; $('#pnAtual').disabled = false; }
   }
-  // resumo guardado no próprio navegador (não na pasta): só relê a planilha que mudou
-  const cachePn = (() => {
-    let db = null;
-    const abre = () => db || (db = new Promise((ok) => { try { const r = indexedDB.open('rpc-painel', 1); r.onupgradeneeded = () => r.result.createObjectStore('resumos'); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); } catch (e) { ok(null); } }));
-    return {
-      async ler(k) { const d = await abre(); if (!d) return null; return new Promise(ok => { try { const q = d.transaction('resumos').objectStore('resumos').get(k); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); } catch (e) { ok(null); } }); },
-      async gravar(k, v) { const d = await abre(); if (!d) return; try { d.transaction('resumos', 'readwrite').objectStore('resumos').put(v, k); } catch (e) {} },
-    };
-  })();
-  async function resumoDe(a) {
-    if (a.ref && a.ref.getFile && a.tamanho == null) { const f = await a.ref.getFile(); a.tamanho = f.size; a.modificado = f.lastModified; a._f = f; }
-    const k = `${a.caminho}|${a.tamanho}|${a.modificado}|${O.VERSAO}`;
-    if (S.pn.resumos.has(k)) return S.pn.resumos.get(k);
-    let r = await cachePn.ler(k);
-    if (!r) {
-      const f = a._f || (a.ref.getFile ? await a.ref.getFile() : a.ref);
-      const wb = new X.Workbook(new Uint8Array(await f.arrayBuffer()));
-      r = window.RPC_PAINEL.resumo(wb);
-      cachePn.gravar(k, r);
-    }
-    S.pn.resumos.set(k, r); return r;
-  }
-  async function carregarPasta(arquivos) {
-    const PN = window.RPC_PAINEL, st = $('#pnSt'); S.pn.arquivos = arquivos;
-    const cs = PN.classificar(arquivos, { encerrados: $('#pnEnc').checked }); S.pn.contratos = cs;
-    if (!cs.length) { st.innerHTML = '<div class="note warn">Não achei pastas de contrato nessa pasta. Escolha a pasta que contém as pastas dos contratos (ex.: "25 10045 - TRABISERV").</div>'; $('#pnRes').innerHTML = ''; return; }
-    const t0 = performance.now(); S.pn.linhas = [];
-    for (const [i, c] of cs.entries()) {
-      st.innerHTML = `<div class="note info small">Lendo ${i + 1} de ${cs.length}: ${esc(c.pasta)} — ${esc(c.ultimo ? c.ultimo.nome : 'sem planilha')}</div>`;
-      let r = null, erro = null;
-      // a mais recente que for planilha de custos reconhecida (pula orçamentos e outros Excel da pasta do TA)
-      for (let j = c.historico.length - 1; j >= 0 && j >= c.historico.length - 4; j--) {
-        try { const x = await resumoDe(c.historico[j]); if (x && x.reconhecida && (x.postos || x.valorMensal)) { r = x; c.ultimo = c.historico[j]; erro = null; break; } if (!r) erro = 'a planilha mais recente não parece uma planilha de custos'; }
-        catch (e) { erro = e.message; DG.erro(e, 'painel: ler ' + c.pasta); }
-      }
-      S.pn.linhas.push({ ...PN.linha(c, r), erro, c });
-    }
-    DG.ev(`painel: ${cs.length} contrato(s), ${arquivos.length} planilha(s), ${((performance.now() - t0) / 1000).toFixed(1)} s`);
-    st.innerHTML = `<div class="note ok small">${cs.length} contrato(s) · ${arquivos.length} planilha(s) encontradas · leitura em ${((performance.now() - t0) / 1000).toFixed(1)} s. Nada foi alterado na pasta.</div>`;
-    mostrarPainel();
+  // linhas da base (uma por planilha lida) → contratos com o último TA oficial e o histórico
+  function organizarPainel(d) {
+    const ix = {}; d.campos.forEach((n, i) => { ix[n] = i; });
+    const g = (l, n) => { const v = l[ix[n]]; return v === '' || v === undefined ? null : v; };
+    const taN = t => t === 'Contrato inicial' ? 0 : parseInt(t, 10);
+    const linhas = d.linhas.map(l => ({ contrato: g(l, 'Contrato'), pasta: g(l, 'Pasta do contrato'), empresa: g(l, 'Empresa'), cnpj: g(l, 'CNPJ'), ta: g(l, 'TA'), parte: g(l, 'Parte'), situacao: g(l, 'Situação'),
+      arquivo: g(l, 'Arquivo'), pastaTA: g(l, 'Pasta do TA'), planilha: g(l, 'Planilha (Cadastro Pedidos)'), motivo: g(l, 'Motivo do último pedido'), proad: g(l, 'PROAD'), vigencia: g(l, 'Vigência'),
+      valorMensal: g(l, 'Valor mensal (R$)'), valorAnual: g(l, 'Valor anual (R$)'), codigos: g(l, 'Códigos de posto'), postos: g(l, 'Postos'), empregados: g(l, 'Empregados'), municipios: g(l, 'Municípios'), ccts: g(l, 'CCTs'),
+      dataBase: g(l, 'Data-base mais antiga'), rat: g(l, 'RAT'), fap: g(l, 'FAP'), pis: g(l, 'PIS'), cofins: g(l, 'COFINS'), alterado: g(l, 'Alterado em'), erro: g(l, 'Erro'), link: g(l, 'Link') }));
+    const por = new Map();
+    for (const l of linhas) { if (!l.pasta) continue; if (!por.has(l.pasta)) por.set(l.pasta, { pasta: l.pasta, hist: [], rascunhos: [], fora: [] }); const c = por.get(l.pasta);
+      if (l.erro) c.fora.push(l); else if (l.situacao === 'em elaboração') c.rascunhos.push(l); else if (l.situacao === 'oficial') { l.taN = taN(l.ta); l.sub = l.parte == null ? 0 : +l.parte; c.hist.push(l); } }
+    const contratos = [...por.values()].map(c => {
+      c.hist.sort((a, b) => a.taN - b.taN || a.sub - b.sub || String(a.arquivo).localeCompare(String(b.arquivo)));
+      c.ultimo = c.hist[c.hist.length - 1] || null; const u = c.ultimo || {};
+      c.numero = u.contrato || c.pasta; c.empresa = u.empresa || c.pasta;
+      return c; }).sort((a, b) => String(a.pasta).localeCompare(String(b.pasta), 'pt-BR', { numeric: true }));
+    return { contratos, ultimaExecucao: d.ultimaExecucao, total: linhas.length };
   }
   const pct = (v, d = 2) => v == null || v === '' ? '—' : (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: 4 }) + '%';
-  const dataBR = v => { if (v == null || v === '') return '—'; if (typeof v === 'number' && v > 20000 && v < 80000) return new Date(Date.UTC(1899, 11, 30) + v * 864e5).toISOString().slice(0, 10).split('-').reverse().join('/'); const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v)); return m ? `${m[3]}/${m[2]}/${m[1]}` : String(v); };
-  const COLS_PN = [['pasta', 'Pasta'], ['numero', 'Contrato'], ['empresa', 'Empresa'], ['cnpj', 'CNPJ'], ['ultimoTA', 'Último TA'], ['arquivo', 'Arquivo'], ['planilha', 'Planilha'], ['motivo', 'Motivo do último pedido'], ['proad', 'PROAD'], [l => dataBR(l.vigencia), 'Vigência'],
-    ['valorMensal', 'Valor mensal (R$)'], ['valorAnual', 'Valor anual (R$)'], ['codigos', 'Códigos de posto'], ['postos', 'Postos'], ['empregados', 'Empregados'], ['municipios', 'Municípios'], ['ccts', 'CCTs'], [l => dataBR(l.dataBase), 'Data-base mais antiga'],
-    ['rat', 'RAT'], ['fap', 'FAP'], ['pis', 'PIS'], ['cofins', 'COFINS'], ['qtdTAs', 'Planilhas de TA na pasta'], ['rascunhos', 'Em elaboração (xx TA)']];
+  const rotTA = l => l ? String(l.ta) + (l.parte != null ? ' ' + l.parte : '') : '—';
+  const lista = v => v == null ? [] : String(v).split(/\s*,\s*/).filter(Boolean);
   function mostrarPainel() {
-    const ls = S.pn.linhas, filtro = norm(S.pn.filtro || '');
-    const vis = ls.filter(l => !filtro || norm([l.pasta, l.empresa, l.numero, l.ultimoTA, l.municipios.join(' '), l.ccts.join(' ')].join(' ')).includes(filtro));
-    const tot = vis.reduce((s, l) => s + (l.valorMensal || 0), 0);
+    const D = S.pn.dados, filtro = norm(S.pn.filtro || ''); if (!D) return;
+    const vis = D.contratos.filter(c => !filtro || norm([c.pasta, c.numero, c.empresa, c.ultimo && c.ultimo.municipios, c.ultimo && c.ultimo.ccts, c.ultimo && c.ultimo.cnpj].join(' ')).includes(filtro));
+    const tot = vis.reduce((s, c) => s + (c.ultimo && +c.ultimo.valorMensal || 0), 0);
+    const foco = document.activeElement && document.activeElement.id === 'pnFiltro' ? document.activeElement.selectionStart : null;
+    const ue = D.ultimaExecucao;
     $('#pnRes').innerHTML = `<div class="card"><h2>Contratos</h2>
-      <div class="row"><div><input type="text" id="pnFiltro" placeholder="Filtrar por empresa, contrato, município ou CCT" value="${esc(S.pn.filtro || '')}"></div><div class="bar" style="margin:0"><button class="btn sec" id="pnCsv">Baixar planilha (Excel)</button></div></div>
-      <div class="scroll" style="max-height:none"><table><thead><tr><th>Contrato</th><th>Empresa</th><th>Último TA</th><th>Vigência</th><th class="n">Valor mensal</th><th class="n">Postos / empregados</th><th>CCTs (data-base)</th><th>RAT × FAP</th><th>PIS / COFINS</th><th></th></tr></thead><tbody>
-      ${vis.map(l => { const i = ls.indexOf(l); return `<tr>
-        <td><b>${esc(l.numero)}</b><div class="muted small">${esc(l.pasta)}${l.encerrado ? ' · encerrado' : ''}</div></td>
-        <td>${esc(l.empresa)}<div class="muted small">${esc(l.municipios.slice(0, 3).join(', '))}${l.municipios.length > 3 ? ` e mais ${l.municipios.length - 3}` : ''}</div></td>
-        <td>${esc(l.ultimoTA)}<div class="muted small" title="${esc(l.arquivo || '')}">${esc(l.motivo ? String(l.motivo).slice(0, 70) + (String(l.motivo).length > 70 ? '…' : '') : '')}</div>${l.rascunhos.length ? `<div class="small"><span class="tag">${l.rascunhos.length} em elaboração</span></div>` : ''}${l.erro ? `<div class="note bad small">Não consegui ler: ${esc(l.erro)}</div>` : ''}</td>
-        <td>${esc(dataBR(l.vigencia))}</td>
-        <td class="n">${l.valorMensal != null ? brl(l.valorMensal) : '—'}</td>
-        <td class="n">${l.postos ?? '—'} / ${l.empregados ?? '—'}<div class="muted small">${l.codigos ?? '—'} código(s)</div></td>
-        <td class="small">${l.ccts.length ? esc(l.ccts.slice(0, 2).join(', ')) + (l.ccts.length > 2 ? ` e mais ${l.ccts.length - 2}` : '') : '—'}<div class="muted small">${esc(dataBR(l.dataBase))}</div></td>
-        <td class="small">${pct(l.rat, 0)} × ${l.fap != null ? String(l.fap).replace('.', ',') : '—'}</td>
-        <td class="small">${pct(l.pis)} / ${pct(l.cofins)}</td>
-        <td class="small" style="white-space:nowrap"><a href="#" data-pnh="${i}">Histórico</a><br><a href="#" data-pnu="${i}">Usar nas operações</a></td></tr>`; }).join('')}
-      </tbody><tfoot><tr><td colspan="4">${vis.length} contrato(s)</td><td class="n">${brl(tot)}</td><td colspan="5"></td></tr></tfoot></table></div></div>`;
-    $('#pnFiltro').addEventListener('input', e => { S.pn.filtro = e.target.value; const pos = e.target.selectionStart; mostrarPainel(); const f = $('#pnFiltro'); f.focus(); f.setSelectionRange(pos, pos); });
-    $('#pnCsv').addEventListener('click', () => baixar(new TextEncoder().encode(window.RPC_PAINEL.csv(vis, COLS_PN)), `Painel de contratos ${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv'));
-    $$('[data-pnh]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); historicoPainel(S.pn.linhas[+a.dataset.pnh]); }));
-    $$('[data-pnu]').forEach(a => a.addEventListener('click', async e => { e.preventDefault(); const l = S.pn.linhas[+a.dataset.pnu]; if (!l.c.ultimo) return;
-      const f = l.c.ultimo.ref.getFile ? await l.c.ultimo.ref.getFile() : l.c.ultimo.ref; S.pendente = f; S.ops = []; S.op = null; montarOps(); passo(1);
-      $('#opsSel').innerHTML = `<div class="note info">Planilha escolhida no painel: <b>${esc(l.c.ultimo.nome)}</b> (${esc(l.numero)}). Marque a operação e clique em Continuar: ela entra sozinha no passo 2.</div>`; }));
+      <p class="muted small" style="margin-top:-6px">${D.contratos.length} contrato(s), ${D.total} planilha(s) de TA na base.${ue ? ` Última atualização da base: <b>${esc(ue.data)}</b>${ue.faltam ? ` (em andamento: faltam ${ue.faltam} planilha(s))` : ''}.` : ''}</p>
+      <div class="row"><div><input type="text" id="pnFiltro" placeholder="Filtrar por empresa, contrato, município, CCT ou CNPJ" value="${esc(S.pn.filtro || '')}"></div><div class="bar" style="margin:0"><button class="btn sec" id="pnCsv">Baixar planilha (Excel)</button></div></div>
+      <div class="scroll" style="max-height:none"><table><thead><tr><th>Contrato</th><th>Empresa</th><th>Último TA</th><th>Vigência</th><th class="n">Valor mensal</th><th class="n">Postos / empregados</th><th>CCTs (data-base)</th><th>RAT × FAP</th><th>PIS / COFINS</th></tr></thead><tbody>
+      ${vis.map(c => { const i = D.contratos.indexOf(c), l = c.ultimo, mun = lista(l && l.municipios), cc = lista(l && l.ccts); return `<tr>
+        <td><b>${esc(c.numero)}</b><div class="muted small">${esc(c.pasta)}</div><div class="small" style="white-space:nowrap;margin-top:4px">${c.hist.length ? `<a href="#" data-pnh="${i}">Histórico</a>` : ''}${l && l.link ? ` · <a href="${esc(l.link)}" target="_blank" rel="noopener">Drive</a>` : ''}</div></td>
+        <td>${esc(c.empresa)}${mun.length ? `<div class="muted small">${esc(mun.slice(0, 3).join(', '))}${mun.length > 3 ? ` e mais ${mun.length - 3}` : ''}</div>` : ''}</td>
+        <td>${l ? esc(rotTA(l)) : '<span class="muted">nenhuma planilha</span>'}<div class="muted small" style="max-width:240px;overflow-wrap:anywhere" title="${esc(l ? l.arquivo : '')}">${esc(l && l.motivo ? String(l.motivo).slice(0, 70) + (String(l.motivo).length > 70 ? '…' : '') : '')}</div>${c.rascunhos.length ? `<div class="small"><span class="tag">${c.rascunhos.length} em elaboração</span></div>` : ''}</td>
+        <td>${l && l.vigencia ? esc(l.vigencia) : '—'}</td>
+        <td class="n">${l && l.valorMensal != null ? brl(+l.valorMensal) : '—'}</td>
+        <td class="n">${l ? `${l.postos ?? '—'} / ${l.empregados ?? '—'}<div class="muted small">${l.codigos ?? '—'} código(s)</div>` : '—'}</td>
+        <td class="small" style="min-width:118px">${cc.length ? esc(cc.slice(0, 2).join(', ')) + (cc.length > 2 ? ` e mais ${cc.length - 2}` : '') + `<div class="muted small">${esc(l.dataBase || '')}</div>` : '—'}</td>
+        <td class="small">${l ? `${pct(l.rat, 0)} × ${l.fap != null ? String(l.fap).replace('.', ',') : '—'}` : '—'}</td>
+        <td class="small">${l ? `${pct(l.pis)} / ${pct(l.cofins)}` : '—'}</td>
+        </tr>`; }).join('')}
+      </tbody><tfoot><tr><td colspan="4">${vis.length} contrato(s)</td><td class="n">${tot ? brl(tot) : ''}</td><td colspan="4"></td></tr></tfoot></table></div>
+      <p class="muted small">"Drive" abre a planilha original só para quem já tem acesso à pasta do contrato.</p></div>`;
+    $('#pnFiltro').addEventListener('input', e => { S.pn.filtro = e.target.value; mostrarPainel(); });
+    if (foco != null) { const f = $('#pnFiltro'); f.focus(); f.setSelectionRange(foco, foco); }
+    const COLS = [['numero', 'Contrato'], ['pasta', 'Pasta'], ['empresa', 'Empresa'], ['cnpj', 'CNPJ'], ['ta', 'Último TA'], ['arquivo', 'Arquivo'], ['motivo', 'Motivo do último pedido'], ['proad', 'PROAD'], ['vigencia', 'Vigência'], ['valorMensal', 'Valor mensal (R$)'], ['valorAnual', 'Valor anual (R$)'],
+      ['codigos', 'Códigos de posto'], ['postos', 'Postos'], ['empregados', 'Empregados'], ['municipios', 'Municípios'], ['ccts', 'CCTs'], ['dataBase', 'Data-base mais antiga'], ['rat', 'RAT'], ['fap', 'FAP'], ['pis', 'PIS'], ['cofins', 'COFINS'], ['rascunhos', 'Em elaboração (xx TA)']];
+    $('#pnCsv').addEventListener('click', () => baixar(new TextEncoder().encode(window.RPC_PAINEL.csv(vis.map(c => ({ ...(c.ultimo || {}), numero: c.numero, pasta: c.pasta, empresa: c.empresa, ta: rotTA(c.ultimo), rascunhos: c.rascunhos.length })), COLS)), `Painel de contratos ${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv'));
+    $$('[data-pnh]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); historicoPainel(D.contratos[+a.dataset.pnh]); }));
   }
-  async function historicoPainel(l) {
-    const el = $('#pnHist'), c = l.c, hs = c.historico; const linhas = [];
-    el.innerHTML = `<div class="card"><h2>Histórico — ${esc(l.numero)} · ${esc(l.empresa)}</h2><div class="note info small" id="pnHSt">Lendo ${hs.length} planilha(s)…</div></div>`;
-    el.scrollIntoView({ behavior: 'smooth' });
-    for (const [i, a] of hs.entries()) {
-      $('#pnHSt').textContent = `Lendo ${i + 1} de ${hs.length}: ${a.nome}`;
-      try { const r = await resumoDe(a); linhas.push({ a, r }); } catch (e) { linhas.push({ a, erro: e.message }); }
-    }
+  function historicoPainel(c) {
     let ant = null;
-    const fora = linhas.filter(x => x.r && !(x.r.reconhecida && (x.r.postos || x.r.valorMensal)));
-    linhas.splice(0, linhas.length, ...linhas.filter(x => !fora.includes(x)));
-    const tr = linhas.map(({ a, r, erro }) => { const v = r && r.valorMensal; const d = v != null && ant != null ? v - ant : null; if (v != null) ant = v;
-      return `<tr><td>${esc(window.RPC_PAINEL.rotuloTA(a))}</td><td class="small">${esc(r && r.pedido.motivo || a.pastaTA)}<div class="muted small">${esc(a.nome)}</div>${erro ? `<div class="note bad small">${esc(erro)}</div>` : ''}</td><td>${esc(dataBR(r && r.pedido.vigencia))}</td><td class="n">${v != null ? brl(v) : '—'}</td><td class="n">${d == null ? '' : `<span class="delta ${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '+' : ''}${brl(d)}</span>`}</td><td class="n">${r ? r.postos : '—'}</td></tr>`; }).join('');
-    S.pn.hist = linhas.map(({ a, r }) => ({ ta: window.RPC_PAINEL.rotuloTA(a), arquivo: a.nome, motivo: r && r.pedido.motivo, proad: r && r.pedido.proad, vigencia: r && dataBR(r.pedido.vigencia), valorMensal: r && r.valorMensal, postos: r && r.postos, empregados: r && r.empregados }));
-    el.innerHTML = `<div class="card"><h2>Histórico — ${esc(l.numero)} · ${esc(l.empresa)}</h2>
-      <p class="muted small" style="margin-top:-6px">Uma linha por planilha de TA na pasta do contrato, da mais antiga para a mais recente. Quando um TA tem várias planilhas (períodos), cada uma aparece.</p>
+    const tr = c.hist.map(l => { const v = l.valorMensal == null ? null : +l.valorMensal; const d = v != null && ant != null ? v - ant : null; if (v != null) ant = v;
+      return `<tr><td>${esc(rotTA(l))}</td><td class="small">${esc(l.motivo || l.pastaTA || '')}<div class="muted small">${esc(l.arquivo || '')}</div></td><td>${esc(l.vigencia || '—')}</td><td class="n">${v != null ? brl(v) : '—'}</td><td class="n">${d == null ? '' : `<span class="delta ${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '+' : ''}${brl(d)}</span>`}</td><td class="n">${l.postos ?? '—'}</td></tr>`; }).join('');
+    $('#pnHist').innerHTML = `<div class="card"><h2>Histórico — ${esc(c.numero)} · ${esc(c.empresa)}</h2>
       <div class="scroll"><table><thead><tr><th>TA</th><th>Motivo / arquivo</th><th>Vigência</th><th class="n">Valor mensal</th><th class="n">Variação</th><th class="n">Postos</th></tr></thead><tbody>${tr}</tbody></table></div>
-      ${fora.length ? `<div class="note info small">Arquivos Excel da pasta que não são planilha de custos (ficaram de fora): ${fora.map(x => esc(x.a.nome)).join('; ')}</div>` : ''}
-      ${c.rascunhos.length ? `<div class="note warn small">Em elaboração (não entram no histórico): ${c.rascunhos.map(a => esc(a.nome)).join('; ')}</div>` : ''}
+      ${c.rascunhos.length ? `<div class="note warn small">Em elaboração (não entram no histórico): ${c.rascunhos.map(l => esc(l.arquivo)).join('; ')}</div>` : ''}
+      ${c.fora.length ? `<div class="note info small">Arquivos Excel que não são planilha de custos (ficaram de fora): ${c.fora.map(l => esc(l.arquivo)).join('; ')}</div>` : ''}
       <div class="bar" style="justify-content:flex-start"><button class="btn sec" id="pnHCsv">Baixar histórico (Excel)</button></div></div>`;
-    $('#pnHCsv').addEventListener('click', () => baixar(new TextEncoder().encode(window.RPC_PAINEL.csv(S.pn.hist, [['ta', 'TA'], ['arquivo', 'Arquivo'], ['motivo', 'Motivo'], ['proad', 'PROAD'], ['vigencia', 'Vigência'], ['valorMensal', 'Valor mensal (R$)'], ['postos', 'Postos'], ['empregados', 'Empregados']])), `Histórico ${l.numero.replace(/\//g, '-')} ${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv'));
+    $('#pnHist').scrollIntoView({ behavior: 'smooth' });
+    $('#pnHCsv').addEventListener('click', () => baixar(new TextEncoder().encode(window.RPC_PAINEL.csv(c.hist.map(l => ({ ...l, ta: rotTA(l) })), [['ta', 'TA'], ['arquivo', 'Arquivo'], ['motivo', 'Motivo'], ['proad', 'PROAD'], ['vigencia', 'Vigência'], ['valorMensal', 'Valor mensal (R$)'], ['postos', 'Postos'], ['empregados', 'Empregados']])), `Histórico ${String(c.numero).replace(/\//g, '-')} ${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv'));
   }
 
   // ======================================================================= nova contratação
