@@ -91,24 +91,37 @@
 .checks{display:flex;flex-direction:column;gap:8px;margin:6px 0 14px}.checks label{display:block;font-size:13px;line-height:1.45;padding:8px 10px;border:1px solid var(--linha,#e3e6ea);border-radius:8px;cursor:pointer}.checks input{margin-right:6px}
 
   /* painel de contratos */
-  .pn-abas { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 0 0 16px; flex-wrap: wrap; }
-  .pn-abas button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 14px; font: inherit; color: var(--muted); cursor: pointer; margin-bottom: -1px; }
-  .pn-abas button.on { color: var(--ink); border-bottom-color: var(--blue); font-weight: 600; }
-  .pn-abas button:hover { color: var(--ink); }
+  .pn-topo { display: flex; align-items: center; justify-content: space-between; gap: 16px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; margin-bottom: 14px; }
+  .pn-topo h2 { margin: 0 0 2px; font-size: 18px; font-weight: 600; letter-spacing: -.01em; } .pn-topo p { margin: 0; }
+  .pn-abas { display: inline-flex; gap: 2px; background: #e9ecf0; border-radius: 10px; padding: 3px; margin: 0 0 18px; flex-wrap: wrap; }
+  .pn-abas button { background: none; border: 0; border-radius: 8px; padding: 7px 16px; font: inherit; color: var(--muted); cursor: pointer; }
+  .pn-abas button.on { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .pn-abas button:hover:not(.on) { color: var(--ink); }
+  .pn-sec { display: flex; align-items: baseline; gap: 10px; margin: 26px 0 10px; }
+  .pn-sec span { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .pn-sec small { color: #9aa3ad; font-size: 12px; } .pn-sec::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+  .pn-corpo .card { border-radius: 12px; }
+  .pn-svg.larga { max-width: 920px; }
+  .pn-obj { color: #2b5c95; margin-top: 2px; }
+  .pn-objeto { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; }
+  .pn-objeto span { display: block; color: var(--muted); font-size: 12px; } .pn-objeto b { font-weight: 600; }
+  @media (max-width: 900px) { .pn-objeto { grid-template-columns: 1fr; } .pn-topo { flex-direction: column; align-items: flex-start; } }
   .pn-cont { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; text-align: center; }
   .pn-kpis { display: grid; grid-template-columns: 1.4fr repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
   @media (max-width: 900px) { .pn-kpis { grid-template-columns: repeat(2, 1fr); } }
-  .pn-kpi { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .pn-kpi { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .pn-kpi.hero { border-top: 3px solid var(--blue); }
   .pn-kpi span { display: block; color: var(--muted); font-size: 12.5px; }
   .pn-kpi b { display: block; font-size: 22px; font-weight: 600; margin: 2px 0; letter-spacing: -.01em; }
   .pn-kpi.hero b { font-size: 26px; }
   .pn-kpi small { color: var(--muted); font-size: 12px; }
   .pn-kpi.alerta { border-color: #f1c2c0; }
   .pn-kpi.alerta b { color: var(--bad); }
-  .pn-insight { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--blue); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; }
+  .pn-insight { background: linear-gradient(90deg, #eef4fb, #fff 60%); border: 1px solid #d6e3f3; border-radius: 12px; padding: 14px 18px; margin-bottom: 4px; }
+  .pn-insight p { padding-left: 22px; position: relative; } .pn-insight p::before { content: '→'; position: absolute; left: 0; color: var(--blue); font-weight: 700; }
   .pn-insight p { margin: 4px 0; }
   .pn-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  .pn-grid2 > .card { margin-bottom: 0; min-width: 0; } .pn-grid2 + .card, .pn-grid2 + .pn-grid2 { margin-top: 16px; }
+  .pn-grid2 > .card { margin-bottom: 0; min-width: 0; } .pn-grid2 + .card, .pn-grid2 + .pn-grid2 { margin-top: 16px; } .pn-grid2 + .pn-grid2 { margin-bottom: 16px; }
   @media (max-width: 900px) { .pn-grid2 { grid-template-columns: 1fr; } }
   .pn-ch h2 { margin-bottom: 2px; } .pn-ch p.muted { margin: 0 0 10px; }
   .pn-svg { width: 100%; min-height: 60px; } .pn-svg svg { display: block; overflow: visible; }
@@ -178,14 +191,14 @@
 
   <!-- painel de contratos (só consulta) -->
   <section id="sP" class="hidden">
-    <div class="card">
-      <h2>2. Painel de contratos</h2>
-      <p class="muted small" style="margin-top:-6px">Dados de todas as planilhas de custos das pastas dos contratos, reunidos automaticamente toda noite: último TA, valores, postos, CCTs, tributos e histórico. <b>Só consulta:</b> o sistema não abre nenhuma pasta nem arquivo, e nada é alterado. Para ver, é preciso estar logado no navegador com o e-mail do TRT-3.</p>
-      <div class="bar" style="justify-content:flex-start;margin-top:4px;align-items:center"><button class="btn sec" id="pnAtual">Atualizar</button></div>
-      <div id="pnSt"></div>
+    <div class="pn-topo">
+      <div><h2>Painel de contratos</h2><p id="pnInfo" class="muted small">Dados das planilhas de custos das pastas dos contratos, reunidos automaticamente toda noite.</p></div>
+      <button class="btn sec" id="pnAtual">Atualizar</button>
     </div>
+    <div id="pnSt"></div>
     <div id="pnRes"></div>
     <div id="pnHist"></div>
+    <p class="muted small" style="margin-top:18px"><b>Só consulta:</b> o sistema não abre nenhuma pasta nem arquivo, e nada é alterado. Para ver, é preciso estar logado no navegador com o e-mail do TRT-3.</p>
     <div class="bar"><button class="btn sec" data-volta="1">Voltar</button></div>
   </section>
 
@@ -5512,6 +5525,16 @@ ${FIM}`;
     out.empregados = ps.reduce((s, p) => s + (+p.qtd || 0) * (+p.empPorPosto || 1), 0);
     out.municipios = [...new Set(ps.map(p => p.municipio).filter(Boolean))];
     out.listaPostos = ps.map(p => ({ cod: p.cod, posto: p.posto, municipio: p.municipio, cbo: p.cbo, jornada: p.jornada, qtd: p.qtd, valorPosto: p.valorPosto }));
+    // objeto: tipos de serviço do Cadastro Contratação (postos e valor de cada um) e os cargos principais
+    const porTipo = new Map(), porCargo = new Map();
+    for (const p of ps) {
+      const q = +p.qtd || 0, v = q * (+p.valorPosto || 0), t = String(p.tipo ?? '').trim() || 'Não informado';
+      const a = porTipo.get(t) || { tipo: t, postos: 0, valor: 0 }; a.postos += q; a.valor += v; porTipo.set(t, a);
+      const c = String(p.posto ?? '').trim().replace(/\s+(\d+\s*h\b|\d+\s*x\s*\d+|\(|\+|-\s).*$/i, '').trim();
+      if (c && !/^total$/i.test(c)) porCargo.set(c, (porCargo.get(c) || 0) + q);
+    }
+    out.servicos = [...porTipo.values()].filter(x => x.postos || x.valor).sort((a, b) => b.valor - a.valor || b.postos - a.postos);
+    out.cargos = [...porCargo.entries()].sort((a, b) => b[1] - a[1]).map(([cargo, postos]) => ({ cargo, postos }));
     try { const a = R.analisar(wb, m); const c = (a.tributos && a.tributos.campos) || {}; out.tributos = { rat: c.rat && c.rat.valor, fap: c.fap && c.fap.valor, pis: c.pis && c.pis.valor, cofins: c.cofins && c.cofins.valor };
       out.iss = a.tributos && a.tributos.iss ? a.tributos.iss.linhas.map(l => ({ municipio: l.municipio, aliquotas: l.aliquotas.map(x => x.valor) })) : [];
       out.salarioMinimo = a.salarioMinimo && a.salarioMinimo.valor; } catch (e) { out.tributos = {}; }
@@ -5617,13 +5640,16 @@ ${FIM}`;
   const lista = v => v == null ? [] : String(v).split(/\s*,\s*/).filter(Boolean);
   const num = v => v == null || v === '' || !isFinite(+v) ? null : +v;
 
+  // "Limpeza e Conservação | 26 | 157361.2; Apoio Operacional | 10 | 48683" → [{tipo, postos, valor}]
+  function servicos(t) { if (t == null || t === '') return null; return String(t).split(/\s*;\s*/).map(x => x.split(/\s*\|\s*/)).filter(x => x[0]).map(([tipo, p, v]) => ({ tipo, postos: num(p) || 0, valor: num(v) || 0 })); }
   function organizar(d) {
     const ix = {}; d.campos.forEach((n, i) => { ix[n] = i; });
     const g = (l, n) => { const v = l[ix[n]]; return v === '' || v === undefined ? null : v; };
     const linhas = d.linhas.map(l => ({ contrato: g(l, 'Contrato'), pasta: g(l, 'Pasta do contrato'), empresa: g(l, 'Empresa'), cnpj: g(l, 'CNPJ'), ta: g(l, 'TA'), parte: g(l, 'Parte'), situacao: g(l, 'Situação'),
       arquivo: g(l, 'Arquivo'), pastaTA: g(l, 'Pasta do TA'), planilha: g(l, 'Planilha (Cadastro Pedidos)'), motivo: g(l, 'Motivo do último pedido'), proad: g(l, 'PROAD'), vigencia: g(l, 'Vigência'),
       valorMensal: num(g(l, 'Valor mensal (R$)')), valorAnual: num(g(l, 'Valor anual (R$)')), codigos: num(g(l, 'Códigos de posto')), postos: num(g(l, 'Postos')), empregados: num(g(l, 'Empregados')), municipios: g(l, 'Municípios'), ccts: g(l, 'CCTs'),
-      dataBase: g(l, 'Data-base mais antiga'), rat: num(g(l, 'RAT')), fap: num(g(l, 'FAP')), pis: num(g(l, 'PIS')), cofins: num(g(l, 'COFINS')), alterado: g(l, 'Alterado em'), erro: g(l, 'Erro'), link: g(l, 'Link') }));
+      dataBase: g(l, 'Data-base mais antiga'), rat: num(g(l, 'RAT')), fap: num(g(l, 'FAP')), pis: num(g(l, 'PIS')), cofins: num(g(l, 'COFINS')), alterado: g(l, 'Alterado em'), erro: g(l, 'Erro'), link: g(l, 'Link'),
+      objeto: g(l, 'Objeto (tipos de serviço)'), servicos: servicos(g(l, 'Serviços (postos e valor)')), cargos: g(l, 'Principais cargos') }));
     const por = new Map();
     for (const l of linhas) {
       if (!l.pasta) continue;
@@ -5704,8 +5730,13 @@ ${FIM}`;
       for (const p of c.serie) if (p.data > corte && p.data <= hoje) porCat[p.cat] = (porCat[p.cat] || 0) + p.delta;
     }
     const agora = cs.reduce((s, c) => s + (valorEm(c, hoje) || 0), 0);
+    // gasto por tipo de serviço (último TA de cada contrato)
+    const porServ = new Map(); let semObjeto = [];
+    for (const c of cs) { const sv = c.ultimo.servicos; if (!sv || !sv.length) { semObjeto.push(c); continue; }
+      for (const x of sv) { const a = porServ.get(x.tipo) || { tipo: x.tipo, valor: 0, postos: 0, contratos: [] }; a.valor += x.valor; a.postos += x.postos; if (!a.contratos.includes(c.numero)) a.contratos.push(c.numero); porServ.set(x.tipo, a); } }
+    const servicosTot = { lista: [...porServ.values()].sort((a, b) => b.valor - a.valor), semObjeto };
     const var12 = { desde: corte, antes, agora, porCat: Object.entries(porCat).map(([k, v]) => ({ cat: k, nome: NOME_CAT[k], valor: v })).filter(x => Math.abs(x.valor) >= 0.005).sort((a, b) => Math.abs(b.valor) - Math.abs(a.valor)) };
-    return { ...O, contratos: O.contratos, hoje, tot, meses, var12, alertas: alertas(cs, O.contratos, hoje), NOME_CAT };
+    return { ...O, contratos: O.contratos, hoje, tot, meses, var12, servicos: servicosTot, alertas: alertas(cs, O.contratos, hoje), NOME_CAT };
   }
 
   // nível: 'urgente' | 'atencao' | 'info'
@@ -5782,7 +5813,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.5';
+  const VERSAO = '0.9.7';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -7005,6 +7036,7 @@ ${FIM}`;
   }
   const ligaDicas = (raiz, fn) => { raiz.querySelectorAll('[data-tip]').forEach(el => { const m = e => dica(e, fn(el)); el.addEventListener('pointermove', m); el.addEventListener('pointerleave', () => dica(null, null)); el.addEventListener('focus', e => { const r = el.getBoundingClientRect(); dica({ clientX: r.right, clientY: r.top }, fn(el)); }); el.addEventListener('blur', () => dica(null, null)); }); };
 
+  const secao = (t, sub) => `<div class="pn-sec"><span>${t}</span>${sub ? `<small>${sub}</small>` : ''}</div>`;
   function montarAbas() {
     const D = S.pn.dados, nAl = D.alertas.filter(a => a.nivel !== 'info').length;
     const abas = [['geral', 'Visão geral'], ['contratos', `Contratos (${D.contratos.length})`], ['alertas', `Alertas${nAl ? ` <span class="pn-cont">${nAl}</span>` : ''}`], ['comparativos', 'Comparativos']];
@@ -7014,9 +7046,10 @@ ${FIM}`;
     const D = S.pn.dados; if (!D) return;
     S.pn.aba = S.pn.aba || 'geral';
     const ue = D.ultimaExecucao;
-    const cab = `<p class="muted small" style="margin:0 0 10px">${D.tot.contratos} contrato(s) · ${D.total} planilha(s) de TA na base${ue ? ` · base atualizada em <b>${esc(ue.data)}</b>${ue.faltam ? ` (atualização em andamento: faltam ${ue.faltam} planilha(s))` : ''}` : ''}</p>`;
+    const info = $('#pnInfo'); if (info) info.innerHTML = `${D.tot.contratos} contratos · ${D.total} planilhas de TA${ue ? ` · base atualizada em <b>${esc(ue.data)}</b>${ue.faltam ? ` · atualização em andamento (faltam ${ue.faltam})` : ''}` : ''}`;
+    const cab = '';
     const corpo = S.pn.aba === 'ficha' ? telaFicha() : S.pn.aba === 'contratos' ? telaContratos() : S.pn.aba === 'alertas' ? telaAlertas() : S.pn.aba === 'comparativos' ? telaComparativos() : telaGeral();
-    $('#pnRes').innerHTML = cab + montarAbas() + corpo; $('#pnHist').innerHTML = '';
+    $('#pnRes').innerHTML = cab + montarAbas() + `<div class="pn-corpo">${corpo}</div>`; $('#pnHist').innerHTML = '';
     $$('[data-aba]').forEach(b => b.addEventListener('click', () => { S.pn.aba = b.dataset.aba; mostrarPainel(); }));
     $$('#pnRes [data-ficha]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); abrirFicha(a.dataset.ficha); }));
     desenharGraficos();
@@ -7045,12 +7078,16 @@ ${FIM}`;
         ${kpi('Em elaboração', T.rascunhos, 'planilhas "xx TA" nas pastas')}
       </div>
       ${frases.length ? `<div class="pn-insight">${frases.map(f => `<p>${f}</p>`).join('')}</div>` : ''}
+      ${secao('Evolução do gasto')}
       <div class="pn-grid2">
         <div class="card pn-ch"><h2>Gasto mensal total</h2><p class="muted small">Soma do valor mensal em vigor no fim de cada mês, dos contratos que estão nas pastas (encerrados ficam de fora).</p><div id="gTotal" class="pn-svg" style="height:250px"></div></div>
         <div class="card pn-ch"><h2>O que mudou o gasto em 12 meses</h2><p class="muted small">Soma das mudanças no valor mensal desde ${dBR(V.desde)}, pelo motivo de cada TA.</p><div id="gMotivo" class="pn-svg"></div></div>
       </div>
-      <div class="card pn-ch"><h2>Valor mensal por contrato</h2><p class="muted small">Último TA de cada contrato. Clique numa barra para abrir a ficha do contrato.</p><div id="gContratos" class="pn-svg"></div></div>
-      <div class="card"><h2>Próximos prazos e pontos de atenção</h2>${top.length ? top.map(cartaoAlerta).join('') : '<p class="muted">Nenhum alerta.</p>'}
+      ${secao('Composição do gasto', 'do macro para o micro: tipo de serviço, depois contrato')}
+      <div class="card pn-ch"><h2>Gasto mensal por tipo de serviço</h2><p class="muted small">Soma dos postos de cada tipo de serviço (Cadastro Contratação) no último TA de cada contrato.</p><div id="gServ" class="pn-svg larga"></div><p class="muted small" id="gServNota"></p></div>
+      <div class="card pn-ch"><h2>Valor mensal por contrato</h2><p class="muted small">Último TA de cada contrato. Clique numa barra para abrir a ficha do contrato.</p><div id="gContratos" class="pn-svg larga"></div></div>
+      ${secao('Prazos e pontos de atenção')}
+      <div class="card">${top.length ? top.map(cartaoAlerta).join('') : '<p class="muted">Nenhum alerta.</p>'}
         ${D.alertas.length > top.length ? `<div class="bar" style="justify-content:flex-start"><button class="btn sec" data-aba="alertas">Ver todos os ${D.alertas.length} alertas</button></div>` : ''}</div>`;
   }
   function cartaoAlerta(a) {
@@ -7063,27 +7100,27 @@ ${FIM}`;
   // ------------------------------------------------------------ contratos (tabela)
   function telaContratos() {
     const D = S.pn.dados, filtro = norm(S.pn.filtro || '');
-    const vis = D.contratos.filter(c => !filtro || norm([c.pasta, c.numero, c.empresa, c.ultimo && c.ultimo.municipios, c.ultimo && c.ultimo.ccts, c.ultimo && c.ultimo.cnpj].join(' ')).includes(filtro));
+    const vis = D.contratos.filter(c => !filtro || norm([c.pasta, c.numero, c.empresa, c.ultimo && c.ultimo.objeto, c.ultimo && c.ultimo.cargos, c.ultimo && c.ultimo.municipios, c.ultimo && c.ultimo.ccts, c.ultimo && c.ultimo.cnpj].join(' ')).includes(filtro));
     const tot = vis.reduce((s, c) => s + (c.ultimo && +c.ultimo.valorMensal || 0), 0);
     setTimeout(() => { const f = $('#pnFiltro'); if (!f) return; f.addEventListener('input', e => { S.pn.filtro = e.target.value; const p = e.target.selectionStart; mostrarPainel(); const g = $('#pnFiltro'); g.focus(); g.setSelectionRange(p, p); });
       $('#pnCsv').addEventListener('click', () => baixarContratos(vis)); });
-    return `<div class="card"><div class="row"><div><input type="text" id="pnFiltro" placeholder="Filtrar por empresa, contrato, município, CCT ou CNPJ" value="${esc(S.pn.filtro || '')}"></div><div class="bar" style="margin:0"><button class="btn sec" id="pnCsv">Baixar planilha (Excel)</button></div></div>
+    return `<div class="card"><div class="row"><div><input type="text" id="pnFiltro" placeholder="Filtrar por empresa, objeto, contrato, município, CCT ou CNPJ" value="${esc(S.pn.filtro || '')}"></div><div class="bar" style="margin:0"><button class="btn sec" id="pnCsv">Baixar planilha (Excel)</button></div></div>
       <div class="scroll" style="max-height:none"><table><thead><tr><th>Contrato</th><th>Empresa</th><th>Último TA</th><th>Vigência</th><th class="n">Valor mensal</th><th class="n">Postos / empregados</th><th>CCTs (data-base)</th><th>RAT × FAP</th><th>PIS / COFINS</th></tr></thead><tbody>
       ${vis.map(c => { const l = c.ultimo, mun = lista(l && l.municipios), cc = lista(l && l.ccts); return `<tr>
-        <td><b>${linkFicha(c)}</b><div class="muted small">${esc(c.pasta)}</div>${l && l.link ? `<div class="small"><a href="${esc(l.link)}" target="_blank" rel="noopener">Drive</a></div>` : ''}</td>
-        <td>${esc(c.empresa)}${mun.length ? `<div class="muted small">${esc(mun.slice(0, 3).join(', '))}${mun.length > 3 ? ` e mais ${mun.length - 3}` : ''}</div>` : ''}</td>
-        <td>${l ? esc(rotTA(l)) : '<span class="muted">nenhuma planilha</span>'}<div class="muted small" style="max-width:240px;overflow-wrap:anywhere">${esc(l && l.motivo ? String(l.motivo).slice(0, 70) + (String(l.motivo).length > 70 ? '…' : '') : '')}</div>${c.rascunhos.length ? `<div class="small"><span class="tag">${c.rascunhos.length} em elaboração</span></div>` : ''}</td>
-        <td>${l && l.vigencia ? esc(l.vigencia) : '—'}${c.vencido ? '<div class="small pn-txt-at">▲ vigência estimada vencida</div>' : ''}</td>
+        <td title="${esc(c.pasta)}" style="white-space:nowrap"><b>${linkFicha(c)}</b>${l && l.link ? `<div class="small"><a href="${esc(l.link)}" target="_blank" rel="noopener">Abrir no Drive</a></div>` : ''}</td>
+        <td>${esc(c.empresa)}${l && l.objeto ? `<div class="small pn-obj">${esc(l.objeto)}</div>` : ''}${mun.length ? `<div class="muted small">${esc(mun.slice(0, 3).join(', '))}${mun.length > 3 ? ` e mais ${mun.length - 3}` : ''}</div>` : ''}</td>
+        <td>${l ? esc(rotTA(l)) : '<span class="muted">nenhuma planilha</span>'}<div class="muted small" style="min-width:150px;max-width:230px" title="${esc(l && l.motivo || '')}">${esc(l && l.motivo ? String(l.motivo).replace(/\s+/g, ' ').slice(0, 60) + (String(l.motivo).length > 60 ? '…' : '') : '')}</div>${c.rascunhos.length ? `<div class="small"><span class="tag">${c.rascunhos.length} em elaboração</span></div>` : ''}</td>
+        <td style="min-width:105px">${l && l.vigencia ? esc(l.vigencia) : '—'}${c.vencido ? '<div class="small pn-txt-at">▲ vigência estimada vencida</div>' : ''}</td>
         <td class="n">${l && l.valorMensal != null ? brl(l.valorMensal) : '—'}</td>
         <td class="n">${l ? `${l.postos ?? '—'} / ${l.empregados ?? '—'}<div class="muted small">${l.codigos ?? '—'} código(s)</div>` : '—'}</td>
-        <td class="small" style="min-width:118px">${cc.length ? esc(cc.slice(0, 2).join(', ')) + (cc.length > 2 ? ` e mais ${cc.length - 2}` : '') + `<div class="muted small">${esc(l.dataBase || '')}</div>` : '—'}</td>
+        <td class="small" style="min-width:118px">${cc.length ? esc(cc[0]) + (cc.length > 1 ? `<span class="muted"> e mais ${cc.length - 1}</span>` : '') + `<div class="muted small">${esc(l.dataBase || '')}</div>` : '—'}</td>
         <td class="small">${l ? `${pct(l.rat, 0)} × ${l.fap != null ? String(l.fap).replace('.', ',') : '—'}` : '—'}</td>
         <td class="small">${l ? `${pct(l.pis)} / ${pct(l.cofins)}` : '—'}</td></tr>`; }).join('')}
       </tbody><tfoot><tr><td colspan="4">${vis.length} contrato(s)</td><td class="n">${tot ? brl(tot) : ''}</td><td colspan="4"></td></tr></tfoot></table></div>
       <p class="muted small">Clique no número do contrato para ver a ficha com a evolução. "Drive" abre a planilha original só para quem já tem acesso à pasta.</p></div>`;
   }
   function baixarContratos(vis) {
-    const COLS = [['numero', 'Contrato'], ['pasta', 'Pasta'], ['empresa', 'Empresa'], ['cnpj', 'CNPJ'], ['ta', 'Último TA'], ['arquivo', 'Arquivo'], ['motivo', 'Motivo do último pedido'], ['proad', 'PROAD'], ['vigencia', 'Vigência'], ['fimVig', 'Fim da vigência (estimado)'], ['valorMensal', 'Valor mensal (R$)'], ['valorAnual', 'Valor anual (R$)'],
+    const COLS = [['numero', 'Contrato'], ['pasta', 'Pasta'], ['empresa', 'Empresa'], ['cnpj', 'CNPJ'], ['objeto', 'Objeto (tipos de serviço)'], ['cargos', 'Principais cargos'], ['ta', 'Último TA'], ['arquivo', 'Arquivo'], ['motivo', 'Motivo do último pedido'], ['proad', 'PROAD'], ['vigencia', 'Vigência'], ['fimVig', 'Fim da vigência (estimado)'], ['valorMensal', 'Valor mensal (R$)'], ['valorAnual', 'Valor anual (R$)'],
       ['codigos', 'Códigos de posto'], ['postos', 'Postos'], ['empregados', 'Empregados'], ['custoEmp', 'Valor mensal por empregado (R$)'], ['municipios', 'Municípios'], ['ccts', 'CCTs'], ['dataBase', 'Data-base mais antiga'], ['rat', 'RAT'], ['fap', 'FAP'], ['pis', 'PIS'], ['cofins', 'COFINS'], ['rascunhos', 'Em elaboração (xx TA)']];
     baixar(new TextEncoder().encode(window.RPC_PAINEL.csv(vis.map(c => ({ ...(c.ultimo || {}), numero: c.numero, pasta: c.pasta, empresa: c.empresa, ta: rotTA(c.ultimo), rascunhos: c.rascunhos.length, custoEmp: c.custoEmp && Math.round(c.custoEmp * 100) / 100, fimVig: c.vigencia ? dBR(c.vigencia.fim) : '' })), COLS)), `Painel de contratos ${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv');
   }
@@ -7097,15 +7134,21 @@ ${FIM}`;
 
   // ------------------------------------------------------------ comparativos
   function telaComparativos() {
-    return `<div class="note info small">Contratos de serviços diferentes (vigilância, limpeza, brigada, apoio) não são diretamente comparáveis: use os números como indicação do que merece um olhar mais de perto.</div>
+    // do macro para o micro: empresas → contratos (postos e empregados) → custo por pessoa → encargos e tributos
+    return `<div class="note info small" style="margin-top:0">Contratos de serviços diferentes (vigilância, limpeza, brigada, apoio) não são diretamente comparáveis: use os números como indicação do que merece um olhar mais de perto.</div>
+      ${secao('Empresas')}
+      <div class="card pn-ch"><h2>Participação de cada empresa no gasto mensal</h2><p class="muted small">Soma do último TA dos contratos de cada empresa (pelo CNPJ). Entre parênteses, o número de contratos.</p><div id="gEmpresa" class="pn-svg larga"></div></div>
+      ${secao('Pessoas')}
       <div class="card pn-ch"><h2>Postos e empregados por contrato</h2><p class="muted small">Último TA de cada contrato, do maior para o menor número de empregados. Clique numa barra para abrir a ficha.</p>
-        <div class="pn-leg" style="margin:0 0 8px"><span><i style="background:#257de0;border-radius:2px"></i>Postos</span><span><i style="background:#f47230;border-radius:2px"></i>Empregados</span></div><div id="gPostos" class="pn-svg"></div></div>
+        <div class="pn-leg" style="margin:0 0 8px"><span><i style="background:#257de0;border-radius:2px"></i>Postos</span><span><i style="background:#f47230;border-radius:2px"></i>Empregados</span></div><div id="gPostos" class="pn-svg larga"></div></div>
       <div class="pn-grid2">
         <div class="card pn-ch"><h2>Empregados por posto</h2><p class="muted small">Empregados ÷ postos. Acima de 1, há postos com mais de uma pessoa (escalas como 12x36 ou revezamento).</p><div id="gRazao" class="pn-svg"></div><p class="muted small" id="gRazaoNota"></p></div>
         <div class="card pn-ch"><h2>Valor mensal por empregado</h2><p class="muted small">Valor mensal do último TA ÷ empregados. A linha tracejada é a mediana.</p><div id="gEmp" class="pn-svg"></div></div>
+      </div>
+      ${secao('Encargos e tributos')}
+      <div class="pn-grid2">
         <div class="card pn-ch"><h2>RAT ajustado (RAT × FAP)</h2><p class="muted small">Percentual que incide sobre a folha. FAP acima de 1 aumenta o RAT.</p><div id="gRat" class="pn-svg"></div></div>
         <div class="card pn-ch"><h2>PIS + COFINS</h2><p class="muted small">Soma dos percentuais do último TA (média efetiva no regime não cumulativo).</p><div id="gPc" class="pn-svg"></div><p class="muted small" id="gPcNota"></p></div>
-        <div class="card pn-ch"><h2>Empresas</h2><p class="muted small">Participação de cada empresa no gasto mensal.</p><div id="gEmpresa" class="pn-svg"></div></div>
       </div>`;
   }
 
@@ -7123,6 +7166,7 @@ ${FIM}`;
     return `<div class="card"><div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap"><button class="btn sec" id="pnVolta">← Voltar</button><h2 style="margin:0">${esc(c.numero)} · ${esc(c.empresa)}</h2><span class="muted small">${esc(c.pasta)}${l.cnpj ? ' · CNPJ ' + esc(window.RPC_ANALISE.cnpj(l.cnpj)) : ''}</span></div>
         <div class="kv" style="margin-top:14px">${kv('Valor mensal', l.valorMensal != null ? 'R$ ' + brl(l.valorMensal) : '—')}${kv('Valor anual', l.valorAnual != null ? 'R$ ' + brl(l.valorAnual) : '—')}${kv('Último TA', esc(rotTA(l)))}${kv('Postos / empregados', `${l.postos ?? '—'} / ${l.empregados ?? '—'}`)}
           ${kv('Vigência' + (c.vigencia && c.vigencia.estimada ? ' (estimada)' : ''), c.vigencia ? `até ${dBR(c.vigencia.fim)}` : '—')}${kv('Data-base das CCTs', c.db ? dBR(c.db.data) : '—')}${kv('Desde o início na base', varT == null ? '—' : `R$ ${sinal(varT)} (${ini.valor ? (varT >= 0 ? '+' : '−') + Math.abs(varT / ini.valor * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : ''})`)}${kv('Em elaboração', c.rascunhos.length)}</div>
+        ${l.objeto || l.cargos ? `<div class="pn-objeto">${l.objeto ? `<div><span>Objeto (tipos de serviço)</span><b>${esc(l.objeto)}</b></div>` : ''}${l.cargos ? `<div><span>Principais cargos (postos)</span>${esc(l.cargos)}</div>` : ''}</div>` : ''}
         ${als.length ? `<div style="margin-top:10px">${als.map(cartaoAlerta).join('')}</div>` : ''}</div>
       <div class="pn-grid2">
         <div class="card pn-ch"><h2>Evolução do valor mensal</h2><p class="muted small">Valor em vigor a cada TA, pela data de início. A cor do ponto indica o motivo.</p><div id="gEvol" class="pn-svg" style="height:270px"></div><div id="gEvolLeg"></div></div>
@@ -7138,7 +7182,7 @@ ${FIM}`;
   const NS = 'http://www.w3.org/2000/svg';
   const passoBonito = (max, n = 4) => { const p = Math.pow(10, Math.floor(Math.log10(max / n || 1))); for (const m of [1, 2, 2.5, 5, 10]) if (max / (p * m) <= n) return p * m; return p * 10; };
   // barras horizontais: itens [{rot, sub, valor, cor, tip:[[v,r,cor]], ficha}], fmt para o rótulo
-  function barrasH(el, itens, { fmt = curto, ref = null, refRot = '', alt = 28, divergente = false } = {}) {
+  function barrasH(el, itens, { fmt = curto, ref = null, refRot = '', alt = 26, divergente = false } = {}) {
     if (!el) return;
     const W = el.clientWidth || 500, rotW = Math.min(210, Math.max(120, W * 0.34)), valW = 78, H = itens.length * alt + 26;
     const max = Math.max(...itens.map(i => Math.abs(i.valor)), ref || 0) || 1, min = divergente ? Math.min(0, ...itens.map(i => i.valor)) : 0;
@@ -7148,7 +7192,7 @@ ${FIM}`;
     if (ref != null) { const xr = esc_(ref); s += `<line x1="${xr}" x2="${xr}" y1="2" y2="${H - 18}" stroke="#666" stroke-dasharray="4 3"/><text x="${xr}" y="${H - 4}" text-anchor="middle" class="pn-eixo">${esc(refRot)}</text>`; }
     if (divergente) s += `<line x1="${zero}" x2="${zero}" y1="4" y2="${H - 18}" stroke="#c2c2c2"/>`;
     itens.forEach((it, i) => {
-      const y = 6 + i * alt, h = Math.min(18, alt - 8), xa = Math.min(esc_(it.valor), zero), xb = Math.max(esc_(it.valor), zero), w = Math.max(2, xb - xa);
+      const y = 6 + i * alt, h = Math.min(15, alt - 10), xa = Math.min(esc_(it.valor), zero), xb = Math.max(esc_(it.valor), zero), w = Math.max(2, xb - xa);
       s += `<g class="pn-bar${it.ficha ? ' clic' : ''}" data-tip="${i}" tabindex="0"${it.ficha ? ` data-ficha="${esc(it.ficha)}"` : ''}>
         <rect x="0" y="${y - 3}" width="${W}" height="${alt}" fill="transparent"/>
         <text x="${rotW}" y="${y + h / 2 + 4}" text-anchor="end" class="pn-rot">${esc(it.rot)}</text>
@@ -7241,9 +7285,13 @@ ${FIM}`;
       linhaTempo($('#gTotal'), ms.map(x => ({ x: new Date(Date.UTC(+x.mes.slice(0, 4), +x.mes.slice(5, 7) - 1, 15)), y: x.total, tip: [[brl(x.total), 'em ' + mesAno(x.mes)], [String(x.contratos), 'contrato(s) em vigor']] })), { degrau: false });
       const pc = D.var12.porCat;
       barrasH($('#gMotivo'), pc.map(x => ({ rot: x.nome, valor: x.valor, cor: x.valor >= 0 ? '#257de0' : '#ec4647', tip: [[sinal(x.valor), 'por mês'], [x.nome, '']] })), { divergente: true, fmt: v => (v > 0 ? '+' : '') + curto(v) });
+      const SV = D.servicos, totSv = SV.lista.reduce((a, x) => a + x.valor, 0) || 1;
+      if (SV.lista.length) barrasH($('#gServ'), SV.lista.map(x => ({ rot: x.tipo, valor: x.valor, cor: '#257de0', tip: [[brl(x.valor), 'por mês'], [(x.valor / totSv * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%', 'do gasto com objeto identificado'], [`${x.postos} postos`, `em ${x.contratos.length} contrato(s): ${x.contratos.join(', ')}`]] })), { fmt: v => `${curto(v)} · ${(v / totSv * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%` });
+      else $('#gServ').innerHTML = '';
+      $('#gServNota').textContent = SV.semObjeto.length ? `${SV.lista.length ? 'Ainda sem' : 'Sem'} o objeto na base: ${SV.semObjeto.map(c => c.numero).join(', ')}. O robô passa a ler essa informação na próxima atualização.` : '';
       const cs = D.contratos.filter(c => c.ultimo && c.ultimo.valorMensal != null).sort((a, b) => b.ultimo.valorMensal - a.ultimo.valorMensal);
       barrasH($('#gContratos'), cs.map(c => ({ rot: `${c.numero} · ${window.RPC_ANALISE.nomeCurto(c.empresa)}`, valor: c.ultimo.valorMensal, cor: c.vencido ? '#9aa3ad' : '#257de0', ficha: c.pasta,
-        tip: [[brl(c.ultimo.valorMensal), 'por mês'], [(c.ultimo.valorMensal / D.tot.mensal * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%', 'do total'], [c.empresa, rotTA(c.ultimo)], ...(c.vencido ? [['Vigência estimada vencida', '']] : [])] })), { fmt: v => curto(v) });
+        tip: [[brl(c.ultimo.valorMensal), 'por mês'], [(c.ultimo.valorMensal / D.tot.mensal * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%', 'do total'], [c.empresa, rotTA(c.ultimo)], ...(c.ultimo.objeto ? [[c.ultimo.objeto, '']] : []), ...(c.vencido ? [['Vigência estimada vencida', '']] : [])] })), { fmt: v => curto(v) });
     }
     if (S.pn.aba === 'comparativos') {
       const cs = D.contratos.filter(c => c.ultimo);
