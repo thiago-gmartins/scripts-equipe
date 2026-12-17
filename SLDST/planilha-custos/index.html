@@ -420,7 +420,12 @@
       const rows = [];
       for (let r = R.r1 + t.headerRows; r <= R.r2 - t.totals; r++) {
         const o = { _row: r };
-        t.cols.forEach((cn, i) => { o[cn] = t.sheet.get(colLet(R.c1 + i) + r); });
+        t.cols.forEach((cn, i) => {
+          const ref = colLet(R.c1 + i) + r; let c = t.sheet.get(ref);
+          // célula de fórmula compartilhada: o Excel grava a fórmula só na primeira; aqui ela vem explícita
+          if (c && c.f == null && c.fa && /t="shared"/.test(c.fa)) { const f = t.sheet.formula(ref); if (f != null) c = { ...c, f }; }
+          o[cn] = c;
+        });
         rows.push(o);
       }
       return { ...t, range: R, rows, colRef: (cn, r) => colLet(R.c1 + t.cols.indexOf(cn)) + r };
@@ -3693,9 +3698,20 @@ ${FIM}`;
     return { sheet: sh, hdr, cols: usadas, linhas };
   }
 
+  // quantidade de diárias por mês, quando a planilha a guarda num lugar só (rótulo "Diárias por mês" e o número ao lado)
+  function lerDiarias(wb) {
+    const sh = aba(wb, 'Cadastro Insumos'); if (!sh) return null; sh._load();
+    for (const ref of sh.refs()) {
+      if (!/^diarias por mes/.test(norm(sh.value(ref)))) continue;
+      const m = /^([A-Z]+)(\d+)$/.exec(ref), c = X.colNum ? X.colNum(m[1]) : null;
+      for (let k = 1; k <= 3; k++) { const r2 = L((c || 0) + k) + m[2], v = num(sh.value(r2)); if (v != null) return { sheet: sh, ref: r2, valor: v, rotulo: String(sh.value(ref)) }; }
+    }
+    return null;
+  }
+
   function analisar(wb, m) {
     const res = RP.lerResumo(wb);
-    return { tributos: lerTributos(wb), transporte: lerTransporte(wb), jornadas: lerJornadas(wb), modulo1: lerModulo1(wb), salarioMinimo: res && res.salarioMinimo };
+    return { tributos: lerTributos(wb), transporte: lerTransporte(wb), jornadas: lerJornadas(wb), modulo1: lerModulo1(wb), diarias: lerDiarias(wb), salarioMinimo: res && res.salarioMinimo };
   }
 
   // ---------------------------------------------------------------- validação e aplicação
@@ -3704,7 +3720,7 @@ ${FIM}`;
   //                   vt: [{municipio, tarifas: [t1, t2]}], jornada: [{cod, nova, renomear}], trocarLiteral }
   function itens(R) {
     const n = [];
-    for (const k of ['rat', 'fap', 'pis', 'cofins', 'salarioMinimo']) if (!vazio(R[k])) n.push(k);
+    for (const k of ['rat', 'fap', 'pis', 'cofins', 'salarioMinimo', 'diariasMes']) if (!vazio(R[k])) n.push(k);
     if ((R.iss || []).length) n.push('iss'); if ((R.vt || []).length) n.push('vt'); if ((R.jornada || []).length) n.push('jornada'); if ((R.rubricas || []).length) n.push('rubricas');
     return n;
   }
@@ -3725,6 +3741,7 @@ ${FIM}`;
     }
     for (const v of R.vt || []) for (const t of v.tarifas || []) if (!vazio(t) && !(+t >= 0)) erros.push(`VT de ${v.municipio}: tarifa inválida.`);
     if (!vazio(R.salarioMinimo) && !(+R.salarioMinimo > 0)) erros.push('Salário mínimo inválido.');
+    if (!vazio(R.diariasMes)) { if (!(+R.diariasMes >= 0)) erros.push('Quantidade de diárias por mês inválida.'); else if (!lerDiarias(wb)) erros.push('Não achei na aba "Cadastro Insumos" a célula "Diárias por mês".'); }
     for (const j of R.jornada || []) if (!String(j.nova || '').trim()) erros.push(`Jornada do código ${j.cod}: informe a jornada nova.`);
     if ((R.rubricas || []).length) { const M1 = lerModulo1(wb); if (!M1) erros.push('Não achei o Módulo 1 para excluir rubricas.'); else for (const x of R.rubricas) { const l = M1.linhas.find(l => l.cod === +x.cod); if (!l) erros.push(`Código ${x.cod} não está no Módulo 1.`); else if (!M1.cols.some(k => k.nome === x.rubrica)) erros.push(`Rubrica "${x.rubrica}" não encontrada no Módulo 1.`); } }
     return { erros, avisos, analise: A };
@@ -3776,6 +3793,7 @@ ${FIM}`;
       }
     }
     // custo de VT digitado no lugar da fórmula não acompanharia a tarifa nem o salário novos
+    if (!vazio(R.diariasMes)) { const d = lerDiarias(wb); if (d && +R.diariasMes !== d.valor) { d.sheet.set(d.ref, +R.diariasMes); log.push(`Cadastro Insumos!${d.ref}: diárias por mês ${d.valor} → ${+R.diariasMes}.`); } }
     if ((R.vt || []).length || !vazio(R.salarioMinimo)) log.push(...RP.restaurarDigitadas(wb));
     if ((R.jornada || []).length && A.jornadas) {
       const J = A.jornadas, trocas = new Map(), nomes = new Map();
@@ -3841,6 +3859,7 @@ ${FIM}`;
     if ((R.iss || []).length) p.push('ISSQN ' + [...new Set(R.iss.map(i => i.municipio))].join(', '));
     if ((R.vt || []).length) p.push('VT ' + [...new Set(R.vt.map(i => i.municipio))].join(', '));
     if (!vazio(R.salarioMinimo)) p.push('salário mínimo');
+    if (!vazio(R.diariasMes)) p.push('quantidade de diárias');
     if ((R.jornada || []).length) p.push('jornada de trabalho');
     if ((R.rubricas || []).length) p.push([...new Set(R.rubricas.map(x => x.rubrica.replace(/\s+$/, '')))].join(', ') + ' (Módulo 1)');
     return p.length ? 'Revisão ' + p.join(', ') : '';
@@ -4717,7 +4736,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.7.4';
+  const VERSAO = '0.7.5';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -6011,7 +6030,8 @@ ${FIM}`;
       <p class="muted small" style="margin-top:0">Preencha só o que muda; campo vazio fica como está. Cada valor vai para a célula de parâmetro da planilha e as fórmulas recalculam o resto.</p>
       <h3>Tributos e salário mínimo</h3>
       <div class="row">${campoTrib('rat', 'RAT', true)}${campoTrib('fap', 'FAP', false)}${campoTrib('pis', 'PIS', true)}${campoTrib('cofins', 'COFINS', true)}
-        ${A.salarioMinimo ? `<div><label class="f">Salário mínimo (hoje R$ ${n2(A.salarioMinimo.valor)})</label><input type="text" data-trib="salarioMinimo" value="${R.salarioMinimo ? n2(R.salarioMinimo) : ''}" placeholder="manter"></div>` : ''}</div>
+        ${A.salarioMinimo ? `<div><label class="f">Salário mínimo (hoje R$ ${n2(A.salarioMinimo.valor)})</label><input type="text" data-trib="salarioMinimo" value="${R.salarioMinimo ? n2(R.salarioMinimo) : ''}" placeholder="manter"></div>` : ''}
+        ${A.diarias ? `<div><label class="f">Diárias por mês (hoje ${String(A.diarias.valor).replace('.', ',')})</label><input type="text" data-trib="diariasMes" value="${R.diariasMes != null && R.diariasMes !== '' ? String(R.diariasMes).replace('.', ',') : ''}" placeholder="manter"></div>` : ''}</div>
       ${T && T.iss ? `<h3>ISSQN por município</h3><div class="scroll" style="max-height:260px"><table class="small tcct"><thead><tr><th>Município</th>${T.iss.servicos.map(s => `<th class="n">${esc(s.nome)}</th>`).join('')}<th>Legislação nova</th></tr></thead><tbody>
         ${T.iss.linhas.map(l => `<tr><td>${esc(l.municipio)}</td>${l.aliquotas.map(a => { const x = (R.iss || []).find(i => i.municipio === l.municipio && +i.col === a.col); return `<td class="n"><input type="text" data-iss="${esc(l.municipio)}|${a.col}" value="${x ? p2(x.aliquota) : ''}" placeholder="${pc(a.valor)}" style="width:70px"></td>`; }).join('')}
           <td><input type="text" data-issleg="${esc(l.municipio)}" value="${esc(((R.iss || []).find(i => i.municipio === l.municipio) || {}).legislacao || '')}" placeholder="${esc(String(l.legislacao || '').slice(0, 40))}" style="width:220px;text-align:left"></td></tr>`).join('')}
@@ -6233,7 +6253,7 @@ ${FIM}`;
       let txt = '';
       if (o === 'repac') { const inc = (D.repac?.grupos || []).filter(g => g.incluir); txt = inc.map(g => `CCT ${esc(g.registro)} → <b>${esc(g.novo.registro)}</b> (data-base ${esc(fmtData(O.serialDe(g.novo.dataBase)))})`).join('<br>'); }
       if (o === 'acrescimo') { const p = v.prev; txt = p ? `${p.nAcr || 0} acréscimo(s), ${p.nSup || 0} supressão(ões)${p.novos?.length ? `, ${p.novos.length} posto(s) novo(s)` : ''}.` : ''; }
-      if (o === 'revisao') { const R = D.revisao || {}; const it = []; for (const [k, n] of [['rat', 'RAT'], ['fap', 'FAP'], ['pis', 'PIS'], ['cofins', 'COFINS']]) if (R[k] !== '' && R[k] != null) it.push(`${n}: ${k === 'fap' ? String(R[k]).replace('.', ',') : p2(R[k]) + '%'}`); if (R.salarioMinimo) it.push(`salário mínimo R$ ${n2(R.salarioMinimo)}`); (R.iss || []).forEach(i => it.push(`ISS ${esc(i.municipio)}: ${p2(i.aliquota)}%`)); (R.vt || []).forEach(x => it.push(`VT ${esc(x.municipio)}: ${x.tarifas.filter(t => t !== '' && t != null).map(n2).join(' / ')}`)); if ((R.jornada || []).length) it.push(`jornada de ${R.jornada.length} posto(s)`); (R.rubricas || []).forEach(x => it.push(`exclui "${esc(x.rubrica)}" do código ${x.cod}`)); txt = it.join('; '); }
+      if (o === 'revisao') { const R = D.revisao || {}; const it = []; for (const [k, n] of [['rat', 'RAT'], ['fap', 'FAP'], ['pis', 'PIS'], ['cofins', 'COFINS']]) if (R[k] !== '' && R[k] != null) it.push(`${n}: ${k === 'fap' ? String(R[k]).replace('.', ',') : p2(R[k]) + '%'}`); if (R.salarioMinimo) it.push(`salário mínimo R$ ${n2(R.salarioMinimo)}`); if (R.diariasMes != null && R.diariasMes !== '') it.push(`${String(R.diariasMes).replace('.', ',')} diárias por mês`); (R.iss || []).forEach(i => it.push(`ISS ${esc(i.municipio)}: ${p2(i.aliquota)}%`)); (R.vt || []).forEach(x => it.push(`VT ${esc(x.municipio)}: ${x.tarifas.filter(t => t !== '' && t != null).map(n2).join(' / ')}`)); if ((R.jornada || []).length) it.push(`jornada de ${R.jornada.length} posto(s)`); (R.rubricas || []).forEach(x => it.push(`exclui "${esc(x.rubrica)}" do código ${x.cod}`)); txt = it.join('; '); }
       if (o === 'insumos') { const I = D.insumos || {}; txt = `${esc(I.rotulo)}: ${String(I.percentual).replace('.', ',')}%`; }
       if (o === 'creche') { const e = v.prev; txt = e ? `${e.linhas.reduce((a, l) => a + l.emp, 0)} empregado(s) × R$ ${n2(e.valor)} × ${p2(e.percentual)}% → custo mensal estimado de <b>R$ ${brl(e.total)}</b>, somado na Totalizadora abaixo do subtotal dos postos.` : ''; }
       if (o === 'prorrogacao') { const P = D.prorrogacao || {}; txt = [P.estimativas ? `custos não renováveis pelas ocorrências (${(P.ocorrencias || []).length} importada(s), ${Object.keys(P.manual || {}).length} posto(s) digitados)` : '', P.pisCofins ? 'PIS/COFINS médio de 12 meses' : ''].filter(Boolean).join('; '); }
