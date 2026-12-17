@@ -5528,7 +5528,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.0';
+  const VERSAO = '0.9.1';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -6697,23 +6697,41 @@ ${FIM}`;
     });
     $('#pnEnc').addEventListener('change', () => { if (S.pn.arquivos) carregarPasta(S.pn.arquivos); });
   }
-  // percorre a pasta só lendo: desce nas pastas de contrato (e em pastas de agrupamento, como "0 ANO 2026"), sem entrar em pastas que não interessam
+  // percorre a pasta só lendo e só onde interessa: pastas de contrato → "PLANILHAS DE CUSTOS" → pastas de TA → arquivos.
+  // Não abre subpastas de TA (BKP, Dif Repac, faturamentos) nem outras pastas do contrato; no Google Drive cada pasta aberta é uma ida à rede.
   async function listarPasta(raiz) {
-    const st = $('#pnSt'), out = []; let pastas = 0;
+    const st = $('#pnSt'), out = []; let pastas = 0; const t0 = performance.now();
+    const enc = $('#pnEnc').checked;
     const ehContrato = n => /^(\d{2})\s+(\d{4,5})\s*[-–]|^\d{2}SR\d{3}\s*[-–]/i.test(n.trim());
-    const ignorar = n => /^(issqn|modelos?|legisla|procedimentos|sldst-digest|~)/i.test(n.trim()) || /contratos? e termos|acr[eé]scimos? e supress|^cct|bkp|backup|dif repac|glosa|lixeira/i.test(n);
-    async function desce(h, rel, prof, dentroContrato) {
-      pastas++; if (pastas % 10 === 0) st.innerHTML = `<div class="note info small">Procurando as planilhas… ${pastas} pasta(s) vistas, ${out.length} planilha(s)</div>`;
-      for await (const [nome, e] of h.entries()) {
-        const r = rel ? rel + '/' + nome : nome;
-        if (e.kind === 'file') { if (dentroContrato && /\.xls[xm]$/i.test(nome) && !/^~\$/.test(nome)) { const f = await e.getFile(); out.push({ caminho: r, tamanho: f.size, modificado: f.lastModified, ref: e }); } continue; }
-        if (ignorar(nome)) continue;
-        if (dentroContrato) { if (prof < 6) await desce(e, r, prof + 1, true); }
-        else if (ehContrato(nome)) await desce(e, r, prof + 1, true);
-        else if (prof < 2) await desce(e, r, prof + 1, false);      // pasta de agrupamento (ex.: "0 ANO 2026", "CONTRATOS ENCERRADOS")
+    const ehTA = n => /^\s*(\d{1,3}|x+)\s*[ºo°]?\s*T\.?\s*A\b|contrato inicial/i.test(window.RPC_PAINEL.decod(n));
+    const ehPlanilhas = n => /planilhas?\s+de\s+custos?/i.test(n);
+    const ehPlanilha = n => /\.xls[xm]$/i.test(n) && !/^~\$/.test(n);
+    const mostra = (onde) => { st.innerHTML = `<div class="note info small">Procurando as planilhas… ${pastas} pasta(s) abertas, ${out.length} planilha(s) · ${Math.round((performance.now() - t0) / 1000)} s<div class="muted">${esc(onde)}</div></div>`; };
+    const filhos = async h => { const fs = []; for await (const [nome, e] of h.entries()) fs.push([nome, e]); pastas++; return fs; };
+    // várias pastas ao mesmo tempo (a rede responde melhor)
+    async function emParalelo(itens, fn, n = 6) { let k = 0; await Promise.all(Array.from({ length: Math.min(n, itens.length) }, async () => { while (k < itens.length) { const it = itens[k++]; await fn(it); } })); }
+    async function pastaTA(h, rel) { mostra(rel); for (const [nome, e] of await filhos(h)) if (e.kind === 'file' && ehPlanilha(nome)) out.push({ caminho: rel + '/' + nome, ref: e }); }
+    async function contrato(h, rel) {
+      mostra(rel);
+      const fs = await filhos(h), tas = [];
+      for (const [nome, e] of fs) {
+        if (e.kind === 'file') { if (ehPlanilha(nome)) out.push({ caminho: rel + '/' + nome, ref: e }); continue; }
+        if (ehPlanilhas(nome)) { for (const [n2, e2] of await filhos(e)) { if (e2.kind === 'file') { if (ehPlanilha(n2)) out.push({ caminho: `${rel}/${nome}/${n2}`, ref: e2 }); } else if (ehTA(n2)) tas.push([e2, `${rel}/${nome}/${n2}`]); } }
+        else if (ehTA(nome)) tas.push([e, rel + '/' + nome]);
       }
+      await emParalelo(tas, ([e, r]) => pastaTA(e, r));
     }
-    await desce(raiz, raiz.name, 0, false);
+    async function agrupamento(h, rel, prof) {
+      const fs = await filhos(h), cs = [], gs = [];
+      for (const [nome, e] of fs) {
+        if (e.kind !== 'directory') continue;
+        if (ehContrato(nome)) cs.push([e, rel + '/' + nome]);
+        else if (prof < 2 && !/^(issqn|modelos?|legisla|procedimentos|sldst-digest|~)/i.test(nome.trim()) && (enc || !/encerrad/i.test(nome))) gs.push([e, rel + '/' + nome]);
+      }
+      await emParalelo(cs, ([e, r]) => contrato(e, r), 4);
+      for (const [e, r] of gs) await agrupamento(e, r, prof + 1);
+    }
+    if (ehContrato(raiz.name)) await contrato(raiz, raiz.name); else await agrupamento(raiz, raiz.name, 0);
     return out;
   }
   // resumo guardado no próprio navegador (não na pasta): só relê a planilha que mudou
@@ -6726,11 +6744,12 @@ ${FIM}`;
     };
   })();
   async function resumoDe(a) {
+    if (a.ref && a.ref.getFile && a.tamanho == null) { const f = await a.ref.getFile(); a.tamanho = f.size; a.modificado = f.lastModified; a._f = f; }
     const k = `${a.caminho}|${a.tamanho}|${a.modificado}|${O.VERSAO}`;
     if (S.pn.resumos.has(k)) return S.pn.resumos.get(k);
     let r = await cachePn.ler(k);
     if (!r) {
-      const f = a.ref.getFile ? await a.ref.getFile() : a.ref;
+      const f = a._f || (a.ref.getFile ? await a.ref.getFile() : a.ref);
       const wb = new X.Workbook(new Uint8Array(await f.arrayBuffer()));
       r = window.RPC_PAINEL.resumo(wb);
       cachePn.gravar(k, r);
