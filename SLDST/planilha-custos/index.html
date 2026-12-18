@@ -143,6 +143,14 @@
   .pn-chip:hover { background: #dbe8f7; }
   .pn-cat { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--c); margin-right: 6px; }
   .pn-txt-at { color: #8a5200; }
+  /* passo 2: escolher o contrato */
+  .esc { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; background: #fff; }
+  .esc-cab { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
+  .esc-lista { max-height: 250px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin-top: 8px; }
+  .esc-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; text-align: left; background: #fff; border: 0; border-bottom: 1px solid var(--line); padding: 8px 12px; font: inherit; cursor: pointer; }
+  .esc-item:last-child { border-bottom: 0; } .esc-item:hover { background: #f5f8fc; } .esc-item.on { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
+  .esc-item small { display: block; color: var(--muted); font-size: 12px; } .esc-ta { text-align: right; white-space: nowrap; font-size: 13px; }
+  .esc-det { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); } .esc-det select { width: 100%; }
 </style>
 </head>
 <body>
@@ -170,8 +178,9 @@
     <div class="card">
       <h2 id="tPlan">2. Planilha mais recente do contrato</h2>
       <p class="muted small" id="dicaPlan" style="margin-top:-6px"></p>
+      <div id="escolha"></div>
       <div class="drop" id="drop">
-        <strong>Arraste a planilha de custos aqui ou clique para escolher</strong>
+        <strong>Ou arraste a planilha de custos aqui (ou clique para escolher)</strong>
         <span class="muted">.xlsm ou .xlsx · o arquivo é lido só neste computador, nada é enviado para a internet</span>
         <input type="file" id="file" accept=".xlsm,.xlsx" class="hidden">
       </div>
@@ -5649,7 +5658,8 @@ ${FIM}`;
       arquivo: g(l, 'Arquivo'), pastaTA: g(l, 'Pasta do TA'), planilha: g(l, 'Planilha (Cadastro Pedidos)'), motivo: g(l, 'Motivo do último pedido'), proad: g(l, 'PROAD'), vigencia: g(l, 'Vigência'),
       valorMensal: num(g(l, 'Valor mensal (R$)')), valorAnual: num(g(l, 'Valor anual (R$)')), codigos: num(g(l, 'Códigos de posto')), postos: num(g(l, 'Postos')), empregados: num(g(l, 'Empregados')), municipios: g(l, 'Municípios'), ccts: g(l, 'CCTs'),
       dataBase: g(l, 'Data-base mais antiga'), rat: num(g(l, 'RAT')), fap: num(g(l, 'FAP')), pis: num(g(l, 'PIS')), cofins: num(g(l, 'COFINS')), alterado: g(l, 'Alterado em'), erro: g(l, 'Erro'), link: g(l, 'Link'),
-      objeto: g(l, 'Objeto (tipos de serviço)'), servicos: servicos(g(l, 'Serviços (postos e valor)')), cargos: g(l, 'Principais cargos') }));
+      objeto: g(l, 'Objeto (tipos de serviço)'), servicos: servicos(g(l, 'Serviços (postos e valor)')), cargos: g(l, 'Principais cargos'),
+      id: g(l, 'ID do arquivo') || ((/\/d\/([\w-]{20,})/.exec(String(g(l, 'Link') || '')) || [])[1] || null) }));
     const por = new Map();
     for (const l of linhas) {
       if (!l.pasta) continue;
@@ -5666,7 +5676,7 @@ ${FIM}`;
       c.serie = serie(c.hist);
       return c;
     }).sort((a, b) => String(a.pasta).localeCompare(String(b.pasta), 'pt-BR', { numeric: true }));
-    return { contratos, total: linhas.length, ultimaExecucao: d.ultimaExecucao || null };
+    return { contratos, total: linhas.length, ultimaExecucao: d.ultimaExecucao || null, email: d.email || null, podeAbrirPlanilhas: !!d.podeAbrirPlanilhas };
   }
 
   // linha do tempo do valor mensal: um ponto por data de início; na mesma data vale o TA mais novo.
@@ -5813,7 +5823,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.7';
+  const VERSAO = '0.9.8';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -6485,19 +6495,20 @@ ${FIM}`;
       (S.simul ? `<div class="note warn"><b>Simulação</b>: ${S.ops.length ? 'o arquivo sai com as operações aplicadas, mas sem registro no Cadastro Pedidos e com "SIMULACAO" no nome.' : 'marque também a operação que quer simular.'}</div>` : '');
   }
   const DICA_PLAN = {
-    acrescimo: 'Envie a planilha vigente (o último TA). O sistema parte dela para incluir, suprimir ou implantar postos.',
-    repac: 'Envie a planilha vigente antes da CCT nova (o último TA). O sistema mostra as CCTs em uso nela para você informar os valores novos.',
-    prorrogacao: 'Envie a planilha vigente (o último TA). O sistema recalcula as estimativas pelas ocorrências do período e o PIS/COFINS médio.',
-    revisao: 'Envie a planilha vigente (o último TA). O sistema mostra os parâmetros atuais (VT, tributos, salário mínimo, jornada, rubricas do Módulo 1) para você informar os novos.',
-    creche: 'Envie a planilha vigente (o último TA). O sistema monta a estimativa do reembolso-creche por posto, com os percentuais do Módulo 6, e soma na Totalizadora.',
-    insumos: 'Envie a planilha vigente (o último TA). O sistema aplica o índice acumulado nos insumos do Módulo 5.',
+    acrescimo: 'Escolha o contrato ou envie a planilha vigente (o último TA). O sistema parte dela para incluir, suprimir ou implantar postos.',
+    repac: 'Escolha o contrato ou envie a planilha vigente antes da CCT nova (o último TA). O sistema mostra as CCTs em uso nela para você informar os valores novos.',
+    prorrogacao: 'Escolha o contrato ou envie a planilha vigente (o último TA). O sistema recalcula as estimativas pelas ocorrências do período e o PIS/COFINS médio.',
+    revisao: 'Escolha o contrato ou envie a planilha vigente (o último TA). O sistema mostra os parâmetros atuais (VT, tributos, salário mínimo, jornada, rubricas do Módulo 1) para você informar os novos.',
+    creche: 'Escolha o contrato ou envie a planilha vigente (o último TA). O sistema monta a estimativa do reembolso-creche por posto, com os percentuais do Módulo 6, e soma na Totalizadora.',
+    insumos: 'Escolha o contrato ou envie a planilha vigente (o último TA). O sistema aplica o índice acumulado nos insumos do Módulo 5.',
   };
   $('#ir2').addEventListener('click', () => {
     if (S.ops.length === 1 && S.ops[0] === 'nova') { montarNova(); return; }
     $('#tPlan').textContent = `2. Planilha mais recente do contrato — ${S.ops.map(id => LISTA.find(x => x.id === id).nome).join(' + ')}`;
-    $('#dicaPlan').textContent = S.ops.length === 1 ? (DICA_PLAN[S.ops[0]] || '') : 'Envie a planilha vigente (o último TA). Todas as operações marcadas partem dela.';
+    $('#dicaPlan').textContent = S.ops.length === 1 ? (DICA_PLAN[S.ops[0]] || '') : 'Escolha o contrato (o sistema traz o último TA) ou envie a planilha vigente. Todas as operações marcadas partem dela.';
     $('#ir3').disabled = !(S.m && S.m.reconhecida);
     passo(2);
+    montarEscolha();
     if (S.pendente) { const f = S.pendente; S.pendente = null; abrir(f); }
   });
   $('#ir3').addEventListener('click', () => {
@@ -7162,8 +7173,9 @@ ${FIM}`;
     const tr = c.hist.map(h => { const v = h.valorMensal; const d = v != null && ant != null ? v - ant : null; if (v != null) ant = v;
       return `<tr><td style="white-space:nowrap">${esc(rotTA(h))}</td><td><span class="pn-cat" style="--c:${COR_CAT[h.cat]}"></span>${esc(D.NOME_CAT[h.cat] === 'Contratos novos' ? 'Contrato inicial' : D.NOME_CAT[h.cat])}</td><td class="small">${esc(h.motivo || h.pastaTA || '')}<div class="muted small">${esc(h.arquivo || '')}</div></td><td class="small">${esc(h.vigencia || (h.vig.ini ? dBR(h.vig.ini) + ' (pelo nome do arquivo)' : '—'))}</td><td class="n">${v != null ? brl(v) : '—'}</td><td class="n">${d == null ? '' : `<span class="delta ${d >= 0 ? 'up' : 'down'}">${sinal(d)}</span>`}</td><td class="n">${h.postos ?? '—'}</td></tr>`; }).join('');
     setTimeout(() => { const b = $('#pnHCsv'); if (b) b.addEventListener('click', () => baixar(new TextEncoder().encode(window.RPC_PAINEL.csv(c.hist.map(h => ({ ...h, ta: rotTA(h), motivoCat: D.NOME_CAT[h.cat] })), [['ta', 'TA'], ['motivoCat', 'Tipo'], ['arquivo', 'Arquivo'], ['motivo', 'Motivo'], ['proad', 'PROAD'], ['vigencia', 'Vigência'], ['valorMensal', 'Valor mensal (R$)'], ['postos', 'Postos'], ['empregados', 'Empregados']])), `Histórico ${String(c.numero).replace(/\//g, '-')} ${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv'));
-      const v = $('#pnVolta'); if (v) v.addEventListener('click', () => { S.pn.aba = S.pn.volta || 'geral'; mostrarPainel(); }); });
-    return `<div class="card"><div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap"><button class="btn sec" id="pnVolta">← Voltar</button><h2 style="margin:0">${esc(c.numero)} · ${esc(c.empresa)}</h2><span class="muted small">${esc(c.pasta)}${l.cnpj ? ' · CNPJ ' + esc(window.RPC_ANALISE.cnpj(l.cnpj)) : ''}</span></div>
+      const v = $('#pnVolta'); if (v) v.addEventListener('click', () => { S.pn.aba = S.pn.volta || 'geral'; mostrarPainel(); });
+      const u = $('#pnUsar'); if (u) u.addEventListener('click', () => { S.esc = { filtro: '', pasta: c.pasta, id: null }; passo(1); montarOps(); }); });
+    return `<div class="card"><div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap"><button class="btn sec" id="pnVolta">← Voltar</button><h2 style="margin:0;flex:1">${esc(c.numero)} · ${esc(c.empresa)}</h2><button class="btn" id="pnUsar" title="Escolher as operações; no passo 2 este contrato já vem selecionado">Usar nas operações</button></div><div class="muted small" style="margin-top:4px">${esc(c.pasta)}${l.cnpj ? ' · CNPJ ' + esc(window.RPC_ANALISE.cnpj(l.cnpj)) : ''}</div>
         <div class="kv" style="margin-top:14px">${kv('Valor mensal', l.valorMensal != null ? 'R$ ' + brl(l.valorMensal) : '—')}${kv('Valor anual', l.valorAnual != null ? 'R$ ' + brl(l.valorAnual) : '—')}${kv('Último TA', esc(rotTA(l)))}${kv('Postos / empregados', `${l.postos ?? '—'} / ${l.empregados ?? '—'}`)}
           ${kv('Vigência' + (c.vigencia && c.vigencia.estimada ? ' (estimada)' : ''), c.vigencia ? `até ${dBR(c.vigencia.fim)}` : '—')}${kv('Data-base das CCTs', c.db ? dBR(c.db.data) : '—')}${kv('Desde o início na base', varT == null ? '—' : `R$ ${sinal(varT)} (${ini.valor ? (varT >= 0 ? '+' : '−') + Math.abs(varT / ini.valor * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : ''})`)}${kv('Em elaboração', c.rascunhos.length)}</div>
         ${l.objeto || l.cargos ? `<div class="pn-objeto">${l.objeto ? `<div><span>Objeto (tipos de serviço)</span><b>${esc(l.objeto)}</b></div>` : ''}${l.cargos ? `<div><span>Principais cargos (postos)</span>${esc(l.cargos)}</div>` : ''}</div>` : ''}
@@ -7330,6 +7342,83 @@ ${FIM}`;
     }
   }
   let redesenho; window.addEventListener('resize', () => { clearTimeout(redesenho); redesenho = setTimeout(() => { if (S.pn && S.pn.dados && !$('#sP').classList.contains('hidden')) desenharGraficos(); }, 150); });
+
+  // ----------------------------------------------------------------------- passo 2: escolher o contrato
+  // A lista vem da base do robô (a mesma consulta do painel). Ao escolher, o robô busca a planilha no Drive
+  // (uma só, só leitura, e só para os e-mails autorizados na base) e ela é aberta aqui como se tivesse sido enviada.
+  async function carregarBase() {
+    S.pn = S.pn || { filtro: '', dados: null };
+    if (S.pn.dados) return S.pn.dados;
+    if (!PAINEL_API) return null;
+    const d = await consultaJsonp(PAINEL_API, 25000);
+    if (!d || !d.ok || !Array.isArray(d.linhas)) throw new Error('resposta: ' + (d && d.erro || 'inesperada'));
+    S.pn.dados = window.RPC_ANALISE.analisar(d); return S.pn.dados;
+  }
+  function montarEscolha() {
+    const el = $('#escolha'); if (!el) return;
+    S.esc = S.esc || { filtro: '', pasta: null, id: null };
+    if (!PAINEL_API) { el.innerHTML = ''; return; }
+    if (!(S.pn && S.pn.dados)) el.innerHTML = '<div class="note info small">Carregando a lista de contratos…</div>';
+    carregarBase().then(D => { if (D) mostrarEscolha(); else el.innerHTML = ''; })
+      .catch(e => { DG.ev('escolha: base indisponível (' + e.message + ')'); el.innerHTML = '<div class="note warn small">A lista de contratos não está disponível agora (é preciso estar logado no navegador com o e-mail do TRT-3). Envie a planilha abaixo.</div>'; });
+  }
+  function opcoesPlanilha(c) {
+    const g = [];
+    if (c.ultimo) g.push(['Mais recente (oficial)', [c.ultimo]]);
+    if (c.rascunhos.length) g.push(['Em elaboração (xx TA)', c.rascunhos.slice().sort((a, b) => String(b.alterado).split('/').reverse().join('').localeCompare(String(a.alterado).split('/').reverse().join('')))]);
+    const ant = c.hist.filter(l => l !== c.ultimo).reverse(); if (ant.length) g.push(['Anteriores', ant]);
+    return g;
+  }
+  function mostrarEscolha() {
+    const el = $('#escolha'), D = S.pn.dados, E = S.esc; if (!el || !D) return;
+    const f = norm(E.filtro || '');
+    const cs = D.contratos.filter(c => c.ultimo && (!f || norm([c.pasta, c.numero, c.empresa, c.ultimo.objeto, c.ultimo.cnpj].join(' ')).includes(f)));
+    const c = D.contratos.find(x => x.pasta === E.pasta) || null;
+    const grupos = c ? opcoesPlanilha(c) : [], todas = grupos.flatMap(g => g[1]);
+    const l = c ? (todas.find(x => x.id && x.id === E.id) || c.ultimo) : null; if (l) E.id = l.id;
+    const foco = document.activeElement && document.activeElement.id === 'escFiltro' ? document.activeElement.selectionStart : null;
+    el.innerHTML = `<div class="esc">
+        <div class="esc-cab"><b>Escolha o contrato</b><span class="muted small">o sistema traz a planilha mais recente direto das pastas</span></div>
+        <input type="text" id="escFiltro" placeholder="Buscar por contrato, empresa, objeto ou CNPJ" value="${esc(E.filtro || '')}">
+        <div class="esc-lista" role="listbox">${cs.map(x => `<button type="button" class="esc-item ${x === c ? 'on' : ''}" data-esc="${esc(x.pasta)}" role="option" aria-selected="${x === c}">
+            <span><b>${esc(x.numero)}</b> · ${esc(window.RPC_ANALISE.nomeCurto(x.empresa))}${x.ultimo.objeto ? `<small>${esc(x.ultimo.objeto)}</small>` : ''}</span>
+            <span class="esc-ta">${esc(rotTA(x.ultimo))}<small>R$ ${x.ultimo.valorMensal != null ? brl(x.ultimo.valorMensal) : '—'}</small></span></button>`).join('') || '<p class="muted small" style="padding:8px">Nenhum contrato encontrado.</p>'}</div>
+        ${c ? `<div class="esc-det">
+          <label class="f" for="escPlan">Planilha</label>
+          <select id="escPlan">${grupos.map(([n, ls]) => `<optgroup label="${esc(n)}">${ls.map(x => `<option value="${esc(x.id || '')}" ${x === l ? 'selected' : ''}>${esc(rotTA(x))} · ${esc(x.arquivo)}</option>`).join('')}</optgroup>`).join('')}</select>
+          ${l ? `<div class="kv" style="margin-top:10px"><div><span>TA</span><b>${esc(rotTA(l))}${l.situacao === 'em elaboração' ? ' <span class="tag">em elaboração</span>' : ''}</b></div><div><span>Valor mensal</span><b>${l.valorMensal != null ? 'R$ ' + brl(l.valorMensal) : '—'}</b></div><div><span>Vigência</span><b>${esc(l.vigencia || '—')}</b></div><div><span>Postos / empregados</span><b>${l.postos ?? '—'} / ${l.empregados ?? '—'}</b></div></div>
+            <p class="muted small" style="margin:8px 0 0">${esc(l.motivo ? String(l.motivo).replace(/\s+/g, ' ').slice(0, 160) : '')}${l.alterado ? ` · arquivo alterado em ${esc(l.alterado)}` : ''}</p>` : ''}
+          ${D.podeAbrirPlanilhas ? '' : `<div class="note warn small" style="margin-top:10px">Seu e-mail${D.email ? ` (${esc(D.email)})` : ''} ainda não está autorizado a abrir as planilhas pelo sistema. Peça ao responsável pela base para incluí-lo, ou envie o arquivo abaixo.</div>`}
+          <div class="bar" style="justify-content:flex-start;margin-top:12px"><button class="btn" id="escUsar" ${D.podeAbrirPlanilhas && l && l.id ? '' : 'disabled'}>Usar esta planilha</button><span id="escSt" class="muted small"></span></div>
+        </div>` : ''}
+      </div>`;
+    const fi = $('#escFiltro');
+    fi.addEventListener('input', e => { E.filtro = e.target.value; mostrarEscolha(); });
+    if (foco != null) { fi.focus(); fi.setSelectionRange(foco, foco); }
+    $$('[data-esc]').forEach(b => b.addEventListener('click', () => { E.pasta = b.dataset.esc; E.id = null; mostrarEscolha(); }));
+    const sp = $('#escPlan'); if (sp) sp.addEventListener('change', e => { E.id = e.target.value; mostrarEscolha(); });
+    const bu = $('#escUsar'); if (bu) bu.addEventListener('click', () => usarPlanilha(c, l));
+  }
+  async function usarPlanilha(c, l) {
+    const st = $('#escSt'), bu = $('#escUsar'); if (!l || !l.id) return;
+    bu.disabled = true; st.textContent = 'Buscando a planilha nas pastas…';
+    try {
+      const r = await consultaJsonp(PAINEL_API + '?acao=arquivo&id=' + encodeURIComponent(l.id), 90000);
+      if (!r || !r.ok) {
+        const m = { 'sem-permissao': 'seu e-mail não está autorizado a abrir as planilhas pelo sistema', 'nao-encontrado': 'a planilha não está mais na base (a pasta pode ter mudado); clique em Atualizar no painel ou envie o arquivo', grande: 'a planilha é grande demais para vir pelo sistema; envie o arquivo abaixo' };
+        throw new Error(r && (m[r.motivo] || r.erro) || 'resposta inesperada');
+      }
+      const bin = atob(r.base64), u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      DG.ev(`planilha vinda da base: ${c.numero} · ${rotTA(l)} (${u8.length} bytes)`);
+      st.textContent = '';
+      await abrir(new File([u8], r.nome, { type: 'application/vnd.ms-excel.sheet.macroEnabled.12' }));
+      const id = $('#ident'); if (id && !id.classList.contains('hidden')) id.scrollIntoView({ behavior: 'smooth' });
+    } catch (e) {
+      DG.ev('planilha vinda da base: falhou (' + e.message + ')');
+      st.innerHTML = `<span style="color:#b3261e">Não consegui trazer a planilha: ${esc(e.message === 'sem acesso' || e.message === 'rede' ? 'confira se está logado com o e-mail do TRT-3' : e.message === 'demorou' ? 'o Google demorou a responder; tente de novo' : e.message)}.</span>`;
+    } finally { bu.disabled = !(S.pn.dados && S.pn.dados.podeAbrirPlanilhas); }
+  }
 
   // ======================================================================= nova contratação
   function montarNova() {
