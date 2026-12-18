@@ -5823,7 +5823,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.9';
+  const VERSAO = '0.9.10';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -6988,7 +6988,7 @@ ${FIM}`;
   // consulta por <script> (JSONP): o navegador vai ao Google com o login do TRT da própria pessoa
   function consultaJsonp(url, ms) {
     return new Promise((ok, falha) => {
-      const cb = 'rpcPainelCb_' + Date.now(), sc = document.createElement('script'); let fim = false;
+      const cb = 'rpcPainelCb_' + Date.now() + '_' + (consultaJsonp.n = (consultaJsonp.n || 0) + 1), sc = document.createElement('script'); let fim = false;
       const acaba = (f, v) => { if (fim) return; fim = true; clearTimeout(tm); try { delete window[cb]; } catch (e) { window[cb] = undefined; } sc.remove(); f(v); };
       const tm = setTimeout(() => acaba(falha, new Error('demorou')), ms);
       window[cb] = d => acaba(ok, d);
@@ -7399,28 +7399,61 @@ ${FIM}`;
     const sp = $('#escPlan'); if (sp) sp.addEventListener('change', e => { E.id = e.target.value; mostrarEscolha(); });
     const bu = $('#escUsar'); if (bu) bu.addEventListener('click', () => usarPlanilha(c, l));
   }
+  // planilhas já trazidas ficam guardadas neste navegador (como um arquivo baixado): se não mudaram nas pastas,
+  // abrem na hora. Guarda as 8 mais recentes.
+  const GUARDA = { db: 'rpc-planilhas', loja: 'arquivos', max: 8 };
+  function abreGuarda() {
+    return new Promise((ok, falha) => {
+      try { const r = indexedDB.open(GUARDA.db, 1); r.onupgradeneeded = () => r.result.createObjectStore(GUARDA.loja); r.onsuccess = () => ok(r.result); r.onerror = () => falha(r.error); }
+      catch (e) { falha(e); }
+    });
+  }
+  async function guardaLer(chave) {
+    try { const db = await abreGuarda(); return await new Promise(ok => { const t = db.transaction(GUARDA.loja).objectStore(GUARDA.loja).get(chave); t.onsuccess = () => ok(t.result || null); t.onerror = () => ok(null); }); }
+    catch (e) { return null; }
+  }
+  async function guardaGravar(chave, v) {
+    try {
+      const db = await abreGuarda(), st = db.transaction(GUARDA.loja, 'readwrite').objectStore(GUARDA.loja);
+      st.put({ ...v, em: Date.now() }, chave);
+      const todos = await new Promise(ok => { const r = st.getAll(), k = st.getAllKeys(); let a, b; r.onsuccess = () => { a = r.result; if (b) ok(a.map((x, i) => [b[i], x.em])); }; k.onsuccess = () => { b = k.result; if (a) ok(a.map((x, i) => [b[i], x.em])); }; });
+      todos.sort((x, y) => y[1] - x[1]).slice(GUARDA.max).forEach(([k]) => st.delete(k));
+    } catch (e) { /* sem espaço ou navegador sem IndexedDB: só não guarda */ }
+  }
   async function usarPlanilha(c, l) {
     const st = $('#escSt'), bu = $('#escUsar'); if (!l || !l.id) return;
-    bu.disabled = true; st.textContent = 'Buscando a planilha nas pastas…';
+    bu.disabled = true;
+    const chave = l.id + '|' + (l.alterado || '');
     try {
-      // planilhas grandes vêm em partes de 4 MB, uma de cada vez
-      const m = { 'sem-permissao': 'seu e-mail não está autorizado a abrir as planilhas pelo sistema', 'nao-encontrado': 'a planilha não está mais na base (a pasta pode ter mudado); clique em Atualizar no painel ou envie o arquivo', grande: 'a planilha é grande demais para vir pelo sistema; envie o arquivo abaixo' };
-      const pedacos = []; let r0 = null, total = 1;
-      for (let parte = 0; parte < total; parte++) {
-        if (total > 1) st.textContent = `Buscando a planilha nas pastas… parte ${parte + 1} de ${total}`;
-        const r = await consultaJsonp(PAINEL_API + '?acao=arquivo&id=' + encodeURIComponent(l.id) + '&parte=' + parte, 90000);
-        if (!r || !r.ok) throw new Error(r && (m[r.motivo] || r.erro) || 'resposta inesperada');
-        if (!r0) { r0 = r; total = r.partes || 1; }
-        const bin = atob(r.base64), u = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-        pedacos.push(u);
-      }
-      const r = r0, u8 = new Uint8Array(pedacos.reduce((a, x) => a + x.length, 0));
-      pedacos.reduce((o, x) => { u8.set(x, o); return o + x.length; }, 0);
-      if (r.tamanho && u8.length !== r.tamanho) throw new Error('a planilha chegou incompleta; tente de novo');
-      DG.ev(`planilha vinda da base: ${c.numero} · ${rotTA(l)} (${u8.length} bytes)`);
-      st.textContent = '';
-      await abrir(new File([u8], r.nome, { type: 'application/vnd.ms-excel.sheet.macroEnabled.12' }));
+      let arq = await guardaLer(chave), deGuarda = !!arq;
+      if (!arq) {
+        // planilhas grandes vêm em partes de 4 MB: a primeira diz quantas são, as demais vêm juntas (até 4 ao mesmo tempo)
+        const m = { 'sem-permissao': 'seu e-mail não está autorizado a abrir as planilhas pelo sistema', 'nao-encontrado': 'a planilha não está mais na base (a pasta pode ter mudado); clique em Atualizar no painel ou envie o arquivo', grande: 'a planilha é grande demais para vir pelo sistema; envie o arquivo abaixo' };
+        const pede = async parte => {
+          const r = await consultaJsonp(PAINEL_API + '?acao=arquivo&id=' + encodeURIComponent(l.id) + '&parte=' + parte, 120000);
+          if (!r || !r.ok) throw new Error(r && (m[r.motivo] || r.erro) || 'resposta inesperada');
+          const bin = atob(r.base64), u = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+          return { r, u };
+        };
+        st.textContent = 'Buscando a planilha nas pastas…';
+        const t0 = Date.now(), p0 = await pede(0), total = p0.r.partes || 1, pedacos = [p0.u];
+        let feitas = 1;
+        if (total > 1) {
+          st.textContent = `Buscando a planilha nas pastas… parte 1 de ${total}`;
+          const fila = Array.from({ length: total - 1 }, (_, i) => i + 1);
+          const trabalhador = async () => { while (fila.length) { const k = fila.shift(); pedacos[k] = (await pede(k)).u; feitas++; st.textContent = `Buscando a planilha nas pastas… ${feitas} de ${total} partes`; } };
+          await Promise.all(Array.from({ length: Math.min(4, total - 1) }, trabalhador));
+        }
+        const u8 = new Uint8Array(pedacos.reduce((a, x) => a + x.length, 0));
+        pedacos.reduce((o, x) => { u8.set(x, o); return o + x.length; }, 0);
+        if (p0.r.tamanho && u8.length !== p0.r.tamanho) throw new Error('a planilha chegou incompleta; tente de novo');
+        arq = { nome: p0.r.nome, bytes: u8 };
+        DG.ev(`planilha vinda da base: ${c.numero} · ${rotTA(l)} (${u8.length} bytes, ${total} parte(s), ${Math.round((Date.now() - t0) / 100) / 10} s)`);
+        guardaGravar(chave, arq);
+      } else DG.ev(`planilha aberta do que estava guardado: ${c.numero} · ${rotTA(l)}`);
+      st.textContent = deGuarda ? 'Aberta na hora: já estava guardada neste computador e não mudou nas pastas.' : '';
+      await abrir(new File([arq.bytes], arq.nome, { type: 'application/vnd.ms-excel.sheet.macroEnabled.12' }));
       const id = $('#ident'); if (id && !id.classList.contains('hidden')) id.scrollIntoView({ behavior: 'smooth' });
     } catch (e) {
       DG.ev('planilha vinda da base: falhou (' + e.message + ')');
