@@ -5823,7 +5823,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.8';
+  const VERSAO = '0.9.9';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -7403,13 +7403,21 @@ ${FIM}`;
     const st = $('#escSt'), bu = $('#escUsar'); if (!l || !l.id) return;
     bu.disabled = true; st.textContent = 'Buscando a planilha nas pastas…';
     try {
-      const r = await consultaJsonp(PAINEL_API + '?acao=arquivo&id=' + encodeURIComponent(l.id), 90000);
-      if (!r || !r.ok) {
-        const m = { 'sem-permissao': 'seu e-mail não está autorizado a abrir as planilhas pelo sistema', 'nao-encontrado': 'a planilha não está mais na base (a pasta pode ter mudado); clique em Atualizar no painel ou envie o arquivo', grande: 'a planilha é grande demais para vir pelo sistema; envie o arquivo abaixo' };
-        throw new Error(r && (m[r.motivo] || r.erro) || 'resposta inesperada');
+      // planilhas grandes vêm em partes de 4 MB, uma de cada vez
+      const m = { 'sem-permissao': 'seu e-mail não está autorizado a abrir as planilhas pelo sistema', 'nao-encontrado': 'a planilha não está mais na base (a pasta pode ter mudado); clique em Atualizar no painel ou envie o arquivo', grande: 'a planilha é grande demais para vir pelo sistema; envie o arquivo abaixo' };
+      const pedacos = []; let r0 = null, total = 1;
+      for (let parte = 0; parte < total; parte++) {
+        if (total > 1) st.textContent = `Buscando a planilha nas pastas… parte ${parte + 1} de ${total}`;
+        const r = await consultaJsonp(PAINEL_API + '?acao=arquivo&id=' + encodeURIComponent(l.id) + '&parte=' + parte, 90000);
+        if (!r || !r.ok) throw new Error(r && (m[r.motivo] || r.erro) || 'resposta inesperada');
+        if (!r0) { r0 = r; total = r.partes || 1; }
+        const bin = atob(r.base64), u = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+        pedacos.push(u);
       }
-      const bin = atob(r.base64), u8 = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      const r = r0, u8 = new Uint8Array(pedacos.reduce((a, x) => a + x.length, 0));
+      pedacos.reduce((o, x) => { u8.set(x, o); return o + x.length; }, 0);
+      if (r.tamanho && u8.length !== r.tamanho) throw new Error('a planilha chegou incompleta; tente de novo');
       DG.ev(`planilha vinda da base: ${c.numero} · ${rotTA(l)} (${u8.length} bytes)`);
       st.textContent = '';
       await abrir(new File([u8], r.nome, { type: 'application/vnd.ms-excel.sheet.macroEnabled.12' }));
