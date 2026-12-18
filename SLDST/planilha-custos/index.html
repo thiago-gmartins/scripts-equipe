@@ -150,6 +150,11 @@
   .esc-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; text-align: left; background: #fff; border: 0; border-bottom: 1px solid var(--line); padding: 8px 12px; font: inherit; cursor: pointer; }
   .esc-item:last-child { border-bottom: 0; } .esc-item:hover { background: #f5f8fc; } .esc-item.on { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
   .esc-item small { display: block; color: var(--muted); font-size: 12px; } .esc-ta { text-align: right; white-space: nowrap; font-size: 13px; }
+  .esc-prog { margin-top: 10px; } .esc-prog-trilho { height: 8px; border-radius: 4px; background: #e6ebf1; overflow: hidden; position: relative; }
+  .esc-prog-barra { height: 100%; width: 0; border-radius: 4px; background: var(--blue); transition: width .4s linear; }
+  .esc-prog-ind .esc-prog-barra { width: 30% !important; position: absolute; animation: escInd 1.4s ease-in-out infinite; }
+  @keyframes escInd { 0% { left: -30%; } 100% { left: 100%; } }
+  .esc-prog-txt { margin-top: 6px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .esc-det { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); } .esc-det select { width: 100%; }
 </style>
 </head>
@@ -5823,7 +5828,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.10';
+  const VERSAO = '0.9.11';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -7390,6 +7395,7 @@ ${FIM}`;
             <p class="muted small" style="margin:8px 0 0">${esc(l.motivo ? String(l.motivo).replace(/\s+/g, ' ').slice(0, 160) : '')}${l.alterado ? ` · arquivo alterado em ${esc(l.alterado)}` : ''}</p>` : ''}
           ${D.podeAbrirPlanilhas ? '' : `<div class="note warn small" style="margin-top:10px">Seu e-mail${D.email ? ` (${esc(D.email)})` : ''} ainda não está autorizado a abrir as planilhas pelo sistema. Peça ao responsável pela base para incluí-lo, ou envie o arquivo abaixo.</div>`}
           <div class="bar" style="justify-content:flex-start;margin-top:12px"><button class="btn" id="escUsar" ${D.podeAbrirPlanilhas && l && l.id ? '' : 'disabled'}>Usar esta planilha</button><span id="escSt" class="muted small"></span></div>
+          <div id="escProg" class="esc-prog hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="esc-prog-trilho"><div class="esc-prog-barra"></div></div><div class="esc-prog-txt"></div></div>
         </div>` : ''}
       </div>`;
     const fi = $('#escFiltro');
@@ -7420,10 +7426,39 @@ ${FIM}`;
       todos.sort((x, y) => y[1] - x[1]).slice(GUARDA.max).forEach(([k]) => st.delete(k));
     } catch (e) { /* sem espaço ou navegador sem IndexedDB: só não guarda */ }
   }
+  // barra de progresso da busca: avança a cada parte que chega e, entre uma e outra, anda devagar pela estimativa
+  // de tempo (nunca passa da próxima parte nem chega a 100% antes de terminar), para não parecer travado.
+  function progressoBusca() {
+    const cx = $('#escProg'), barra = cx && cx.querySelector('.esc-prog-barra'), txt = cx && cx.querySelector('.esc-prog-txt');
+    const t0 = Date.now(); let total = 0, feitas = 0, tParte = 0, mostrado = 0, fim = false;
+    const seg = ms => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' s'; };
+    const desenha = () => {
+      if (!cx || fim) return;
+      const dec = Date.now() - t0;
+      if (!total) { cx.classList.add('esc-prog-ind'); txt.textContent = `Conectando às pastas e preparando a planilha… ${seg(dec)}`; return; }
+      cx.classList.remove('esc-prog-ind');
+      // estimativa: a 1ª parte sozinha, depois as demais de 4 em 4
+      const previsto = tParte * (1 + Math.ceil((total - 1) / 4)) * 1.1;
+      const real = feitas / total, teto = Math.min(0.97, (feitas + Math.min(4, total - feitas) * 0.9) / total);
+      mostrado = Math.max(mostrado, real, Math.min(teto, previsto ? dec / previsto : 0));
+      barra.style.width = (mostrado * 100).toFixed(1) + '%'; cx.setAttribute('aria-valuenow', Math.round(mostrado * 100));
+      const falta = previsto - dec;
+      txt.textContent = `Buscando a planilha nas pastas… ${Math.round(mostrado * 100)}% · ${feitas} de ${total} partes · ${seg(dec)}` + (falta > 3000 ? ` · faltam cerca de ${seg(falta)}` : '');
+    };
+    if (cx) { cx.classList.remove('hidden'); barra.style.width = '0%'; }
+    const tm = setInterval(desenha, 400); desenha();
+    return {
+      inicio(n) { total = n; feitas = 1; tParte = Date.now() - t0; desenha(); },
+      parte() { feitas++; desenha(); },
+      concluir() { mostrado = 1; desenha(); fim = true; clearInterval(tm); if (cx) { barra.style.width = '100%'; txt.textContent = `Planilha recebida em ${seg(Date.now() - t0)}. Abrindo…`; } },
+      pronta() { if (cx) txt.textContent = `Planilha recebida em ${seg(Date.now() - t0)} e aberta.`; },
+      parar() { fim = true; clearInterval(tm); if (cx) cx.classList.add('hidden'); },
+    };
+  }
   async function usarPlanilha(c, l) {
     const st = $('#escSt'), bu = $('#escUsar'); if (!l || !l.id) return;
     bu.disabled = true;
-    const chave = l.id + '|' + (l.alterado || '');
+    const chave = l.id + '|' + (l.alterado || ''); let pr = null;
     try {
       let arq = await guardaLer(chave), deGuarda = !!arq;
       if (!arq) {
@@ -7436,15 +7471,15 @@ ${FIM}`;
           for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
           return { r, u };
         };
-        st.textContent = 'Buscando a planilha nas pastas…';
+        st.textContent = ''; pr = progressoBusca();
         const t0 = Date.now(), p0 = await pede(0), total = p0.r.partes || 1, pedacos = [p0.u];
-        let feitas = 1;
+        pr.inicio(total);
         if (total > 1) {
-          st.textContent = `Buscando a planilha nas pastas… parte 1 de ${total}`;
           const fila = Array.from({ length: total - 1 }, (_, i) => i + 1);
-          const trabalhador = async () => { while (fila.length) { const k = fila.shift(); pedacos[k] = (await pede(k)).u; feitas++; st.textContent = `Buscando a planilha nas pastas… ${feitas} de ${total} partes`; } };
+          const trabalhador = async () => { while (fila.length) { const k = fila.shift(); pedacos[k] = (await pede(k)).u; pr.parte(); } };
           await Promise.all(Array.from({ length: Math.min(4, total - 1) }, trabalhador));
         }
+        pr.concluir();
         const u8 = new Uint8Array(pedacos.reduce((a, x) => a + x.length, 0));
         pedacos.reduce((o, x) => { u8.set(x, o); return o + x.length; }, 0);
         if (p0.r.tamanho && u8.length !== p0.r.tamanho) throw new Error('a planilha chegou incompleta; tente de novo');
@@ -7454,8 +7489,10 @@ ${FIM}`;
       } else DG.ev(`planilha aberta do que estava guardado: ${c.numero} · ${rotTA(l)}`);
       st.textContent = deGuarda ? 'Aberta na hora: já estava guardada neste computador e não mudou nas pastas.' : '';
       await abrir(new File([arq.bytes], arq.nome, { type: 'application/vnd.ms-excel.sheet.macroEnabled.12' }));
+      if (pr) pr.pronta();
       const id = $('#ident'); if (id && !id.classList.contains('hidden')) id.scrollIntoView({ behavior: 'smooth' });
     } catch (e) {
+      if (pr) pr.parar();
       DG.ev('planilha vinda da base: falhou (' + e.message + ')');
       st.innerHTML = `<span style="color:#b3261e">Não consegui trazer a planilha: ${esc(e.message === 'sem acesso' || e.message === 'rede' ? 'confira se está logado com o e-mail do TRT-3' : e.message === 'demorou' ? 'o Google demorou a responder; tente de novo' : e.message)}.</span>`;
     } finally { bu.disabled = !(S.pn.dados && S.pn.dados.podeAbrirPlanilhas); }
