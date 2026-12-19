@@ -169,6 +169,9 @@
   .rs-vg-barra { height: 6px; border-radius: 3px; background: #e9edf2; margin-top: 5px; overflow: hidden; } .rs-vg-barra i { display: block; height: 100%; border-radius: 3px; background: var(--blue); }
   .rs-ok .rs-vg-dt b { color: var(--ink); } .rs-perto .rs-vg-dt b { color: #b4530f; } .rs-perto .rs-vg-barra i { background: #f47230; } .rs-venc .rs-vg-dt b { color: #b3261e; } .rs-venc .rs-vg-barra i { background: #ec4647; }
   .rs-bloco { margin-top: 16px; } .rs-cargos { list-style: none; margin: 0; padding: 0; } .rs-cargos li { display: grid; grid-template-columns: minmax(0, 1.3fr) 1fr 34px; gap: 10px; align-items: center; font-size: 13px; padding: 3px 0; }
+  .rs-cg-cab { display: grid; grid-template-columns: minmax(0, 1.3fr) 1fr 34px; gap: 10px; align-items: end; } .rs-cg-cab.v, .rs-cargos.v li { grid-template-columns: minmax(0, 1.5fr) .35fr 30px 70px 62px; }
+  .rs-cg-cab small.n { text-align: right; font-size: 11px; } .rs-cg-u { text-align: right; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+  .rs-cg-v { text-align: right; font-weight: 600; color: var(--ink); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .rs-cg-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rs-cg-b { height: 8px; background: #eef1f5; border-radius: 4px; overflow: hidden; } .rs-cg-b i { display: block; height: 100%; background: #257de0; border-radius: 0 4px 4px 0; } .rs-cargos b { text-align: right; font-variant-numeric: tabular-nums; }
   .rs-tl { list-style: none; margin: 6px 0 0; padding: 0; position: relative; } .rs-tl::before { content: ''; position: absolute; left: 6px; top: 8px; bottom: 10px; width: 2px; background: #e3e7ed; }
   .rs-tl-i { position: relative; padding: 0 0 14px 26px; } .rs-dot { position: absolute; left: 0; top: 4px; width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid var(--c, #9aa3ad); box-sizing: border-box; }
@@ -5580,10 +5583,10 @@ ${FIM}`;
       const q = +p.qtd || 0, v = q * (+p.valorPosto || 0), t = String(p.tipo ?? '').trim() || 'Não informado';
       const a = porTipo.get(t) || { tipo: t, postos: 0, valor: 0 }; a.postos += q; a.valor += v; porTipo.set(t, a);
       const c = String(p.posto ?? '').trim().replace(/\s+(\d+\s*h\b|\d+\s*x\s*\d+|\(|\+|-\s).*$/i, '').trim();
-      if (c && !/^total$/i.test(c)) porCargo.set(c, (porCargo.get(c) || 0) + q);
+      if (c && !/^total$/i.test(c)) { const b = porCargo.get(c) || { postos: 0, valor: 0 }; b.postos += q; b.valor += v; porCargo.set(c, b); }
     }
     out.servicos = [...porTipo.values()].filter(x => x.postos || x.valor).sort((a, b) => b.valor - a.valor || b.postos - a.postos);
-    out.cargos = [...porCargo.entries()].sort((a, b) => b[1] - a[1]).map(([cargo, postos]) => ({ cargo, postos }));
+    out.cargos = [...porCargo.entries()].filter(([, x]) => x.postos > 0 || x.valor > 0).sort((a, b) => b[1].postos - a[1].postos || b[1].valor - a[1].valor).map(([cargo, x]) => ({ cargo, postos: x.postos, valor: x.valor }));
     try { const a = R.analisar(wb, m); const c = (a.tributos && a.tributos.campos) || {}; out.tributos = { rat: c.rat && c.rat.valor, fap: c.fap && c.fap.valor, pis: c.pis && c.pis.valor, cofins: c.cofins && c.cofins.valor };
       out.iss = a.tributos && a.tributos.iss ? a.tributos.iss.linhas.map(l => ({ municipio: l.municipio, aliquotas: l.aliquotas.map(x => x.valor) })) : [];
       out.salarioMinimo = a.salarioMinimo && a.salarioMinimo.valor; } catch (e) { out.tributos = {}; }
@@ -5698,7 +5701,7 @@ ${FIM}`;
       arquivo: g(l, 'Arquivo'), pastaTA: g(l, 'Pasta do TA'), planilha: g(l, 'Planilha (Cadastro Pedidos)'), motivo: g(l, 'Motivo do último pedido'), proad: g(l, 'PROAD'), vigencia: g(l, 'Vigência'),
       valorMensal: num(g(l, 'Valor mensal (R$)')), valorAnual: num(g(l, 'Valor anual (R$)')), codigos: num(g(l, 'Códigos de posto')), postos: num(g(l, 'Postos')), empregados: num(g(l, 'Empregados')), municipios: g(l, 'Municípios'), ccts: g(l, 'CCTs'),
       dataBase: g(l, 'Data-base mais antiga'), rat: num(g(l, 'RAT')), fap: num(g(l, 'FAP')), pis: num(g(l, 'PIS')), cofins: num(g(l, 'COFINS')), alterado: g(l, 'Alterado em'), erro: g(l, 'Erro'), link: g(l, 'Link'),
-      objeto: g(l, 'Objeto (tipos de serviço)'), servicos: servicos(g(l, 'Serviços (postos e valor)')), cargos: g(l, 'Principais cargos'),
+      objeto: g(l, 'Objeto (tipos de serviço)'), servicos: servicos(g(l, 'Serviços (postos e valor)')), cargos: g(l, 'Principais cargos'), cargosV: d.campos.includes('Cargos (postos e valor)') ? servicos(g(l, 'Cargos (postos e valor)')) : null,
       id: g(l, 'ID do arquivo') || ((/\/d\/([\w-]{20,})/.exec(String(g(l, 'Link') || '')) || [])[1] || null) }));
     const por = new Map();
     for (const l of linhas) {
@@ -5863,7 +5866,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.12';
+  const VERSAO = '0.9.13';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -7111,7 +7114,10 @@ ${FIM}`;
   // ------------------------------------------------------------ resumo dos contratos (uma ficha por contrato)
   // Empresa, objeto, valor mensal, postos, empregados, tipos de posto, vigência do contrato e a linha do tempo dos TAs
   // (cada um com a sua vigência), sempre com o contrato inicial ao pé.
-  function cargosDe(l) { return lista(l && l.cargos).map(x => { const m = /^(.*?)\s*\((\d+)\)$/.exec(x); return m ? { nome: m[1], n: +m[2] } : { nome: x, n: null }; }); }
+  function cargosDe(l) {
+    if (l && l.cargosV && l.cargosV.length) return l.cargosV.map(x => ({ nome: x.tipo, n: x.postos, valor: x.valor }));
+    return lista(l && l.cargos).map(x => { const m = /^(.*?)\s*\((\d+)\)$/.exec(x); return m ? { nome: m[1], n: +m[2], valor: null } : { nome: x, n: null, valor: null }; });
+  }
   const MIUDAS_T = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'em']);
   const titulo = n => { const t = String(n || ''); return t === t.toUpperCase() ? t.toLowerCase().split(/\s+/).map((w, i) => i && MIUDAS_T.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : t; };
   function telaResumo() {
@@ -7126,6 +7132,7 @@ ${FIM}`;
       f.addEventListener('input', e => { S.pn.rsFiltro = e.target.value; const p = e.target.selectionStart; mostrarPainel(); const g = $('#rsFiltro'); g.focus(); g.setSelectionRange(p, p); });
       $('#rsOrd').addEventListener('change', e => { S.pn.rsOrd = e.target.value; mostrarPainel(); });
       $$('[data-rs-mais]').forEach(b => b.addEventListener('click', () => { ab[b.dataset.rsMais] = !ab[b.dataset.rsMais]; mostrarPainel(); }));
+      $$('[data-rs-cg]').forEach(b => b.addEventListener('click', () => { const m = S.pn.rsCg || (S.pn.rsCg = {}); m[b.dataset.rsCg] = !m[b.dataset.rsCg]; mostrarPainel(); }));
       $('#rsTudo').addEventListener('click', () => { const abrir = !vis.every(c => ab[c.pasta]); vis.forEach(c => { ab[c.pasta] = abrir; }); mostrarPainel(); });
     });
     const pctF = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
@@ -7151,6 +7158,20 @@ ${FIM}`;
       const gIni = grupos.find(g => g.n === 0), resto = grupos.filter(g => g !== gIni);
       let vistos = resto, ocultos = 0;
       if (!aberto) { let k = 0, cut = resto.length; for (let i = 0; i < resto.length; i++) { if (!resto[i].falta) k++; if (k > MOSTRA) { cut = i; break; } } vistos = resto.slice(0, cut); ocultos = resto.slice(cut).filter(g => !g.falta).length; }
+      // contrato inicial sem vigência na planilha: deduz pela 1ª prorrogação (começa 12 meses depois do início)
+      let vigIniEst = null;
+      if (gIni && !gIni.partes.some(p => p.vigencia || (p.vig && p.vig.ini))) {
+        const ehProrr = x => x.cat === 'prorrogacao' || /^\W*prorroga/i.test(String(x.motivo || '')) || /prorroga/i.test(String(x.arquivo || '') + ' ' + String(x.pastaTA || ''));
+        const pr = c.hist.filter(x => x.taN > 0 && ehProrr(x) && x.vig && x.vig.ini).map(x => +x.vig.ini).sort((a, b) => a - b)[0];
+        if (pr) {
+          // volta ano a ano no mesmo dia e mês da prorrogação até não passar da data mais antiga dos TAs (o início do contrato)
+          const d = new Date(pr), menor = Math.min(...c.hist.filter(x => x.taN > 0 && x.vig && x.vig.ini).map(x => +x.vig.ini));
+          let a = d.getUTCFullYear() - 1, ini = Date.UTC(a, d.getUTCMonth(), d.getUTCDate());
+          while (ini > menor && a > d.getUTCFullYear() - 6) { a--; ini = Date.UTC(a, d.getUTCMonth(), d.getUTCDate()); }
+          const fim = Date.UTC(a + 1, d.getUTCMonth(), d.getUTCDate()) - 864e5;
+          vigIniEst = `${dBR(new Date(ini))} a ${dBR(new Date(fim))} <span class="muted small">(estimada pela data das prorrogações)</span>`;
+        }
+      }
       const vIni = gIni && gIni.partes[0].valorMensal, varIni = vIni && l.valorMensal != null && gIni.partes[0] !== l ? (l.valorMensal - vIni) / vIni : null;
       const item = g => {
         if (g.falta) return `<li class="rs-tl-i rs-tl-falta"><span class="rs-dot"></span><div class="rs-tl-cab"><b>${esc(g.ta)}</b><span class="muted small">sem planilha de custos nas pastas</span></div></li>`;
@@ -7158,7 +7179,7 @@ ${FIM}`;
         return `<li class="rs-tl-i${ini ? ' rs-tl-ini' : ''}${atual ? ' rs-tl-atual' : ''}" style="--c:${ini ? '#5f6b78' : corDe(p0)}"><span class="rs-dot"></span>
           <div class="rs-tl-cab"><b>${esc(g.ta)}</b>${varias ? `<span class="muted small">${g.partes.length} partes</span>` : catDe(p0)}${atual ? '<span class="tag rs-atual">atual</span>' : ''}${ini ? '<span class="tag rs-previsto">previsto inicialmente</span>' : ''}<span class="rs-tl-v">${p0.valorMensal != null ? 'R$ ' + brl(p0.valorMensal) : '—'}</span></div>
           ${varias ? `<ul class="rs-partes">${g.partes.map(p => `<li style="--c:${corDe(p)}"><span class="rs-mini"></span><div><div class="rs-tl-vig"><span class="muted">parte ${p.parte}</span> · ${vigDe(p)}</div><div class="rs-tl-mot" title="${motivo(p.motivo)}">${motivo(p.motivo)}</div></div><span class="rs-tl-v2">${p.valorMensal != null ? brl(p.valorMensal) : '—'}</span></li>`).join('')}</ul>`
-            : `<div class="rs-tl-vig">${vigDe(p0)}</div><div class="rs-tl-mot" title="${motivo(p0.motivo)}">${motivo(p0.motivo)}</div>`}</li>`;
+            : `<div class="rs-tl-vig">${ini && vigDe(p0) === '—' ? (vigIniEst || '<span class="muted">vigência não informada na planilha</span>') : vigDe(p0)}</div><div class="rs-tl-mot" title="${motivo(p0.motivo)}">${ini && !p0.motivo ? 'Contrato inicial' : motivo(p0.motivo)}</div>`}</li>`;
       };
       return `<article class="rs-card">
         <header class="rs-topo"><div class="rs-id"><div class="rs-nome"><a href="#" data-ficha="${esc(c.pasta)}" class="rs-num">${esc(c.numero)}</a><span class="rs-emp" title="${esc(c.empresa)}">${esc(titulo(c.empresa))}</span></div>
@@ -7168,8 +7189,13 @@ ${FIM}`;
           <div class="rs-esq"><div class="rs-fixo">
             <div class="rs-kpis"><div><small>Postos</small><b>${l.postos ?? '—'}</b></div><div><small>Empregados</small><b>${l.empregados ?? '—'}</b></div><div><small>Valor anual</small><b class="rs-kpi-m">R$ ${l.valorAnual != null ? curto(l.valorAnual) : '—'}</b></div></div>
             ${vigBloco(c)}
-            <div class="rs-bloco"><small>Tipos de posto${cg.length >= 6 ? ' <span class="muted">(os 6 com mais postos)</span>' : ''}</small>
-              ${cg.length ? `<ul class="rs-cargos">${cg.map(x => `<li><span class="rs-cg-n">${esc(x.nome)}</span><span class="rs-cg-b"><i style="width:${((x.n || 0) / totCg * 100).toFixed(1)}%"></i></span><b>${x.n ?? '—'}</b></li>`).join('')}</ul>` : '<div class="muted small">não informado</div>'}</div>
+            <div class="rs-bloco">${(() => {
+              const comValor = cg.some(x => x.valor != null), totV = cg.reduce((a, x) => a + (x.valor || 0), 0) || 1, MAXC = 8, abC = (S.pn.rsCg || {})[c.pasta], vis = abC ? cg : cg.slice(0, MAXC);
+              const cab = `<div class="rs-cg-cab${comValor ? ' v' : ''}"><small>Tipos de posto${comValor ? ' <span class="muted">· valores em R$</span>' : ''}${!comValor && cg.length >= 6 ? ' <span class="muted">(os 6 com mais postos)</span>' : ''}</small><span></span><small class="n">postos</small>${comValor ? '<small class="n" title="Média por posto: o valor de cada posto pode variar por município e jornada">por posto</small><small class="n">total/mês</small>' : ''}</div>`;
+              if (!cg.length) return cab + '<div class="muted small">não informado</div>';
+              return cab + `<ul class="rs-cargos${comValor ? ' v' : ''}">${vis.map(x => `<li title="${esc(x.nome)}: ${x.n ?? '—'} posto(s)${x.valor != null ? ` · R$ ${x.n ? brl(x.valor / x.n) : '—'} por posto (média) · R$ ${brl(x.valor)} por mês no total (${(x.valor / totV * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% do contrato)` : ''}"><span class="rs-cg-n">${esc(x.nome)}</span><span class="rs-cg-b"><i style="width:${((x.n || 0) / totCg * 100).toFixed(1)}%"></i></span><b>${x.n ?? '—'}</b>${comValor ? `<span class="rs-cg-u">${x.valor != null && x.n ? brl(x.valor / x.n) : '—'}</span><span class="rs-cg-v">${x.valor != null ? curto(x.valor) : '—'}</span>` : ''}</li>`).join('')}</ul>`
+                + (cg.length > MAXC ? `<button class="rs-mais" data-rs-cg="${esc(c.pasta)}">${abC ? 'Mostrar só os principais' : `Ver todos os ${cg.length} tipos de posto`}</button>` : '');
+            })()}</div>
           </div></div>
           <div class="rs-dir"><small class="rs-sub">Termos aditivos e vigência de cada um</small>
             <ol class="rs-tl">
