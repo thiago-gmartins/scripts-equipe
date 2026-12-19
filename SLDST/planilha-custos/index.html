@@ -5873,7 +5873,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.14';
+  const VERSAO = '0.9.15';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -6034,14 +6034,20 @@ ${FIM}`;
     if (tr && tr.cols.opcaoVT != null && dados.atualizarVT !== false) {
       for (const l of mexidas) {
         const r = tr.rowOf[l.cod]; if (r == null) continue;
-        const c = tr.get('opcaoVT', r); if (c && c.f != null) continue;
+        const c = tr.get('opcaoVT', r);
+        // conta digitada como fórmula (ex.: "=14+4") vale como digitada: a diferença entra no fim da conta ("=14+4+2")
+        const conta = c && c.f != null && /^[\d\s+\-.]+$/.test(String(c.f));
         const emp = l.empPorPosto || 1;
         const delta = (v.prev.imfut ? (l.imDepois - l.imAntes) : (l.depois - l.antes)) * emp;
         if (!delta) continue;
-        const antes = num(c && c.v) ?? 0;
+        if (c && c.f != null && !conta) { log.push(`Cadastro Transporte!${tr.ref('opcaoVT', r)} (código ${l.cod}): empregados com opção de VT vêm de uma fórmula (=${c.f}) e não foram alterados; confira.`); continue; }
+        const somaConta = f => (String(f).match(/[+-]?\s*\d+(?:\.\d+)?/g) || []).reduce((a, t) => a + Number(t.replace(/\s+/g, '')), 0);
+        const antes = num(c && c.v) ?? (conta ? somaConta(c.f) : 0);
         const max = (v.prev.imfut ? l.imDepois : l.depois) * emp;
-        const novo = Math.max(0, Math.min(max, antes + delta));
-        tr.sheet.set(tr.ref('opcaoVT', r), novo);
+        const novo = Math.max(0, Math.min(max, antes + delta)), d = novo - antes;
+        if (!d) continue;
+        if (conta) tr.sheet.setFormula(tr.ref('opcaoVT', r), `${c.f}${d > 0 ? '+' : '-'}${Math.abs(d)}`);
+        else tr.sheet.set(tr.ref('opcaoVT', r), novo);
         log.push(`Cadastro Transporte!${tr.ref('opcaoVT', r)} (código ${l.cod}): empregados com opção de VT ${antes} → ${novo}.`);
       }
     }
@@ -6856,7 +6862,7 @@ ${FIM}`;
       pct: {}, valores: Object.fromEntries(G.linhas.map(u => [u.linha.cod, { ...u.linha.valores, ...Object.fromEntries(Object.entries(u.linha.descontos).map(([k, v]) => ['desc_' + k, v])) }])),
     })) };
     const dem = m.blocos.tots.find(t => t.demonstrativo && !t.oculta)?.demonstrativo || m.blocos.tots.find(t => t.demonstrativo)?.demonstrativo;
-    const temFolhas = A.cad.cols.folhas != null, temReg = A.cad.cols.dataReg != null;
+    const temReg = A.cad.cols.dataReg != null;
     const sugN = (g, k) => g.sug && g.sug.novo.includes(k) && g.novo[k] === g.sug.vals[k] ? 'sugerido' : '';
     const grupoHTML = (G, gi) => {
       const g = D.repac.grupos[gi];
@@ -6873,7 +6879,6 @@ ${FIM}`;
             <div><label class="f">Nº de registro da CCT nova *</label><input type="text" data-n="registro" value="${esc(g.novo.registro)}" placeholder="MG000000/${new Date().getFullYear()}" class="${sugN(g, 'registro')}"></div>
             <div><label class="f">Data-base nova *</label><input type="date" data-n="dataBase" value="${esc(g.novo.dataBase)}" class="${sugN(g, 'dataBase')}"></div>
             ${temReg ? `<div><label class="f">Data do registro</label><input type="date" data-n="dataReg" value="${esc(g.novo.dataReg)}" class="${sugN(g, 'dataReg')}"></div>` : ''}
-            ${temFolhas ? `<div><label class="f">Folhas e PROAD</label><input type="text" data-n="folhas" value="${esc(g.novo.folhas)}" placeholder="opcional"></div>` : ''}
           </div>
           <p class="muted small" style="margin:4px 0 8px">Digite o valor novo de cada cargo, ou um <b>% de reajuste</b> na linha de cima para aplicar a todos os cargos (o sistema deixa a conta na célula, como =ROUND(K8*1,07;2)). Embaixo de cada campo fica o valor da CCT atual.</p>
           <div class="scroll" style="max-height:none"><table class="small tcct"><thead>
@@ -6952,7 +6957,19 @@ ${FIM}`;
     if (!emb) $('#motivoAuto').addEventListener('change', e => { D.motivoManual = !e.target.checked; atualizarRepac(); });
     for (const id of (emb ? ['fSM'] : ['fPlan', 'fProad', 'fVig', 'fData', 'fObs', 'fDem', 'fDemAno', 'fSM'])) if ($('#' + id)) $('#' + id).addEventListener('input', atualizarRepac);
     if ($('#fDataRef')) $('#fDataRef').addEventListener('change', e => { D.repac.dataRefManual = true; D.repac.atualizarDataRef = e.target.checked; atualizarRepac(); });
-    const redesenhar = gi => { const box = $(`#gruposCCT [data-g="${gi}"]`); box.outerHTML = grupoHTML(A.grupos[gi], gi); ligar(gi); atualizarRepac(); };
+    // redesenha o grupo depois que o foco já saiu do campo (Tab/clique), uma vez só, e devolve o foco ao campo de destino
+    const pendente = new Set();
+    const chaveDe = el => { if (!el || !el.dataset) return null; const k = Object.keys(el.dataset)[0]; return k ? `[data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${String(el.dataset[k]).replace(/"/g, '\\"')}"]` : null; };
+    const redesenhar = gi => {
+      if (pendente.has(gi)) return; pendente.add(gi);
+      setTimeout(() => {
+        pendente.delete(gi);
+        const box = $(`#gruposCCT [data-g="${gi}"]`); if (!box) return;
+        const at = document.activeElement, dentro = at && box.contains(at), k = dentro ? chaveDe(at) : null;
+        box.outerHTML = grupoHTML(A.grupos[gi], gi); ligar(gi); atualizarRepac();
+        if (k) { const el = $(`#gruposCCT [data-g="${gi}"] ${k}`); if (el) { el.focus(); if (el.select && el.type === 'text') el.select(); } }
+      }, 0);
+    };
     const ligar = gi => {
       const box = $(`#gruposCCT [data-g="${gi}"]`), g = D.repac.grupos[gi], G = A.grupos[gi];
       box.querySelector('[data-inc]').addEventListener('change', e => { g.incluir = e.target.checked; redesenhar(gi); });
@@ -7125,6 +7142,8 @@ ${FIM}`;
     if (l && l.cargosV && l.cargosV.length) return l.cargosV.map(x => ({ nome: x.tipo, n: x.postos, valor: x.valor, emp: x.empregados }));
     return lista(l && l.cargos).map(x => { const m = /^(.*?)\s*\((\d+)\)$/.exec(x); return m ? { nome: m[1], n: +m[2], valor: null } : { nome: x, n: null, valor: null }; });
   }
+  // salário nunca é rubrica a excluir: excluir zera a remuneração do posto
+  const RUB_PROIBIDA = /^sal[aá]rio/i;
   const MIUDAS_T = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'em']);
   const titulo = n => { const t = String(n || ''); return t === t.toUpperCase() ? t.toLowerCase().split(/\s+/).map((w, i) => i && MIUDAS_T.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : t; };
   function telaResumo() {
@@ -7916,9 +7935,9 @@ ${FIM}`;
       </tbody></table></div><datalist id="dlJornada">${[...new Set([...J.jornadas, '44 horas', '40 horas', '36 horas', '30 horas', '12x36'])].map(j => `<option value="${esc(j)}">`).join('')}</datalist>
       <label class="chk small"><input type="checkbox" id="jorTodos"><span>Aplicar a mesma jornada nova a todos os postos com a jornada de hoje igual: <select id="jorDe" style="width:auto;display:inline-block">${J.jornadas.map(j => `<option>${esc(j)}</option>`).join('')}</select> → <input type="text" id="jorPara" list="dlJornada" style="width:110px;display:inline-block"></span></label>
       <label class="chk small"><input type="checkbox" id="jorLit" ${R.trocarLiteral !== false ? 'checked' : ''}><span>Trocar também o nome do posto ("44h" → "40h") e as fórmulas que comparam com a jornada antiga (ex.: ="44 horas"), como a equipe faz</span></label>` : ''}
-      ${M1 && M1.cols.length ? `<h3>Excluir rubrica do Módulo 1</h3><p class="muted small" style="margin-top:0">Para parcela que não é paga na execução (ex.: DSR de horista quando o empregado recebe como mensalista). A fórmula fica na planilha, multiplicada por zero.</p>
-      <div class="row"><div><label class="f">Rubrica</label><select id="rubK">${M1.cols.map(k => `<option>${esc(k.nome)}</option>`).join('')}</select></div>
-        <div style="flex:2"><label class="f">Postos com valor nessa rubrica</label><div id="rubPostos" class="small"></div></div></div>` : ''}
+      ${M1 && M1.cols.length ? `<details class="rub"${R.rubricas.length ? ' open' : ''}><summary><b>Excluir rubrica do Módulo 1</b> <span class="muted small">(uso raro: só abra se for o caso)</span></summary><p class="muted small" style="margin-top:0">Para parcela que não é paga na execução (ex.: DSR de horista quando o empregado recebe como mensalista). A fórmula fica na planilha, multiplicada por zero.</p>
+      <div class="row"><div><label class="f">Rubrica</label><select id="rubK"><option value="">— escolha a rubrica —</option>${M1.cols.filter(k => !RUB_PROIBIDA.test(k.nome)).map(k => `<option>${esc(k.nome)}</option>`).join('')}</select></div>
+        <div style="flex:2"><label class="f">Postos com valor nessa rubrica</label><div id="rubPostos" class="small"></div></div></div></details>` : ''}
     </div>`;
     const ler = () => {
       $$('[data-trib]', box).forEach(i => { const v = i.dataset.pct ? pctBR(i.value) : numBR(i.value); R[i.dataset.trib] = v; });
@@ -7933,13 +7952,14 @@ ${FIM}`;
     const desenharRub = () => {
       if (!$('#rubK', box)) return;
       const k = $('#rubK', box).value;
+      if (!k) { $('#rubPostos', box).innerHTML = '<span class="muted">escolha a rubrica para ver os postos</span>'; return; }
       const ls = M1.linhas.filter(l => l.v[k]);
       $('#rubPostos', box).innerHTML = ls.map(l => `<label class="chk" style="margin:2px 0"><input type="checkbox" data-rub="${l.cod}" ${R.rubricas.some(x => +x.cod === l.cod && x.rubrica === k) ? 'checked' : ''}><span>${l.cod} – ${esc(l.posto)} – ${esc(l.municipio)} (R$ ${n2(l.v[k])})</span></label>`).join('') || '<span class="muted">nenhum</span>';
     };
     if ($('#rubK', box)) {
       desenharRub();
       $('#rubK', box).addEventListener('change', e => { e.stopPropagation(); desenharRub(); });
-      $('#rubPostos', box).addEventListener('change', e => { e.stopPropagation(); const i = e.target.closest('[data-rub]'); if (!i) return; const k = $('#rubK', box).value, cod = +i.dataset.rub;
+      $('#rubPostos', box).addEventListener('change', e => { e.stopPropagation(); const i = e.target.closest('[data-rub]'); if (!i) return; const k = $('#rubK', box).value, cod = +i.dataset.rub; if (!k) return;
         R.rubricas = R.rubricas.filter(x => !(+x.cod === cod && x.rubrica === k)); if (i.checked) R.rubricas.push({ cod, rubrica: k }); agendarMulti(); });
     }
     if ($('#jorTodos', box)) $('#jorTodos', box).addEventListener('change', e => { if (!e.target.checked) return; const de = $('#jorDe', box).value, para = $('#jorPara', box).value.trim(); if (!para) { e.target.checked = false; return; } J.linhas.filter(l => l.jornada === de).forEach(l => { $(`[data-jor="${l.cod}"]`, box).value = para; }); e.target.checked = false; ler(); });
@@ -8282,6 +8302,13 @@ ${FIM}`;
       <div class="note ok"><b>Valores calculados pelo sistema</b> com as fórmulas da própria planilha (mesma conta do Excel):
         valor mensal R$ ${brl(R.mensalAntes)}${temCorr ? ` → R$ ${brl(R.mensalCorr)} com as correções de fórmula` : ''} → <b>R$ ${brl(R.mensalDepois)}</b> (${dif >= 0 ? '+' : '−'} R$ ${brl(Math.abs(dif))} por mês).</div>
       ${R.creche ? `<div class="note info">Postos: R$ ${brl(R.mensalDepois)} + reembolso-creche estimado R$ ${brl(R.creche.total)} = <b>total do contrato R$ ${brl(R.creche.contrato)}</b> por mês (linha "Total Discriminado" da Totalizadora).</div>` : ''}
+      ${(() => {
+        // alerta: posto que perdeu mais de 20% do valor sem mudar de quantidade quase sempre é preenchimento errado
+        const caiu = R.linhas.filter(l => !l.novo && l.valorPostoAntes > 0 && l.valorPostoDepois != null && l.valorPostoDepois < l.valorPostoAntes * 0.8);
+        if (!caiu.length) return '';
+        const rub = ((S.dados || {}).revisao || {}).rubricas || [];
+        return `<div class="note bad"><b>Atenção: ${caiu.length} posto(s) perderam mais de 20% do valor</b> (${caiu.slice(0, 4).map(l => `cód. ${l.cod}: ${brl(l.valorPostoAntes)} → ${brl(l.valorPostoDepois)}`).join('; ')}${caiu.length > 4 ? '…' : ''}). Repactuação, revisão e reajuste costumam mudar poucos por cento. Volte ao passo 3 e confira o preenchimento${rub.length ? `, principalmente a rubrica excluída do Módulo 1 (${rub.map(x => `cód. ${x.cod}: ${esc(x.rubrica)}`).join('; ')})` : ''}.</div>`;
+      })()}
       ${resumoApr(R)}
       ${R.errosNovos.length ? `<div class="note bad">${R.errosNovos.length} célula(s) passaram a dar erro: ${R.errosNovos.slice(0, 6).map(e => esc(`${e.aba}!${e.ref} ${e.erro}`)).join(', ')}${R.errosNovos.length > 6 ? '…' : ''}</div>` : ''}
       <table class="small"><thead><tr><th>Cód.</th><th>Posto</th><th>Município</th><th class="n">Qtd</th><th class="n">Valor do posto antes</th>${temCorr ? '<th class="n">Com correções</th>' : ''}<th class="n">Valor do posto depois</th></tr></thead><tbody>
