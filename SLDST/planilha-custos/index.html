@@ -169,7 +169,12 @@
   .rs-vg-barra { height: 6px; border-radius: 3px; background: #e9edf2; margin-top: 5px; overflow: hidden; } .rs-vg-barra i { display: block; height: 100%; border-radius: 3px; background: var(--blue); }
   .rs-ok .rs-vg-dt b { color: var(--ink); } .rs-perto .rs-vg-dt b { color: #b4530f; } .rs-perto .rs-vg-barra i { background: #f47230; } .rs-venc .rs-vg-dt b { color: #b3261e; } .rs-venc .rs-vg-barra i { background: #ec4647; }
   .rs-bloco { margin-top: 16px; } .rs-cargos { list-style: none; margin: 0; padding: 0; } .rs-cargos li { display: grid; grid-template-columns: minmax(0, 1.3fr) 1fr 34px; gap: 10px; align-items: center; font-size: 13px; padding: 3px 0; }
-  .rs-cg-cab { display: grid; grid-template-columns: minmax(0, 1.3fr) 1fr 34px; gap: 10px; align-items: end; } .rs-cg-cab.v, .rs-cargos.v li { grid-template-columns: minmax(0, 1.5fr) .35fr 30px 70px 62px; }
+  .rs-cg-cab { display: grid; grid-template-columns: minmax(0, 1.3fr) 1fr 34px; gap: 10px; align-items: end; }
+  .rs-cg-cab.v, .rs-cargos.v li { grid-template-columns: minmax(0, 1fr) 40px 70px 58px; gap: 8px; } .rs-cg-cab.ve, .rs-cargos.ve li { grid-template-columns: minmax(0, 1fr) 36px 44px 64px 64px 52px; gap: 6px; }
+  .rs-cargos.v li, .rs-cargos.ve li { padding: 4px 0 6px; } .rs-cg-n { position: relative; } .rs-cg-n > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rs-cg-nota { font-size: 11.5px; color: var(--muted); margin-top: 6px; line-height: 1.35; }
+  .rs-cg-l { display: block; height: 3px; border-radius: 2px; background: #257de0; opacity: .55; margin-top: 3px; min-width: 2px; }
+  .rs-cg-e { text-align: right; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; } .rs-cg-e.dif { color: var(--ink); font-weight: 650; }
   .rs-cg-cab small.n { text-align: right; font-size: 11px; } .rs-cg-u { text-align: right; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
   .rs-cg-v { text-align: right; font-weight: 600; color: var(--ink); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .rs-cg-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rs-cg-b { height: 8px; background: #eef1f5; border-radius: 4px; overflow: hidden; } .rs-cg-b i { display: block; height: 100%; background: #257de0; border-radius: 0 4px 4px 0; } .rs-cargos b { text-align: right; font-variant-numeric: tabular-nums; }
@@ -5583,10 +5588,10 @@ ${FIM}`;
       const q = +p.qtd || 0, v = q * (+p.valorPosto || 0), t = String(p.tipo ?? '').trim() || 'Não informado';
       const a = porTipo.get(t) || { tipo: t, postos: 0, valor: 0 }; a.postos += q; a.valor += v; porTipo.set(t, a);
       const c = String(p.posto ?? '').trim().replace(/\s+(\d+\s*h\b|\d+\s*x\s*\d+|\(|\+|-\s).*$/i, '').trim();
-      if (c && !/^total$/i.test(c)) { const b = porCargo.get(c) || { postos: 0, valor: 0 }; b.postos += q; b.valor += v; porCargo.set(c, b); }
+      if (c && !/^total$/i.test(c)) { const b = porCargo.get(c) || { postos: 0, valor: 0, empregados: 0 }; b.postos += q; b.valor += v; b.empregados += q * (+p.empPorPosto || 1); porCargo.set(c, b); }
     }
     out.servicos = [...porTipo.values()].filter(x => x.postos || x.valor).sort((a, b) => b.valor - a.valor || b.postos - a.postos);
-    out.cargos = [...porCargo.entries()].filter(([, x]) => x.postos > 0 || x.valor > 0).sort((a, b) => b[1].postos - a[1].postos || b[1].valor - a[1].valor).map(([cargo, x]) => ({ cargo, postos: x.postos, valor: x.valor }));
+    out.cargos = [...porCargo.entries()].filter(([, x]) => x.postos > 0 || x.valor > 0).sort((a, b) => b[1].postos - a[1].postos || b[1].valor - a[1].valor).map(([cargo, x]) => ({ cargo, postos: x.postos, valor: x.valor, empregados: x.empregados }));
     try { const a = R.analisar(wb, m); const c = (a.tributos && a.tributos.campos) || {}; out.tributos = { rat: c.rat && c.rat.valor, fap: c.fap && c.fap.valor, pis: c.pis && c.pis.valor, cofins: c.cofins && c.cofins.valor };
       out.iss = a.tributos && a.tributos.iss ? a.tributos.iss.linhas.map(l => ({ municipio: l.municipio, aliquotas: l.aliquotas.map(x => x.valor) })) : [];
       out.salarioMinimo = a.salarioMinimo && a.salarioMinimo.valor; } catch (e) { out.tributos = {}; }
@@ -5694,6 +5699,8 @@ ${FIM}`;
 
   // "Limpeza e Conservação | 26 | 157361.2; Apoio Operacional | 10 | 48683" → [{tipo, postos, valor}]
   function servicos(t) { if (t == null || t === '') return null; return String(t).split(/\s*;\s*/).map(x => x.split(/\s*\|\s*/)).filter(x => x[0]).map(([tipo, p, v]) => ({ tipo, postos: num(p) || 0, valor: num(v) || 0 })); }
+  // "cargo | postos | valor | empregados; ..." (empregados pode faltar nas linhas lidas antes)
+  function cargosV(t) { if (t == null || t === '') return null; return String(t).split(/\s*;\s*/).map(x => x.split(/\s*\|\s*/)).filter(x => x[0]).map(([tipo, p, v, e]) => ({ tipo, postos: num(p) || 0, valor: num(v) || 0, empregados: e == null || e === '' ? null : num(e) })); }
   function organizar(d) {
     const ix = {}; d.campos.forEach((n, i) => { ix[n] = i; });
     const g = (l, n) => { const v = l[ix[n]]; return v === '' || v === undefined ? null : v; };
@@ -5701,7 +5708,7 @@ ${FIM}`;
       arquivo: g(l, 'Arquivo'), pastaTA: g(l, 'Pasta do TA'), planilha: g(l, 'Planilha (Cadastro Pedidos)'), motivo: g(l, 'Motivo do último pedido'), proad: g(l, 'PROAD'), vigencia: g(l, 'Vigência'),
       valorMensal: num(g(l, 'Valor mensal (R$)')), valorAnual: num(g(l, 'Valor anual (R$)')), codigos: num(g(l, 'Códigos de posto')), postos: num(g(l, 'Postos')), empregados: num(g(l, 'Empregados')), municipios: g(l, 'Municípios'), ccts: g(l, 'CCTs'),
       dataBase: g(l, 'Data-base mais antiga'), rat: num(g(l, 'RAT')), fap: num(g(l, 'FAP')), pis: num(g(l, 'PIS')), cofins: num(g(l, 'COFINS')), alterado: g(l, 'Alterado em'), erro: g(l, 'Erro'), link: g(l, 'Link'),
-      objeto: g(l, 'Objeto (tipos de serviço)'), servicos: servicos(g(l, 'Serviços (postos e valor)')), cargos: g(l, 'Principais cargos'), cargosV: d.campos.includes('Cargos (postos e valor)') ? servicos(g(l, 'Cargos (postos e valor)')) : null,
+      objeto: g(l, 'Objeto (tipos de serviço)'), servicos: servicos(g(l, 'Serviços (postos e valor)')), cargos: g(l, 'Principais cargos'), cargosV: cargosV(g(l, 'Cargos (postos e valor)')),
       id: g(l, 'ID do arquivo') || ((/\/d\/([\w-]{20,})/.exec(String(g(l, 'Link') || '')) || [])[1] || null) }));
     const por = new Map();
     for (const l of linhas) {
@@ -5866,7 +5873,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.13';
+  const VERSAO = '0.9.14';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -7115,7 +7122,7 @@ ${FIM}`;
   // Empresa, objeto, valor mensal, postos, empregados, tipos de posto, vigência do contrato e a linha do tempo dos TAs
   // (cada um com a sua vigência), sempre com o contrato inicial ao pé.
   function cargosDe(l) {
-    if (l && l.cargosV && l.cargosV.length) return l.cargosV.map(x => ({ nome: x.tipo, n: x.postos, valor: x.valor }));
+    if (l && l.cargosV && l.cargosV.length) return l.cargosV.map(x => ({ nome: x.tipo, n: x.postos, valor: x.valor, emp: x.empregados }));
     return lista(l && l.cargos).map(x => { const m = /^(.*?)\s*\((\d+)\)$/.exec(x); return m ? { nome: m[1], n: +m[2], valor: null } : { nome: x, n: null, valor: null }; });
   }
   const MIUDAS_T = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'em']);
@@ -7190,10 +7197,16 @@ ${FIM}`;
             <div class="rs-kpis"><div><small>Postos</small><b>${l.postos ?? '—'}</b></div><div><small>Empregados</small><b>${l.empregados ?? '—'}</b></div><div><small>Valor anual</small><b class="rs-kpi-m">R$ ${l.valorAnual != null ? curto(l.valorAnual) : '—'}</b></div></div>
             ${vigBloco(c)}
             <div class="rs-bloco">${(() => {
-              const comValor = cg.some(x => x.valor != null), totV = cg.reduce((a, x) => a + (x.valor || 0), 0) || 1, MAXC = 8, abC = (S.pn.rsCg || {})[c.pasta], vis = abC ? cg : cg.slice(0, MAXC);
-              const cab = `<div class="rs-cg-cab${comValor ? ' v' : ''}"><small>Tipos de posto${comValor ? ' <span class="muted">· valores em R$</span>' : ''}${!comValor && cg.length >= 6 ? ' <span class="muted">(os 6 com mais postos)</span>' : ''}</small><span></span><small class="n">postos</small>${comValor ? '<small class="n" title="Média por posto: o valor de cada posto pode variar por município e jornada">por posto</small><small class="n">total/mês</small>' : ''}</div>`;
+              // tipos de posto: postos, empregados (quando difere dos postos), valor por posto, por empregado e total do mês
+              const comValor = cg.some(x => x.valor != null), comEmp = comValor && cg.some(x => x.emp != null && Math.abs(x.emp - (x.n || 0)) > 0.001);
+              const totV = cg.reduce((a, x) => a + (x.valor || 0), 0) || 1, MAXC = 8, abC = (S.pn.rsCg || {})[c.pasta], vis = abC ? cg : cg.slice(0, MAXC);
+              const nEmp = x => x.emp != null ? x.emp : x.n, fmtN = v => v == null ? '—' : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+              const cls = 'rs-cg' + (comValor ? (comEmp ? ' ve' : ' v') : '');
+              const cab = `<div class="rs-cg-cab ${cls}"><small>Tipos de posto${!comValor && cg.length >= 6 ? ' <span class="muted">(os 6 com mais postos)</span>' : ''}</small>${comValor ? '' : '<span></span>'}<small class="n">postos</small>${comEmp ? '<small class="n">empreg.</small>' : ''}${comValor ? `<small class="n" title="Média: o valor pode variar por município e jornada">por posto</small>${comEmp ? '<small class="n" title="Valor do mês dividido pelo número de empregados">por empreg.</small>' : ''}<small class="n">total/mês</small>` : ''}</div>`;
               if (!cg.length) return cab + '<div class="muted small">não informado</div>';
-              return cab + `<ul class="rs-cargos${comValor ? ' v' : ''}">${vis.map(x => `<li title="${esc(x.nome)}: ${x.n ?? '—'} posto(s)${x.valor != null ? ` · R$ ${x.n ? brl(x.valor / x.n) : '—'} por posto (média) · R$ ${brl(x.valor)} por mês no total (${(x.valor / totV * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% do contrato)` : ''}"><span class="rs-cg-n">${esc(x.nome)}</span><span class="rs-cg-b"><i style="width:${((x.n || 0) / totCg * 100).toFixed(1)}%"></i></span><b>${x.n ?? '—'}</b>${comValor ? `<span class="rs-cg-u">${x.valor != null && x.n ? brl(x.valor / x.n) : '—'}</span><span class="rs-cg-v">${x.valor != null ? curto(x.valor) : '—'}</span>` : ''}</li>`).join('')}</ul>`
+              const dica = x => `${x.nome}: ${x.n ?? '—'} posto(s)` + (comEmp ? `, ${fmtN(nEmp(x))} empregado(s)` : '') + (x.valor != null ? ` · R$ ${x.n ? brl(x.valor / x.n) : '—'} por posto (média)` + (comEmp && nEmp(x) ? ` · R$ ${brl(x.valor / nEmp(x))} por empregado` : '') + ` · R$ ${brl(x.valor)} por mês (${(x.valor / totV * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% do contrato)` : '');
+              return cab + `<ul class="rs-cargos ${cls}">${vis.map(x => `<li title="${esc(dica(x))}"><span class="rs-cg-n"><span>${esc(x.nome)}</span>${comValor ? `<i class="rs-cg-l" style="width:${((x.n || 0) / totCg * 100).toFixed(1)}%"></i>` : ''}</span>${comValor ? '' : `<span class="rs-cg-b"><i style="width:${((x.n || 0) / totCg * 100).toFixed(1)}%"></i></span>`}<b>${x.n ?? '—'}</b>${comEmp ? `<b class="rs-cg-e${nEmp(x) !== x.n ? ' dif' : ''}">${fmtN(nEmp(x))}</b>` : ''}${comValor ? `<span class="rs-cg-u">${x.valor != null && x.n ? brl(x.valor / x.n) : '—'}</span>${comEmp ? `<span class="rs-cg-u">${x.valor != null && nEmp(x) ? brl(x.valor / nEmp(x)) : '—'}</span>` : ''}<span class="rs-cg-v">${x.valor != null ? curto(x.valor) : '—'}</span>` : ''}</li>`).join('')}</ul>`
+                + (comValor ? `<div class="rs-cg-nota">Valores em R$ por mês${comEmp ? '. Há postos com mais de um empregado' : ''}. O valor por posto é uma média quando varia por município ou jornada.</div>` : '')
                 + (cg.length > MAXC ? `<button class="rs-mais" data-rs-cg="${esc(c.pasta)}">${abC ? 'Mostrar só os principais' : `Ver todos os ${cg.length} tipos de posto`}</button>` : '');
             })()}</div>
           </div></div>
