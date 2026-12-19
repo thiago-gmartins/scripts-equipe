@@ -150,6 +150,41 @@
   .esc-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; text-align: left; background: #fff; border: 0; border-bottom: 1px solid var(--line); padding: 8px 12px; font: inherit; cursor: pointer; }
   .esc-item:last-child { border-bottom: 0; } .esc-item:hover { background: #f5f8fc; } .esc-item.on { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
   .esc-item small { display: block; color: var(--muted); font-size: 12px; } .esc-ta { text-align: right; white-space: nowrap; font-size: 13px; }
+  .rs-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+  .rs-tiles > div { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; } .rs-tiles small { display: block; color: var(--muted); font-size: 12px; } .rs-tiles b { font-size: 22px; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .rs-barra { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; } .rs-barra input { flex: 1; min-width: 260px; } .rs-barra select { margin-left: 6px; }
+  .rs-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; margin-bottom: 18px; overflow: hidden; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+  .rs-topo { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; padding: 16px 20px 14px; background: linear-gradient(180deg, #f7f9fc, #fff); border-bottom: 1px solid var(--line); }
+  .rs-nome { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .rs-num { font-weight: 700; font-size: 13px; text-decoration: none; color: var(--blue); background: var(--blue-soft); padding: 3px 10px; border-radius: 8px; font-variant-numeric: tabular-nums; } .rs-num:hover { text-decoration: underline; }
+  .rs-emp { font-weight: 650; font-size: 17px; color: var(--ink); }
+  .rs-obj { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; } .rs-objeto { border: 1px solid #cfe0f3; color: #1f4a7a; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 10px; background: #fff; }
+  .rs-valor { text-align: right; white-space: nowrap; } .rs-valor small { display: block; color: var(--muted); font-size: 12px; } .rs-valor b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; letter-spacing: -.01em; margin: 1px 0 4px; }
+  .rs-delta { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 9px; } .rs-delta.up { background: #e8f1fd; color: #1f5fa8; } .rs-delta.down { background: #fdeaea; color: #b3261e; }
+  .rs-corpo { display: grid; grid-template-columns: minmax(280px, 5fr) 7fr; }
+  .rs-esq { padding: 16px 20px; border-right: 1px solid var(--line); } .rs-dir { padding: 16px 20px 12px; min-width: 0; }
+  .rs-fixo { position: sticky; top: 12px; }
+  .rs-esq small, .rs-sub { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+  .rs-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .rs-kpis > div { background: #f7f9fc; border-radius: 10px; padding: 8px 12px; } .rs-kpis b { font-size: 20px; font-variant-numeric: tabular-nums; } .rs-kpis .rs-kpi-m { font-size: 16px; }
+  .rs-vg { margin-top: 14px; } .rs-vg-dt { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; } .rs-vg-dt b { font-size: 13px; }
+  .rs-vg-barra { height: 6px; border-radius: 3px; background: #e9edf2; margin-top: 5px; overflow: hidden; } .rs-vg-barra i { display: block; height: 100%; border-radius: 3px; background: var(--blue); }
+  .rs-ok .rs-vg-dt b { color: var(--ink); } .rs-perto .rs-vg-dt b { color: #b4530f; } .rs-perto .rs-vg-barra i { background: #f47230; } .rs-venc .rs-vg-dt b { color: #b3261e; } .rs-venc .rs-vg-barra i { background: #ec4647; }
+  .rs-bloco { margin-top: 16px; } .rs-cargos { list-style: none; margin: 0; padding: 0; } .rs-cargos li { display: grid; grid-template-columns: minmax(0, 1.3fr) 1fr 34px; gap: 10px; align-items: center; font-size: 13px; padding: 3px 0; }
+  .rs-cg-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rs-cg-b { height: 8px; background: #eef1f5; border-radius: 4px; overflow: hidden; } .rs-cg-b i { display: block; height: 100%; background: #257de0; border-radius: 0 4px 4px 0; } .rs-cargos b { text-align: right; font-variant-numeric: tabular-nums; }
+  .rs-tl { list-style: none; margin: 6px 0 0; padding: 0; position: relative; } .rs-tl::before { content: ''; position: absolute; left: 6px; top: 8px; bottom: 10px; width: 2px; background: #e3e7ed; }
+  .rs-tl-i { position: relative; padding: 0 0 14px 26px; } .rs-dot { position: absolute; left: 0; top: 4px; width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid var(--c, #9aa3ad); box-sizing: border-box; }
+  .rs-tl-atual .rs-dot { background: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 22%, transparent); }
+  .rs-tl-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .rs-tl-cab b { font-size: 14px; } .rs-tl-v { margin-left: auto; font-weight: 650; font-size: 13.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rs-cat { font-size: 11.5px; font-weight: 600; color: var(--c); background: color-mix(in srgb, var(--c) 12%, #fff); padding: 1px 8px; border-radius: 9px; }
+  .rs-tl-vig { font-size: 13px; color: var(--ink); margin-top: 1px; font-variant-numeric: tabular-nums; } .rs-tl-mot { font-size: 12.5px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .rs-partes { list-style: none; margin: 4px 0 0; padding: 0 0 0 2px; } .rs-partes li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 8px; padding: 5px 0; border-top: 1px dashed #edf0f4; }
+  .rs-mini { width: 8px; height: 8px; border-radius: 50%; background: var(--c); margin-top: 6px; } .rs-tl-v2 { font-size: 12.5px; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rs-tl-falta .rs-dot { border-style: dashed; border-color: #c2c9d1; } .rs-tl-falta b { color: var(--muted); }
+  .rs-tl-ini .rs-dot { background: #5f6b78; border-color: #5f6b78; } .rs-tl-ini { padding-bottom: 4px; }
+  .rs-tl-rasc .rs-dot { border-style: dotted; border-color: #9aa3ad; } .rs-tl-rasc { opacity: .8; }
+  .rs-tl-mais { padding-bottom: 12px; } .rs-tl-mais .rs-dot { width: 6px; height: 6px; left: 4px; top: 9px; border: 0; background: #c2c9d1; } .rs-tl-mais .rs-mais { padding: 0; }
+  .rs-atual { background: var(--blue-soft); color: var(--blue); margin-left: 0; } .rs-previsto { background: #eef0f3; color: var(--muted); margin-left: 0; }
+  .rs-mais { background: none; border: 0; color: var(--blue); font: inherit; font-size: 13px; cursor: pointer; padding: 4px 0; } .rs-mais:hover { text-decoration: underline; } .rs-mais-pe { margin-top: 6px; }
+  @media (max-width: 900px) { .rs-corpo { grid-template-columns: 1fr; } .rs-esq { border-right: 0; border-bottom: 1px solid var(--line); } .rs-tiles { grid-template-columns: repeat(2, 1fr); } }
   .esc-prog { margin-top: 10px; } .esc-prog-trilho { height: 8px; border-radius: 4px; background: #e6ebf1; overflow: hidden; position: relative; }
   .esc-prog-barra { height: 100%; width: 0; border-radius: 4px; background: var(--blue); transition: width .4s linear; }
   .esc-prog-ind .esc-prog-barra { width: 30% !important; position: absolute; animation: escInd 1.4s ease-in-out infinite; }
@@ -5828,7 +5863,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.11';
+  const VERSAO = '0.9.12';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -7055,16 +7090,16 @@ ${FIM}`;
   const secao = (t, sub) => `<div class="pn-sec"><span>${t}</span>${sub ? `<small>${sub}</small>` : ''}</div>`;
   function montarAbas() {
     const D = S.pn.dados, nAl = D.alertas.filter(a => a.nivel !== 'info').length;
-    const abas = [['geral', 'Visão geral'], ['contratos', `Contratos (${D.contratos.length})`], ['alertas', `Alertas${nAl ? ` <span class="pn-cont">${nAl}</span>` : ''}`], ['comparativos', 'Comparativos']];
+    const abas = [['resumo', 'Resumo dos contratos'], ['geral', 'Visão geral'], ['contratos', `Contratos (${D.contratos.length})`], ['alertas', `Alertas${nAl ? ` <span class="pn-cont">${nAl}</span>` : ''}`], ['comparativos', 'Comparativos']];
     return `<div class="pn-abas" role="tablist">${abas.map(([k, n]) => `<button role="tab" class="${S.pn.aba === k ? 'on' : ''}" data-aba="${k}">${n}</button>`).join('')}</div>`;
   }
   function mostrarPainel() {
     const D = S.pn.dados; if (!D) return;
-    S.pn.aba = S.pn.aba || 'geral';
+    S.pn.aba = S.pn.aba || 'resumo';
     const ue = D.ultimaExecucao;
     const info = $('#pnInfo'); if (info) info.innerHTML = `${D.tot.contratos} contratos · ${D.total} planilhas de TA${ue ? ` · base atualizada em <b>${esc(ue.data)}</b>${ue.faltam ? ` · atualização em andamento (faltam ${ue.faltam})` : ''}` : ''}`;
     const cab = '';
-    const corpo = S.pn.aba === 'ficha' ? telaFicha() : S.pn.aba === 'contratos' ? telaContratos() : S.pn.aba === 'alertas' ? telaAlertas() : S.pn.aba === 'comparativos' ? telaComparativos() : telaGeral();
+    const corpo = S.pn.aba === 'resumo' ? telaResumo() : S.pn.aba === 'ficha' ? telaFicha() : S.pn.aba === 'contratos' ? telaContratos() : S.pn.aba === 'alertas' ? telaAlertas() : S.pn.aba === 'comparativos' ? telaComparativos() : telaGeral();
     $('#pnRes').innerHTML = cab + montarAbas() + `<div class="pn-corpo">${corpo}</div>`; $('#pnHist').innerHTML = '';
     $$('[data-aba]').forEach(b => b.addEventListener('click', () => { S.pn.aba = b.dataset.aba; mostrarPainel(); }));
     $$('#pnRes [data-ficha]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); abrirFicha(a.dataset.ficha); }));
@@ -7072,6 +7107,89 @@ ${FIM}`;
   }
   function abrirFicha(pasta) { S.pn.volta = S.pn.aba === 'ficha' ? S.pn.volta : S.pn.aba; S.pn.ficha = pasta; S.pn.aba = 'ficha'; mostrarPainel(); $('#sP').scrollIntoView({ behavior: 'smooth' }); }
   const linkFicha = (c, txt) => `<a href="#" data-ficha="${esc(c.pasta)}">${txt ?? esc(c.numero)}</a>`;
+
+  // ------------------------------------------------------------ resumo dos contratos (uma ficha por contrato)
+  // Empresa, objeto, valor mensal, postos, empregados, tipos de posto, vigência do contrato e a linha do tempo dos TAs
+  // (cada um com a sua vigência), sempre com o contrato inicial ao pé.
+  function cargosDe(l) { return lista(l && l.cargos).map(x => { const m = /^(.*?)\s*\((\d+)\)$/.exec(x); return m ? { nome: m[1], n: +m[2] } : { nome: x, n: null }; }); }
+  const MIUDAS_T = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'em']);
+  const titulo = n => { const t = String(n || ''); return t === t.toUpperCase() ? t.toLowerCase().split(/\s+/).map((w, i) => i && MIUDAS_T.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : t; };
+  function telaResumo() {
+    const D = S.pn.dados, A = window.RPC_ANALISE, filtro = norm(S.pn.rsFiltro || ''), ord = S.pn.rsOrd || 'valor', ab = S.pn.rsAbertos || (S.pn.rsAbertos = {});
+    const hoje = D.hoje, dias = d => Math.round((d - hoje) / 864e5);
+    let vis = D.contratos.filter(c => c.ultimo && (!filtro || norm([c.numero, c.empresa, c.ultimo.objeto, c.ultimo.cargos, c.ultimo.cnpj].join(' ')).includes(filtro)));
+    const fimV = c => c.vigencia && c.vigencia.fim ? +c.vigencia.fim : Infinity;
+    vis.sort(ord === 'empresa' ? (a, b) => a.empresa.localeCompare(b.empresa) : ord === 'vigencia' ? (a, b) => fimV(a) - fimV(b) : ord === 'contrato' ? (a, b) => a.numero.localeCompare(b.numero) : (a, b) => (b.ultimo.valorMensal || 0) - (a.ultimo.valorMensal || 0));
+    const soma = k => vis.reduce((s, c) => s + (+c.ultimo[k] || 0), 0);
+    setTimeout(() => {
+      const f = $('#rsFiltro'); if (!f) return;
+      f.addEventListener('input', e => { S.pn.rsFiltro = e.target.value; const p = e.target.selectionStart; mostrarPainel(); const g = $('#rsFiltro'); g.focus(); g.setSelectionRange(p, p); });
+      $('#rsOrd').addEventListener('change', e => { S.pn.rsOrd = e.target.value; mostrarPainel(); });
+      $$('[data-rs-mais]').forEach(b => b.addEventListener('click', () => { ab[b.dataset.rsMais] = !ab[b.dataset.rsMais]; mostrarPainel(); }));
+      $('#rsTudo').addEventListener('click', () => { const abrir = !vis.every(c => ab[c.pasta]); vis.forEach(c => { ab[c.pasta] = abrir; }); mostrarPainel(); });
+    });
+    const pctF = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
+    const vigBloco = c => {
+      const v = c.vigencia; if (!v || !v.fim) return '<div class="rs-vg"><small>Vigência do contrato</small><div class="muted">não identificada</div></div>';
+      const n = dias(v.fim), cls = n < 0 ? 'rs-venc' : n <= 120 ? 'rs-perto' : 'rs-ok';
+      const ini = v.desde ? +v.desde : +v.fim - 365 * 864e5, fr = Math.max(0, Math.min(1, (hoje - ini) / ((+v.fim - ini) || 1)));
+      return `<div class="rs-vg ${cls}"><small>Vigência do contrato${v.estimada ? ' <span class="muted">(estimada)</span>' : ''}</small>
+        <div class="rs-vg-dt"><span>${v.desde ? dBR(v.desde) : ''}</span><b>${n < 0 ? 'vencida há ' + (-n) + ' dias' : n === 0 ? 'vence hoje' : 'faltam ' + n + ' dias'}</b><span>${dBR(v.fim)}</span></div>
+        <div class="rs-vg-barra"><i style="width:${(fr * 100).toFixed(1)}%"></i></div></div>`;
+    };
+    const motivo = t => esc(String(t || '—').replace(/\s+/g, ' '));
+    const vigDe = p => esc(p.vigencia || (p.vig && p.vig.ini ? 'a partir de ' + dBR(p.vig.ini) : '—'));
+    const corDe = p => COR_CAT[p.cat] || COR_CAT.outros;
+    const catDe = p => p.cat && p.cat !== 'inicial' ? `<span class="rs-cat" style="--c:${corDe(p)}">${esc((A.NOME_CAT || {})[p.cat] || p.cat)}</span>` : '';
+    const cartao = c => {
+      const l = c.ultimo, cg = cargosDe(l), aberto = !!ab[c.pasta], MOSTRA = 4, totCg = Math.max(1, ...cg.map(x => x.n || 0));
+      // TAs agrupados (um TA pode ter várias partes), do mais recente ao mais antigo, com os números que faltam nas pastas
+      const grupos = []; c.hist.forEach(x => { const g = grupos[grupos.length - 1]; if (g && g.ta === x.ta) g.partes.push(x); else grupos.push({ ta: x.ta, n: x.taN, partes: [x] }); });
+      const nums = new Set(grupos.map(g => g.n)), maxN = Math.max(0, ...grupos.map(g => g.n || 0));
+      for (let k = 1; k < maxN; k++) if (!nums.has(k)) grupos.push({ ta: k + 'º TA', n: k, partes: [], falta: true });
+      grupos.sort((x, y) => y.n - x.n); grupos.forEach(g => g.partes.reverse());
+      const gIni = grupos.find(g => g.n === 0), resto = grupos.filter(g => g !== gIni);
+      let vistos = resto, ocultos = 0;
+      if (!aberto) { let k = 0, cut = resto.length; for (let i = 0; i < resto.length; i++) { if (!resto[i].falta) k++; if (k > MOSTRA) { cut = i; break; } } vistos = resto.slice(0, cut); ocultos = resto.slice(cut).filter(g => !g.falta).length; }
+      const vIni = gIni && gIni.partes[0].valorMensal, varIni = vIni && l.valorMensal != null && gIni.partes[0] !== l ? (l.valorMensal - vIni) / vIni : null;
+      const item = g => {
+        if (g.falta) return `<li class="rs-tl-i rs-tl-falta"><span class="rs-dot"></span><div class="rs-tl-cab"><b>${esc(g.ta)}</b><span class="muted small">sem planilha de custos nas pastas</span></div></li>`;
+        const p0 = g.partes[0], atual = g === grupos[0], ini = g === gIni, varias = g.partes.length > 1;
+        return `<li class="rs-tl-i${ini ? ' rs-tl-ini' : ''}${atual ? ' rs-tl-atual' : ''}" style="--c:${ini ? '#5f6b78' : corDe(p0)}"><span class="rs-dot"></span>
+          <div class="rs-tl-cab"><b>${esc(g.ta)}</b>${varias ? `<span class="muted small">${g.partes.length} partes</span>` : catDe(p0)}${atual ? '<span class="tag rs-atual">atual</span>' : ''}${ini ? '<span class="tag rs-previsto">previsto inicialmente</span>' : ''}<span class="rs-tl-v">${p0.valorMensal != null ? 'R$ ' + brl(p0.valorMensal) : '—'}</span></div>
+          ${varias ? `<ul class="rs-partes">${g.partes.map(p => `<li style="--c:${corDe(p)}"><span class="rs-mini"></span><div><div class="rs-tl-vig"><span class="muted">parte ${p.parte}</span> · ${vigDe(p)}</div><div class="rs-tl-mot" title="${motivo(p.motivo)}">${motivo(p.motivo)}</div></div><span class="rs-tl-v2">${p.valorMensal != null ? brl(p.valorMensal) : '—'}</span></li>`).join('')}</ul>`
+            : `<div class="rs-tl-vig">${vigDe(p0)}</div><div class="rs-tl-mot" title="${motivo(p0.motivo)}">${motivo(p0.motivo)}</div>`}</li>`;
+      };
+      return `<article class="rs-card">
+        <header class="rs-topo"><div class="rs-id"><div class="rs-nome"><a href="#" data-ficha="${esc(c.pasta)}" class="rs-num">${esc(c.numero)}</a><span class="rs-emp" title="${esc(c.empresa)}">${esc(titulo(c.empresa))}</span></div>
+          <div class="rs-obj">${l.objeto ? lista(l.objeto).map(o => `<span class="rs-objeto">${esc(o)}</span>`).join('') : '<span class="muted small">objeto não informado</span>'}</div></div>
+          <div class="rs-valor"><small>Valor mensal · ${esc(rotTA(l))}</small><b>R$ ${l.valorMensal != null ? brl(l.valorMensal) : '—'}</b>${varIni != null ? `<span class="rs-delta ${varIni >= 0 ? 'up' : 'down'}" title="Contrato inicial: R$ ${brl(vIni)}">${pctF(varIni)} desde o contrato inicial</span>` : ''}</div></header>
+        <div class="rs-corpo">
+          <div class="rs-esq"><div class="rs-fixo">
+            <div class="rs-kpis"><div><small>Postos</small><b>${l.postos ?? '—'}</b></div><div><small>Empregados</small><b>${l.empregados ?? '—'}</b></div><div><small>Valor anual</small><b class="rs-kpi-m">R$ ${l.valorAnual != null ? curto(l.valorAnual) : '—'}</b></div></div>
+            ${vigBloco(c)}
+            <div class="rs-bloco"><small>Tipos de posto${cg.length >= 6 ? ' <span class="muted">(os 6 com mais postos)</span>' : ''}</small>
+              ${cg.length ? `<ul class="rs-cargos">${cg.map(x => `<li><span class="rs-cg-n">${esc(x.nome)}</span><span class="rs-cg-b"><i style="width:${((x.n || 0) / totCg * 100).toFixed(1)}%"></i></span><b>${x.n ?? '—'}</b></li>`).join('')}</ul>` : '<div class="muted small">não informado</div>'}</div>
+          </div></div>
+          <div class="rs-dir"><small class="rs-sub">Termos aditivos e vigência de cada um</small>
+            <ol class="rs-tl">
+              ${aberto && c.rascunhos.length ? c.rascunhos.map(r => `<li class="rs-tl-i rs-tl-rasc"><span class="rs-dot"></span><div class="rs-tl-cab"><b>${esc(rotTA(r))}</b><span class="tag">em elaboração</span><span class="rs-tl-v">${r.valorMensal != null ? 'R$ ' + brl(r.valorMensal) : '—'}</span></div><div class="rs-tl-vig">${vigDe(r)}</div><div class="rs-tl-mot" title="${motivo(r.motivo)}">${motivo(r.motivo)}</div></li>`).join('') : ''}
+              ${vistos.map(item).join('')}
+              ${ocultos ? `<li class="rs-tl-i rs-tl-mais"><span class="rs-dot"></span><button class="rs-mais" data-rs-mais="${esc(c.pasta)}">⋯ mais ${ocultos} TA${ocultos > 1 ? 's' : ''} entre o contrato inicial e os mais recentes</button></li>` : ''}
+              ${gIni ? item(gIni) : ''}
+            </ol>
+            ${ocultos || c.rascunhos.length ? `<button class="rs-mais rs-mais-pe" data-rs-mais="${esc(c.pasta)}">${aberto ? 'Recolher histórico' : `Ver histórico completo${c.rascunhos.length ? ` e ${c.rascunhos.length} planilha${c.rascunhos.length > 1 ? 's' : ''} em elaboração` : ''}`}</button>` : ''}
+          </div>
+        </div>
+      </article>`;
+    };
+    return `<div class="rs-tiles"><div><small>Contratos</small><b>${vis.length}</b></div><div><small>Valor mensal</small><b>R$ ${brl(soma('valorMensal'))}</b></div><div><small>Postos</small><b>${soma('postos').toLocaleString('pt-BR')}</b></div><div><small>Empregados</small><b>${soma('empregados').toLocaleString('pt-BR')}</b></div></div>
+      <div class="rs-barra"><input type="text" id="rsFiltro" placeholder="Buscar por empresa, contrato, objeto, tipo de posto ou CNPJ" value="${esc(S.pn.rsFiltro || '')}">
+        <label class="small muted">Ordenar por <select id="rsOrd">${[['valor', 'maior valor mensal'], ['vigencia', 'vigência mais próxima do fim'], ['empresa', 'empresa'], ['contrato', 'número do contrato']].map(([k, n]) => `<option value="${k}"${ord === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+        <button class="btn sec" id="rsTudo">${vis.length && vis.every(c => ab[c.pasta]) ? 'Recolher históricos' : 'Expandir históricos'}</button></div>
+      ${vis.map(cartao).join('') || '<p class="muted">Nenhum contrato encontrado.</p>'}
+      <p class="muted small">Valores, postos e tipos de posto do último TA oficial de cada contrato. A vigência do contrato é estimada em 12 meses a partir do contrato inicial ou da última prorrogação quando a planilha não informa o fim. Clique no número do contrato para ver a ficha completa.</p>`;
+  }
 
   // ------------------------------------------------------------ visão geral
   function telaGeral() {
