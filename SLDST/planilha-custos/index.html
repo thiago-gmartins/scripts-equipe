@@ -4162,7 +4162,8 @@ ${FIM}`;
         // fórmula com a cadeia de fatores: acrescenta o novo depois do último
         const re = new RegExp(`\\$B\\$(${refsFat.join('|') || 'x'})(?!\\d)`, 'g');
         let ult = -1, mm; while ((mm = re.exec(it.formula))) ult = mm.index + mm[0].length;
-        if (ult < 0) { mantidos.push(it.ref); continue; }
+        // fórmula própria da planilha, sem a tabela de fatores (ex.: =ROUND((C7*$B$2)+C7;2)): o resultado dela × novo fator
+        if (ult < 0) { sh.setFormula(it.ref, `(${it.formula})*${refF}`); mantidos.push(it.ref); continue; }
         sh.setFormula(it.ref, it.formula.slice(0, ult) + '*' + refF + it.formula.slice(ult)); nCadeia++;
       } else if (it.valor != null && it.valor !== 0) {
         sh.setFormula(it.ref, `${+it.valor.toPrecision(15)}*${refF}`); nValor++;
@@ -4182,7 +4183,7 @@ ${FIM}`;
     }
     if (nCadeia) log.push(`Cadastro Insumos: ${nCadeia} valor(es) unitário(s) reajustado(s) passaram a multiplicar também ${refF}.`);
     if (nValor) log.push(`Cadastro Insumos: ${nValor} valor(es) unitário(s) digitado(s) passaram a ser =valor×${refF} (o valor anterior fica visível na fórmula).`);
-    if (mantidos.length) log.push(`Cadastro Insumos: ${mantidos.length} valor(es) unitário(s) com fórmula sem os fatores de reajuste ficaram como estavam (${mantidos.slice(0, 6).join(', ')}); confira se devem ser reajustados.`);
+    if (mantidos.length) log.push(`Cadastro Insumos: ${mantidos.length} valor(es) unitário(s) calculado(s) por fórmula própria passaram a ser =(fórmula)×${refF}: ${mantidos.join(', ')}.`);
     // Módulo 5 com insumo digitado (sem ligação com a Cadastro Insumos): reajusta pelo mesmo fator
     const m5 = aba(wb, 'Módulo5') || aba(wb, 'Módulo 5');
     if (m5) {
@@ -5783,7 +5784,7 @@ ${FIM}`;
       c.serie = serie(c.hist);
       return c;
     }).sort((a, b) => String(a.pasta).localeCompare(String(b.pasta), 'pt-BR', { numeric: true }));
-    return { contratos, total: linhas.length, ultimaExecucao: d.ultimaExecucao || null, email: d.email || null, podeAbrirPlanilhas: !!d.podeAbrirPlanilhas };
+    return { contratos, total: linhas.length, ultimaExecucao: d.ultimaExecucao || null, email: d.email || null, podeAbrirPlanilhas: !!d.podeAbrirPlanilhas, controles: Array.isArray(d.controles) ? d.controles : null };
   }
 
   // linha do tempo do valor mensal: um ponto por data de início; na mesma data vale o TA mais novo.
@@ -5930,7 +5931,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.21';
+  const VERSAO = '0.9.23';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -6369,7 +6370,7 @@ ${FIM}`;
             return { registro: g.registro, incluir: g.incluir, novo: g.novo, pct: g.pct, valores_alterados: mud };
           }) } : null,
         } : null;
-        const acrescimo = (S.ops || []).includes('acrescimo') ? { movimentos: S.mov, postos_novos: D.novos, rateios: D.rateioModo, atualizar_vt: D.atualizarVT, limite: D.limiteTxt, planilha_controle: S.ctrl ? S.ctrl.nome : null } : null;
+        const acrescimo = (S.ops || []).includes('acrescimo') ? { movimentos: S.mov, postos_novos: D.novos, rateios: D.rateioModo, atualizar_vt: D.atualizarVT, limite: D.limiteTxt, planilha_controle: S.ctrl ? S.ctrl.nome + (S.ctrl.pasta ? ' (das pastas)' : ' (enviada)') : null } : null;
         const obj = {
           relatorio: 'Diagnóstico do Sistema Planilha de Custos', robo: O.VERSAO, gerado_em: new Date().toISOString(), sessao_iniciada_em: inicio.toISOString(), sessao_s: seg(),
           navegador: navigator.userAgent, endereco: location.protocol === 'file:' ? 'arquivo local' : location.href, tela: `${innerWidth}x${innerHeight}`,
@@ -6445,7 +6446,8 @@ ${FIM}`;
       S.d = S.m.reconhecida ? M.diagnosticar(S.wb, S.m) : null;
       DG.tempo('diagnostico_ms', t0);
       S.correcoes = new Set(S.d ? S.d.correcoes.map(c => c.id) : []);
-      S.restaurar = new Set(); S.mov = {}; S.dados = {}; S.rp = null; S.ctrl = null; S.pronto = null;
+      S.restaurar = new Set(); S.mov = {}; S.dados = {}; S.rp = null; S.ctrl = null; S.pronto = null; S.ctrlPasta = null;
+      S.origem = S.origemPend || null; S.origemPend = null;
       mostrarIdent(); mostrarDiag();
       if (S.m.reconhecida && (S.ops || []).includes('repac')) {
         t0 = performance.now(); S.rp = window.RPC_REPAC.analisar(S.wb, S.m); DG.tempo('analise_cct_ms', t0);
@@ -6677,8 +6679,10 @@ ${FIM}`;
       <div id="listaNovos"></div>
       <button class="btn sec" id="addNovo" type="button">+ Incluir posto novo</button>
     </div>
-    <div class="card"><h2>Planilha de controle de acréscimos e supressões <span class="tag">opcional</span></h2>
-      <p class="muted small" style="margin-top:0">Se enviar a planilha de controle do contrato (abas "1- Dados", "2- Histórico do contrato" e "3- Demonstrativo"), o sistema registra este TA nela e devolve preenchida, e o limite de 25% passa a usar o histórico dela.</p>
+    <div class="card"><h2>Planilha de controle de acréscimos e supressões</h2>
+      <p class="muted small" style="margin-top:0">Com a planilha de controle do contrato (abas "1- Dados", "2- Histórico do contrato" e "3- Demonstrativo"), o sistema registra este TA nela e devolve a planilha atualizada junto com a de custos, e o limite de 25% passa a usar o histórico dela. O sistema traz a das pastas quando acha.</p>
+      <div id="ctrlPastas"></div>
+      <label class="f">Enviar outro arquivo (opcional)</label>
       <input type="file" id="fCtrl" accept=".xlsx,.xlsm">
       <div id="ctrlInfo"></div>
     </div>
@@ -6727,7 +6731,7 @@ ${FIM}`;
     $('#addNovo').addEventListener('click', () => { D.novos.push(novoPadrao()); desenharNovos(); atualizar(); });
     $('#fCtrl').addEventListener('change', e => abrirControle(e.target.files[0]));
     if (!emb) $('#ir4').addEventListener('click', () => { lerCampos(); const falta = O.validarPedido({ ...D }); if (falta.length) { atualizar(); $('#faltaPedido').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; } montarRevisao(); });
-    desenharNovos(); mostrarControle();
+    desenharNovos(); mostrarControle(); controleDasPastas();
     atualizar();
   }
 
@@ -6801,14 +6805,61 @@ ${FIM}`;
   // ---------------- planilha de controle
   async function abrirControle(f) {
     if (!f) return;
+    try { if (abrirControleBytes(new Uint8Array(await f.arrayBuffer()), f.name, null)) controleDasPastas(); }
+    catch (e) { console.error(e); $('#ctrlInfo').innerHTML = `<div class="note bad">Não consegui ler a planilha: ${esc(e.message)}</div>`; }
+  }
+  function abrirControleBytes(bytes, nome, pasta) {
+    const wb = new X.Workbook(bytes); const K = CT.ler(wb);
+    if (!K) { S.ctrl = null; $('#ctrlInfo').innerHTML = '<div class="note bad">Não reconheci as abas "1- Dados" e "2- Histórico do contrato" nesta planilha.</div>'; return false; }
+    S.ctrl = { bytes, nome, K, pasta };
+    S.dados.ctrlNome ??= '';
+    mostrarControle(); atualizar();
+    return true;
+  }
+  // Planilha de controle nas pastas do contrato: o robô lista as que acha (aba "Controles" da base);
+  // o sistema traz a mais recente, só leitura, para quem pode abrir planilhas. Enviar um arquivo continua valendo.
+  function controlesDoContrato(D) {
+    if (!D || !Array.isArray(D.controles) || !S.m) return null;
+    const nrm = t => String(t || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+    let c = S.origem ? D.contratos.find(x => x.pasta === S.origem.pasta) : null;
+    if (!c && S.m.contrato && S.m.contrato.numero) c = D.contratos.find(x => nrm(x.numero) === nrm(S.m.contrato.numero)) || null;
+    if (!c) return { c: null, lista: [] };
+    const dt = t => String(t || '').replace(/^(\d\d)\/(\d\d)\/(\d{4})(.*)$/, '$3$2$1$4');
+    return { c, lista: D.controles.filter(k => k.pasta === c.pasta).sort((x, y) => dt(y.alterado).localeCompare(dt(x.alterado))) };
+  }
+  async function controleDasPastas(trocarPara) {
+    const el = $('#ctrlPastas'); if (!el || !PAINEL_API) return;
+    let D; try { D = await carregarBase(); } catch (e) { el.innerHTML = ''; return; }
+    if (!$('#ctrlPastas')) return;
+    const r = controlesDoContrato(D);
+    if (!r) { el.innerHTML = ''; return; }
+    if (!r.c) { el.innerHTML = '<div class="note info small">Não identifiquei este contrato na base do painel. Se tiver a planilha de controle, envie abaixo.</div>'; return; }
+    if (!r.lista.length) { el.innerHTML = `<div class="note info small">Não achei planilha de controle de acréscimos e supressões nas pastas do contrato ${esc(r.c.numero)} (cenários, cópias e backups ficam de fora). Se tiver, envie abaixo.</div>`; return; }
+    if (!D.podeAbrirPlanilhas) { el.innerHTML = `<div class="note warn small">Há planilha de controle nas pastas (${esc(r.lista[0].arquivo)}), mas seu e-mail ainda não está autorizado a abrir arquivos pelo sistema. Envie o arquivo abaixo.</div>`; return; }
+    const desenha = () => {
+      const atual = S.ctrl && S.ctrl.pasta ? S.ctrl.pasta.id : null;
+      const outras = r.lista.length > 1 ? `<div style="margin-top:6px"><label class="f">Outra planilha de controle das pastas</label><select id="ctrlEsc">${r.lista.map(k => `<option value="${esc(k.id)}" ${k.id === atual ? 'selected' : ''}>${esc(k.arquivo)} · alterada em ${esc(k.alterado || '—')}</option>`).join('')}</select></div>` : '';
+      el.innerHTML = S.ctrl && S.ctrl.pasta
+        ? `<div class="note ok small"><b>Planilha de controle trazida das pastas:</b> ${esc(S.ctrl.pasta.arquivo)} (alterada em ${esc(S.ctrl.pasta.alterado || '—')}). O sistema registra este TA nela e devolve a planilha atualizada junto com a de custos. Para usar outro arquivo, envie abaixo.${outras}</div>`
+        : S.ctrl ? `<div class="note info small">Usando a planilha de controle que você enviou. <button class="btn sec" type="button" id="ctrlVolta" style="padding:4px 10px;margin-left:6px">Usar a das pastas (${esc(r.lista[0].arquivo)})</button></div>`
+        : '';
+      if ($('#ctrlEsc')) $('#ctrlEsc').addEventListener('change', e => controleDasPastas(e.target.value));
+      if ($('#ctrlVolta')) $('#ctrlVolta').addEventListener('click', () => controleDasPastas(r.lista[0].id));
+    };
+    if (S.ctrl && !trocarPara) return desenha();
+    const alvo = r.lista.find(k => k.id === trocarPara) || r.lista[0];
+    el.innerHTML = `<div class="note info small">Trazendo a planilha de controle das pastas: <b>${esc(alvo.arquivo)}</b>…</div>`;
     try {
-      const bytes = new Uint8Array(await f.arrayBuffer());
-      const wb = new X.Workbook(bytes); const K = CT.ler(wb);
-      if (!K) { S.ctrl = null; $('#ctrlInfo').innerHTML = '<div class="note bad">Não reconheci as abas "1- Dados" e "2- Histórico do contrato" nesta planilha.</div>'; return; }
-      S.ctrl = { bytes, nome: f.name, K };
-      S.dados.ctrlNome ??= '';
-      mostrarControle(); atualizar();
-    } catch (e) { console.error(e); $('#ctrlInfo').innerHTML = `<div class="note bad">Não consegui ler a planilha: ${esc(e.message)}</div>`; }
+      const t0 = Date.now();
+      const b = await baixarDaBase(alvo.id, { 'sem-permissao': 'seu e-mail não está autorizado a abrir arquivos pelo sistema', 'nao-encontrado': 'a planilha de controle não está mais na base; envie o arquivo abaixo' });
+      if (!$('#ctrlPastas')) return;
+      if (!abrirControleBytes(b.bytes, b.nome, alvo)) { el.innerHTML = `<div class="note warn small">A planilha ${esc(alvo.arquivo)} não tem as abas esperadas. Envie a planilha de controle abaixo.</div>`; return; }
+      DG.ev(`planilha de controle vinda das pastas: ${alvo.arquivo} (${b.bytes.length} bytes, ${Math.round((Date.now() - t0) / 100) / 10} s)`);
+      desenha();
+    } catch (e) {
+      DG.ev('planilha de controle das pastas: falhou (' + e.message + ')');
+      if ($('#ctrlPastas')) el.innerHTML = `<div class="note warn small">Não consegui trazer a planilha de controle das pastas (${esc(e.message)}). Envie o arquivo abaixo, se tiver.</div>`;
+    }
   }
   function mostrarControle() {
     const el = $('#ctrlInfo'); if (!el) return;
@@ -7687,6 +7738,28 @@ ${FIM}`;
       parar() { fim = true; clearInterval(tm); if (cx) cx.classList.add('hidden'); },
     };
   }
+  // traz um arquivo da base (planilha de TA ou de controle), em partes de 4 MB, até 4 ao mesmo tempo
+  async function baixarDaBase(id, msgs, pr) {
+    const pede = async parte => {
+      const r = await consultaJsonp(PAINEL_API + '?acao=arquivo&id=' + encodeURIComponent(id) + '&parte=' + parte, 120000);
+      if (!r || !r.ok) throw new Error(r && ((msgs || {})[r.motivo] || r.erro || r.motivo) || 'resposta inesperada');
+      const bin = atob(r.base64), u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      return { r, u };
+    };
+    const p0 = await pede(0), total = p0.r.partes || 1, pedacos = [p0.u];
+    if (pr) pr.inicio(total);
+    if (total > 1) {
+      const fila = Array.from({ length: total - 1 }, (_, i) => i + 1);
+      const trabalhador = async () => { while (fila.length) { const k = fila.shift(); pedacos[k] = (await pede(k)).u; if (pr) pr.parte(); } };
+      await Promise.all(Array.from({ length: Math.min(4, total - 1) }, trabalhador));
+    }
+    if (pr) pr.concluir();
+    const u8 = new Uint8Array(pedacos.reduce((a, x) => a + x.length, 0));
+    pedacos.reduce((o, x) => { u8.set(x, o); return o + x.length; }, 0);
+    if (p0.r.tamanho && u8.length !== p0.r.tamanho) throw new Error('o arquivo chegou incompleto; tente de novo');
+    return { nome: p0.r.nome, bytes: u8, partes: total };
+  }
   async function usarPlanilha(c, l) {
     const st = $('#escSt'), bu = $('#escUsar'); if (!l || !l.id) return;
     bu.disabled = true;
@@ -7696,30 +7769,14 @@ ${FIM}`;
       if (!arq) {
         // planilhas grandes vêm em partes de 4 MB: a primeira diz quantas são, as demais vêm juntas (até 4 ao mesmo tempo)
         const m = { 'sem-permissao': 'seu e-mail não está autorizado a abrir as planilhas pelo sistema', 'nao-encontrado': 'a planilha não está mais na base (a pasta pode ter mudado); clique em Atualizar no painel ou envie o arquivo', grande: 'a planilha é grande demais para vir pelo sistema; envie o arquivo abaixo' };
-        const pede = async parte => {
-          const r = await consultaJsonp(PAINEL_API + '?acao=arquivo&id=' + encodeURIComponent(l.id) + '&parte=' + parte, 120000);
-          if (!r || !r.ok) throw new Error(r && (m[r.motivo] || r.erro) || 'resposta inesperada');
-          const bin = atob(r.base64), u = new Uint8Array(bin.length);
-          for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-          return { r, u };
-        };
         st.textContent = ''; pr = progressoBusca();
-        const t0 = Date.now(), p0 = await pede(0), total = p0.r.partes || 1, pedacos = [p0.u];
-        pr.inicio(total);
-        if (total > 1) {
-          const fila = Array.from({ length: total - 1 }, (_, i) => i + 1);
-          const trabalhador = async () => { while (fila.length) { const k = fila.shift(); pedacos[k] = (await pede(k)).u; pr.parte(); } };
-          await Promise.all(Array.from({ length: Math.min(4, total - 1) }, trabalhador));
-        }
-        pr.concluir();
-        const u8 = new Uint8Array(pedacos.reduce((a, x) => a + x.length, 0));
-        pedacos.reduce((o, x) => { u8.set(x, o); return o + x.length; }, 0);
-        if (p0.r.tamanho && u8.length !== p0.r.tamanho) throw new Error('a planilha chegou incompleta; tente de novo');
+        const t0 = Date.now(), b = await baixarDaBase(l.id, m, pr), total = b.partes, u8 = b.bytes, p0 = { r: { nome: b.nome } };
         arq = { nome: p0.r.nome, bytes: u8 };
         DG.ev(`planilha vinda da base: ${c.numero} · ${rotTA(l)} (${u8.length} bytes, ${total} parte(s), ${Math.round((Date.now() - t0) / 100) / 10} s)`);
         guardaGravar(chave, arq);
       } else DG.ev(`planilha aberta do que estava guardado: ${c.numero} · ${rotTA(l)}`);
       st.textContent = deGuarda ? 'Aberta na hora: já estava guardada neste computador e não mudou nas pastas.' : '';
+      S.origemPend = { pasta: c.pasta, numero: c.numero };
       await abrir(new File([arq.bytes], arq.nome, { type: 'application/vnd.ms-excel.sheet.macroEnabled.12' }));
       if (pr) pr.pronta();
       const id = $('#ident'); if (id && !id.classList.contains('hidden')) id.scrollIntoView({ behavior: 'smooth' });
