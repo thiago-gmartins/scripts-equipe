@@ -3315,6 +3315,8 @@ Public Sub RPC_ImprimirAbasDosPostos()
         ThisWorkbook.Worksheets(nomes(i)).Visible = xlSheetVisible
     Next i
     ThisWorkbook.Worksheets(nomes).Select
+    ' o PDF de um grupo começa pela aba ativa: ativa a primeira para sair na ordem dos códigos
+    ThisWorkbook.Worksheets(nomes(1)).Activate
     If destino = 1 Then
         ActiveSheet.ExportAsFixedFormat Type:=xlTypePDF, Filename:=arquivo, Quality:=xlQualityStandard, _
             IncludeDocProperties:=False, IgnorePrintAreas:=False, OpenAfterPublish:=True
@@ -3374,8 +3376,9 @@ Public Sub RPC_ImprimirPeloK1()
         End If
     Next i
     If destino = 1 Then
-        tmp.Worksheets.Select
-        tmp.ActiveSheet.ExportAsFixedFormat Type:=xlTypePDF, Filename:=arquivo, Quality:=xlQualityStandard, _
+        ' exporta a pasta inteira (abas na ordem dos códigos); pela aba ativa o PDF começava pelo último posto
+        tmp.Worksheets(1).Activate
+        tmp.ExportAsFixedFormat Type:=xlTypePDF, Filename:=arquivo, Quality:=xlQualityStandard, _
             IncludeDocProperties:=False, IgnorePrintAreas:=False, OpenAfterPublish:=True
     End If
 Fim:
@@ -5913,7 +5916,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.18';
+  const VERSAO = '0.9.19';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
