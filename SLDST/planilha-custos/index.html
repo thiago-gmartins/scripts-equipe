@@ -4830,10 +4830,11 @@ ${FIM}`;
 
   function lerTotalizadora(wb) {
     const sh = aba(wb, 'Totalizadora'); if (!sh) return null; sh._load();
-    for (let r = 20; r <= 400; r++) for (let c = 1; c <= 6; c++) {
+    // a linha pode estar logo abaixo dos postos (ex.: linha 19 numa planilha com 2 postos)
+    for (let r = 1; r <= 400; r++) for (let c = 1; c <= 6; c++) {
       const t = norm(sh.value(L(c) + r));
       if (t === 'total discriminado' || t === 'subtotal discriminado') {
-        const cols = []; for (let cc = c + 1; cc <= 20; cc++) { const x = sh.get(L(cc) + r); if (x && x.f && /^SUM\(/i.test(x.f)) cols.push(cc); }
+        const cols = []; for (let cc = c + 1; cc <= 20; cc++) { const x = sh.get(L(cc) + r); const f = x && (x.f || (x.fa ? sh.formula(L(cc) + r) : null)); if (f && (/^SUM\(/i.test(f) || /^\$?[A-Z]{1,3}\$?\d+$/.test(f))) cols.push(cc); }
         return { sheet: sh, row: r, colRot: c, cols, jaTem: t === 'subtotal discriminado' };
       }
     }
@@ -5931,7 +5932,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.23';
+  const VERSAO = '0.9.24';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
