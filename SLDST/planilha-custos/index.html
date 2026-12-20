@@ -5913,7 +5913,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.17';
+  const VERSAO = '0.9.18';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -6567,11 +6567,10 @@ ${FIM}`;
     { id: 'reeq', nome: 'Reequilíbrio', desc: 'Fato gerador e itens afetados' },
     { id: 'painel', nome: 'Painel de contratos', desc: 'Último TA, valores, CCTs e histórico de cada contrato, atualizados toda noite', ativo: !!PAINEL_API },
     { id: 'nova', nome: 'Nova contratação', desc: 'Análise da proposta: confere as planilhas de custos posto a posto', ativo: true },
-    { id: 'simul', nome: 'Simulação de custos', desc: 'Marque junto com outra operação: gera o arquivo sem registrar pedido', ativo: true },
   ];
   function montarOps() {
     // várias operações podem ser marcadas juntas (ex.: repactuação + prorrogação); o passo 3 mostra um bloco para cada uma
-    S.ops = S.ops || [];
+    S.ops = S.ops || []; S.simul = false;
     $('#ops').innerHTML = LISTA.map(o => `<button class="op ${S.ops.includes(o.id) || (o.id === 'simul' && S.simul) ? 'sel' : ''}" data-op="${o.id}" ${o.ativo ? '' : 'disabled'}>${ICON[o.id] || ''}<b>${o.nome}${o.ativo ? '' : '<span class="tag">em construção</span>'}</b><small>${o.desc}</small>${o.ativo ? `<span class="marca">${S.ops.includes(o.id) ? '✓' : ''}</span>` : ''}</button>`).join('');
     $$('[data-op]').forEach(b => { b.addEventListener('click', () => {
       const id = b.dataset.op;
