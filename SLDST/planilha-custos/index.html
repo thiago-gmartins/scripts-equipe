@@ -3236,26 +3236,15 @@ Private Function RPC_Destino(ByVal n As Long, ByRef arquivo As String) As Intege
     RPC_Destino = 1
 End Function
 
-' Recalcula e só devolve quando o Excel terminou; se a aba ficou igual à do posto anterior, força o cálculo completo
+' Recalcula depois de trocar o código em K1 e espera o Excel terminar
 Private Function RPC_Recalcular(ByVal ws As Worksheet, ByVal anterior As String) As String
-    Dim t As Single, sig As String
-    DoEvents
+    Dim t As Single
     Application.Calculate
     t = Timer
-    Do While Application.CalculationState <> xlDone And Timer - t < 30
+    Do While Application.CalculationState <> xlDone And Timer - t < 60
         DoEvents
     Loop
-    ws.Calculate
-    sig = RPC_Assinatura(ws)
-    If sig = anterior Then
-        Application.CalculateFull
-        t = Timer
-        Do While Application.CalculationState <> xlDone And Timer - t < 60
-            DoEvents
-        Loop
-        sig = RPC_Assinatura(ws)
-    End If
-    RPC_Recalcular = sig
+    RPC_Recalcular = RPC_Assinatura(ws)
 End Function
 
 Private Function RPC_Assinatura(ByVal ws As Worksheet) As String
@@ -3284,6 +3273,7 @@ End Function
 Public Sub RPC_ImprimirAbasDosPostos()
     Dim cods As Collection, ws As Worksheet, ativa As Object, nomes() As Variant, estados() As Long
     Dim n As Long, i As Long, faltam As String, destino As Integer, arquivo As String, erro As String
+    Dim tmp As Workbook, copia As Worksheet, alertas As Boolean
     Set cods = RPC_Codigos()
     If cods.Count = 0 Then MsgBox "Nenhum posto encontrado na aba " & RPC_ABA_CADASTRO & ".", vbExclamation: Exit Sub
     ReDim nomes(1 To cods.Count): ReDim estados(1 To cods.Count)
@@ -3314,18 +3304,38 @@ Public Sub RPC_ImprimirAbasDosPostos()
     For i = 1 To n
         ThisWorkbook.Worksheets(nomes(i)).Visible = xlSheetVisible
     Next i
-    ThisWorkbook.Worksheets(nomes).Select
-    ' o PDF de um grupo começa pela aba ativa: ativa a primeira para sair na ordem dos códigos
-    ThisWorkbook.Worksheets(nomes(1)).Activate
+    ' O Excel imprime e exporta um grupo de abas na ordem em que estão na pasta, não na ordem pedida
+    ' (aba de posto incluída depois, posta no início, saía primeiro). Por isso vai uma a uma, na ordem dos códigos.
     If destino = 1 Then
-        ActiveSheet.ExportAsFixedFormat Type:=xlTypePDF, Filename:=arquivo, Quality:=xlQualityStandard, _
+        For i = 1 To n
+            Application.StatusBar = "Preparando o posto " & nomes(i) & " (" & i & " de " & n & ")..."
+            Set ws = ThisWorkbook.Worksheets(nomes(i))
+            If tmp Is Nothing Then
+                ws.Copy
+                Set tmp = ActiveWorkbook
+                Set copia = tmp.Worksheets(1)
+            Else
+                ws.Copy After:=tmp.Worksheets(tmp.Worksheets.Count)
+                Set copia = tmp.Worksheets(tmp.Worksheets.Count)
+            End If
+            copia.Range(ws.UsedRange.Address).Value = ws.UsedRange.Value
+        Next i
+        tmp.Worksheets(1).Activate
+        tmp.ExportAsFixedFormat Type:=xlTypePDF, Filename:=arquivo, Quality:=xlQualityStandard, _
             IncludeDocProperties:=False, IgnorePrintAreas:=False, OpenAfterPublish:=True
     Else
-        ActiveWindow.SelectedSheets.PrintOut Copies:=1, Collate:=True, IgnorePrintAreas:=False
+        For i = 1 To n
+            ThisWorkbook.Worksheets(nomes(i)).PrintOut Copies:=1, Collate:=True, IgnorePrintAreas:=False
+        Next i
     End If
 Fim:
     If Err.Number <> 0 Then erro = Err.Description
     On Error Resume Next
+    alertas = Application.DisplayAlerts: Application.DisplayAlerts = False
+    If Not tmp Is Nothing Then tmp.Close SaveChanges:=False
+    Application.DisplayAlerts = alertas
+    Application.StatusBar = False
+    ThisWorkbook.Activate
     ativa.Select
     For i = 1 To n
         ThisWorkbook.Worksheets(nomes(i)).Visible = estados(i)
@@ -5916,7 +5926,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.19';
+  const VERSAO = '0.9.20';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
