@@ -192,6 +192,7 @@
   .rs-tl-mais { padding-bottom: 12px; } .rs-tl-mais .rs-dot { width: 6px; height: 6px; left: 4px; top: 9px; border: 0; background: #c2c9d1; } .rs-tl-mais .rs-mais { padding: 0; }
   .rs-atual { background: var(--blue-soft); color: var(--blue); margin-left: 0; } .rs-previsto { background: #eef0f3; color: var(--muted); margin-left: 0; }
   .rs-mais { background: none; border: 0; color: var(--blue); font: inherit; font-size: 13px; cursor: pointer; padding: 4px 0; } .rs-mais:hover { text-decoration: underline; } .rs-mais-pe { margin-top: 6px; }
+  @media print { .rs-fixo { position: static !important; } .rs-topo, .rs-kpis, .rs-kpis > div, .rs-vg, .rs-tl-i, .rs-partes > li, .rs-cargos > li, .rs-cg-cab { break-inside: avoid; page-break-inside: avoid; } .rs-topo, .rs-cg-cab { break-after: avoid; page-break-after: avoid; } .rs-esq small, .rs-sub { break-after: avoid; } }
   @media (max-width: 900px) { .rs-corpo { grid-template-columns: 1fr; } .rs-esq { border-right: 0; border-bottom: 1px solid var(--line); } .rs-tiles { grid-template-columns: repeat(2, 1fr); } }
   .esc-prog { margin-top: 10px; } .esc-prog-trilho { height: 8px; border-radius: 4px; background: #e6ebf1; overflow: hidden; position: relative; }
   .esc-prog-barra { height: 100%; width: 0; border-radius: 4px; background: var(--blue); transition: width .4s linear; }
@@ -5873,7 +5874,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.15';
+  const VERSAO = '0.9.16';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -8050,7 +8051,7 @@ ${FIM}`;
       <div id="proEstBox" class="${P.estimativas ? '' : 'hidden'}">
         ${E && E.limites && E.limites.fontes.length ? `<div class="note info small">Limite de cada estimativa = o que foi estimado no contrato inicial (lido de ${E.limites.fontes.map(x => '"' + esc(x) + '"').join(', ')}). Posto com ocorrência volta a ter, no máximo, esse valor, mesmo que hoje esteja zerado; aparece como "lim." embaixo do campo.</div>` : ''}
         <p class="muted small">Importe o relatório de ocorrências da gestão (planilha com as colunas Posto de trabalho, Cidade, Tipo de ocorrência e Dias) ou cole a tabela copiada do Excel. Também dá para digitar direto na tabela: dias (4.1B, 4.1F), dias de licença (4.1C, 4.1D, 4.1E) e quantidade de demissões/avisos (3A, 3D). Embaixo de cada campo: estimativa vigente → nova.</p>
-        <div class="row"><div><label class="f">Planilha do contrato inicial (opcional)</label><input type="file" id="proIni" accept=".xlsx,.xlsm"><span class="muted small" id="proIniInfo">${P.limiteFonte ? 'Limites lidos de ' + esc(P.limiteFonte) : E && E.limites && E.limites.fontes.length ? 'Já achei os limites nesta planilha; só envie se quiser usar outra fonte.' : 'Recomendado: dela sai o limite de cada estimativa (o estimado na proposta).'}</span></div></div>
+        <div class="row"><div><label class="f">Planilha do contrato inicial (opcional)</label><input type="file" id="proIni" accept=".xlsx,.xlsm"><span class="muted small" id="proIniInfo" style="display:block;margin-top:4px">${P.limiteFonte ? 'Limites lidos de ' + esc(P.limiteFonte) : E && E.limites && E.limites.fontes.length ? 'Já achei os limites nesta planilha; só envie se quiser usar outra fonte.' : 'Recomendado: dela sai o limite de cada estimativa (o estimado na proposta).'}</span></div></div>
         <div class="row"><div><label class="f">Relatório de ocorrências (.xlsx, .xlsm, .csv)</label><input type="file" id="proArq" accept=".xlsx,.xlsm,.csv,.txt"></div>
           <div><label class="f">Período das ocorrências</label><input type="text" id="proPer" value="${esc(P.periodo)}" placeholder="ex.: 01/09/2025 a 31/08/2026"></div>
           <div><label class="f">Aviso prévio trabalhado (3D)</label><select id="proAv">${[['auto', 'Reduzir a 10% do vigente na 1ª prorrogação'], ['proporcional', 'Pelas ocorrências: 7 dias para quem cumpriu aviso, 3 dias para os demais'], ['zerar', 'Zerar (contrato que paga aviso só no 1º ano)'], ['10%', '10% do vigente'], ['manter', 'Manter'], ['ocorrencias', 'Ocorrências ÷ empregados']].map(([k, t]) => `<option value="${k}" ${P.avisoTrabalhado === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
