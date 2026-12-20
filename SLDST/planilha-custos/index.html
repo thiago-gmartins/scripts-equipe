@@ -3273,7 +3273,7 @@ End Function
 Public Sub RPC_ImprimirAbasDosPostos()
     Dim cods As Collection, ws As Worksheet, ativa As Object, nomes() As Variant, estados() As Long
     Dim n As Long, i As Long, faltam As String, destino As Integer, arquivo As String, erro As String
-    Dim tmp As Workbook, copia As Worksheet, alertas As Boolean
+    Dim alertas As Boolean, nm As Long, movidas() As String, proxima() As String
     Set cods = RPC_Codigos()
     If cods.Count = 0 Then MsgBox "Nenhum posto encontrado na aba " & RPC_ABA_CADASTRO & ".", vbExclamation: Exit Sub
     ReDim nomes(1 To cods.Count): ReDim estados(1 To cods.Count)
@@ -3299,44 +3299,48 @@ Public Sub RPC_ImprimirAbasDosPostos()
     If destino = 0 Then Exit Sub
     ReDim Preserve nomes(1 To n): ReDim Preserve estados(1 To n)
     Set ativa = ActiveSheet
+    alertas = Application.DisplayAlerts
     Application.ScreenUpdating = False
     On Error GoTo Fim
     For i = 1 To n
         ThisWorkbook.Worksheets(nomes(i)).Visible = xlSheetVisible
     Next i
     ' O Excel imprime e exporta um grupo de abas na ordem em que estão na pasta, não na ordem pedida
-    ' (aba de posto incluída depois, posta no início, saía primeiro). Por isso vai uma a uma, na ordem dos códigos.
+    ' (aba de posto incluída depois, posta no início, saía primeiro). Põe as abas na ordem dos códigos só
+    ' durante a impressão e devolve cada uma ao lugar no fim. Mover dentro da pasta é rápido e não copia nada.
+    Application.DisplayAlerts = False
+    ReDim movidas(1 To n): ReDim proxima(1 To n)
+    For i = 2 To n
+        Set ws = ThisWorkbook.Worksheets(nomes(i))
+        If ws.Index <> ThisWorkbook.Worksheets(nomes(i - 1)).Index + 1 Then
+            nm = nm + 1
+            movidas(nm) = ws.Name
+            proxima(nm) = ""
+            If ws.Index < ThisWorkbook.Sheets.Count Then proxima(nm) = ThisWorkbook.Sheets(ws.Index + 1).Name
+            ws.Move After:=ThisWorkbook.Worksheets(nomes(i - 1))
+        End If
+    Next i
+    ThisWorkbook.Worksheets(nomes).Select
+    ThisWorkbook.Worksheets(nomes(1)).Activate
     If destino = 1 Then
-        For i = 1 To n
-            Application.StatusBar = "Preparando o posto " & nomes(i) & " (" & i & " de " & n & ")..."
-            Set ws = ThisWorkbook.Worksheets(nomes(i))
-            If tmp Is Nothing Then
-                ws.Copy
-                Set tmp = ActiveWorkbook
-                Set copia = tmp.Worksheets(1)
-            Else
-                ws.Copy After:=tmp.Worksheets(tmp.Worksheets.Count)
-                Set copia = tmp.Worksheets(tmp.Worksheets.Count)
-            End If
-            copia.Range(ws.UsedRange.Address).Value = ws.UsedRange.Value
-        Next i
-        tmp.Worksheets(1).Activate
-        tmp.ExportAsFixedFormat Type:=xlTypePDF, Filename:=arquivo, Quality:=xlQualityStandard, _
+        ActiveSheet.ExportAsFixedFormat Type:=xlTypePDF, Filename:=arquivo, Quality:=xlQualityStandard, _
             IncludeDocProperties:=False, IgnorePrintAreas:=False, OpenAfterPublish:=True
     Else
-        For i = 1 To n
-            ThisWorkbook.Worksheets(nomes(i)).PrintOut Copies:=1, Collate:=True, IgnorePrintAreas:=False
-        Next i
+        ActiveWindow.SelectedSheets.PrintOut Copies:=1, Collate:=True, IgnorePrintAreas:=False
     End If
 Fim:
     If Err.Number <> 0 Then erro = Err.Description
     On Error Resume Next
-    alertas = Application.DisplayAlerts: Application.DisplayAlerts = False
-    If Not tmp Is Nothing Then tmp.Close SaveChanges:=False
-    Application.DisplayAlerts = alertas
-    Application.StatusBar = False
-    ThisWorkbook.Activate
     ativa.Select
+    For i = nm To 1 Step -1
+        If proxima(i) <> "" Then
+            ThisWorkbook.Sheets(movidas(i)).Move Before:=ThisWorkbook.Sheets(proxima(i))
+        Else
+            ThisWorkbook.Sheets(movidas(i)).Move After:=ThisWorkbook.Sheets(ThisWorkbook.Sheets.Count)
+        End If
+    Next i
+    ativa.Select
+    Application.DisplayAlerts = alertas
     For i = 1 To n
         ThisWorkbook.Worksheets(nomes(i)).Visible = estados(i)
     Next i
@@ -5926,7 +5930,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.20';
+  const VERSAO = '0.9.21';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
