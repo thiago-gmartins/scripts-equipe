@@ -3236,6 +3236,44 @@ Private Function RPC_Destino(ByVal n As Long, ByRef arquivo As String) As Intege
     RPC_Destino = 1
 End Function
 
+' Recalcula e só devolve quando o Excel terminou; se a aba ficou igual à do posto anterior, força o cálculo completo
+Private Function RPC_Recalcular(ByVal ws As Worksheet, ByVal anterior As String) As String
+    Dim t As Single, sig As String
+    DoEvents
+    Application.Calculate
+    t = Timer
+    Do While Application.CalculationState <> xlDone And Timer - t < 30
+        DoEvents
+    Loop
+    ws.Calculate
+    sig = RPC_Assinatura(ws)
+    If sig = anterior Then
+        Application.CalculateFull
+        t = Timer
+        Do While Application.CalculationState <> xlDone And Timer - t < 60
+            DoEvents
+        Loop
+        sig = RPC_Assinatura(ws)
+    End If
+    RPC_Recalcular = sig
+End Function
+
+Private Function RPC_Assinatura(ByVal ws As Worksheet) As String
+    Dim v As Variant, r As Long, c As Long, s As String
+    v = ws.UsedRange.Value
+    If Not IsArray(v) Then RPC_Assinatura = CStr(v): Exit Function
+    For r = 1 To UBound(v, 1)
+        For c = 1 To UBound(v, 2)
+            If Not IsError(v(r, c)) Then
+                If Not IsEmpty(v(r, c)) Then
+                    If IsNumeric(v(r, c)) Then s = s & "|" & CStr(v(r, c))
+                End If
+            End If
+        Next c
+    Next r
+    RPC_Assinatura = s
+End Function
+
 Private Function RPC_TemCodigoEmK1(ByVal ws As Worksheet) As Boolean
     Dim v As Variant
     v = ws.Range("K1").Value
@@ -3297,7 +3335,7 @@ End Sub
 ' Planilha de custos com o código em K1: põe cada código em K1 e imprime; no PDF, junta uma cópia (só valores) de cada posto
 Public Sub RPC_ImprimirPeloK1()
     Dim cods As Collection, ws As Worksheet, ativa As Object, tmp As Workbook, copia As Worksheet
-    Dim i As Long, destino As Integer, arquivo As String, original As Variant, erro As String, alertas As Boolean
+    Dim i As Long, destino As Integer, arquivo As String, original As Variant, erro As String, alertas As Boolean, sig As String
     Set ws = ActiveSheet
     If Not RPC_TemCodigoEmK1(ws) Then
         Set ws = Nothing
@@ -3319,7 +3357,7 @@ Public Sub RPC_ImprimirPeloK1()
     For i = 1 To cods.Count
         Application.StatusBar = "Preparando o posto " & cods(i) & " (" & i & " de " & cods.Count & ")..."
         ws.Range("K1").Value = cods(i)
-        Application.Calculate
+        sig = RPC_Recalcular(ws, sig)
         If destino = 2 Then
             ws.PrintOut Copies:=1, Collate:=True, IgnorePrintAreas:=False
         Else
@@ -3331,7 +3369,8 @@ Public Sub RPC_ImprimirPeloK1()
                 ws.Copy After:=tmp.Worksheets(tmp.Worksheets.Count)
                 Set copia = tmp.Worksheets(tmp.Worksheets.Count)
             End If
-            copia.UsedRange.Value = copia.UsedRange.Value
+            ' valores tirados da aba original já recalculada (não da cópia)
+            copia.Range(ws.UsedRange.Address).Value = ws.UsedRange.Value
         End If
     Next i
     If destino = 1 Then
@@ -5874,7 +5913,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.16';
+  const VERSAO = '0.9.17';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -7768,7 +7807,7 @@ ${FIM}`;
     const v = O.OPERACOES.repac.validar(m, D, S.wb);
     const restos = restaurarLista();
     const ext = m.temMacros ? '.xlsm' : '.xlsx';
-    const limpa = t => t.replace(/[\\/:*?"<>|&#'()]/g, '-').replace(/\s+/g, ' ').trim();
+    const limpa = t => t.replace(/[^\p{L}\p{N} ._ºª°-]/gu, '-').replace(/-{2,}/g, '-').replace(/\s+/g, ' ').trim();
     const sugestao = limpa(`${D.planilha || 'xx TA'} - ${D.motivo || 'Repactuação'}${D.proad ? ' - PROAD ' + D.proad : ''}`);
     const inc = D.repac.grupos.filter(g => g.incluir);
     const linhasMud = [];
@@ -8139,7 +8178,7 @@ ${FIM}`;
     const m = S.m, D = S.dados;
     const restos = restaurarLista();
     const ext = m.temMacros ? '.xlsm' : '.xlsx';
-    const limpa = t => t.replace(/[\\/:*?"<>|&#'()]/g, '-').replace(/\s+/g, ' ').trim();
+    const limpa = t => t.replace(/[^\p{L}\p{N} ._ºª°-]/gu, '-').replace(/-{2,}/g, '-').replace(/\s+/g, ' ').trim();
     const sugestao = (S.simul ? 'SIMULACAO - ' : '') + limpa(`${D.planilha || 'xx TA'} - ${String(D.motivo || '').slice(0, 90)}${D.proad ? ' - PROAD ' + D.proad : ''}`);
     const blocos = S.ops.map(o => {
       const v = (S.valMulti || {})[o] || { avisos: [] };
@@ -8196,7 +8235,7 @@ ${FIM}`;
     const mudou = p.linhas.filter(l => l.novo || l.acr || l.sup || l.impl);
     const restos = restaurarLista();
     const ext = m.temMacros ? '.xlsm' : '.xlsx';
-    const limpa = t => t.replace(/[\\/:*?"<>|&#'()]/g, '-').replace(/\s+/g, ' ').trim();
+    const limpa = t => t.replace(/[^\p{L}\p{N} ._ºª°-]/gu, '-').replace(/-{2,}/g, '-').replace(/\s+/g, ' ').trim();
     const sugestao = limpa(`${D.planilha || 'xx TA'} - Acréscimo e supressão${D.proad ? ' - PROAD ' + D.proad : ''}`);
     const rat = p.rateios.filter(r => D.rateioModo && D.rateioModo[r.ref] === 'atualizar' && r.depois !== r.valor);
     D.rateios = Object.fromEntries(rat.map(r => [r.ref, r.depois]));
