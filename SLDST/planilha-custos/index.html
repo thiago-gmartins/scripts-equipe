@@ -5932,7 +5932,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.24';
+  const VERSAO = '0.9.25';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -8409,12 +8409,16 @@ ${FIM}`;
   function mostrarExato(r) {
     const R = r.resultado; if (!R || !$('#exato')) return;
     const dif = R.mensalDepois - R.mensalAntes;
-    if ($('#kvDepois')) $('#kvDepois').textContent = 'R$ ' + brl(R.mensalDepois);
+    if ($('#kvDepois')) {
+      // com reembolso-creche, o "depois" é o total do contrato (postos + benefício), não só os postos
+      if (R.creche) $('#kvDepois').innerHTML = `R$ ${brl(R.creche.contrato)}<span class="muted small" style="display:block;font-weight:400;font-size:13px">postos R$ ${brl(R.mensalDepois)} + reembolso-creche R$ ${brl(R.creche.total)}</span>`;
+      else $('#kvDepois').textContent = 'R$ ' + brl(R.mensalDepois);
+    }
     const temCorr = R.mensalCorr != null;
     const linhas = R.linhas.filter(l => l.novo || l.qtdAntes !== l.qtdDepois || Math.abs((l.valorPostoAntes || 0) - (l.valorPostoDepois || 0)) >= 0.005);
     $('#exato').innerHTML = `
       <div class="note ok"><b>Valores calculados pelo sistema</b> com as fórmulas da própria planilha (mesma conta do Excel):
-        valor mensal R$ ${brl(R.mensalAntes)}${temCorr ? ` → R$ ${brl(R.mensalCorr)} com as correções de fórmula` : ''} → <b>R$ ${brl(R.mensalDepois)}</b> (${dif >= 0 ? '+' : '−'} R$ ${brl(Math.abs(dif))} por mês).</div>
+        valor mensal${R.creche ? ' dos postos' : ''} R$ ${brl(R.mensalAntes)}${temCorr ? ` → R$ ${brl(R.mensalCorr)} com as correções de fórmula` : ''} → <b>R$ ${brl(R.mensalDepois)}</b> (${dif >= 0 ? '+' : '−'} R$ ${brl(Math.abs(dif))} por mês).</div>
       ${R.creche ? `<div class="note info">Postos: R$ ${brl(R.mensalDepois)} + reembolso-creche estimado R$ ${brl(R.creche.total)} = <b>total do contrato R$ ${brl(R.creche.contrato)}</b> por mês (linha "Total Discriminado" da Totalizadora).</div>` : ''}
       ${(() => {
         // alerta: posto que perdeu mais de 20% do valor sem mudar de quantidade quase sempre é preenchimento errado
