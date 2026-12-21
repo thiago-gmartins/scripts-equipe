@@ -591,7 +591,7 @@
       return { ...t, range: R, rows, colRef: (cn, r) => colLet(R.c1 + t.cols.indexOf(cn)) + r };
     }
     // Acrescenta uma aba simples (texto e números) ao final da pasta.
-    addSheet(name, matrix, widths, alturas) {
+    addSheet(name, matrix, widths, alturas, merges) {
       const used = this.sheets.map(s => +(/sheet(\d+)\.xml$/.exec(s.path) || [0, 0])[1]);
       let n = Math.max(0, ...used) + 1; while (this.pkg.has(`xl/worksheets/sheet${n}.xml`)) n++;
       const path = `xl/worksheets/sheet${n}.xml`;
@@ -606,7 +606,7 @@
         rows += `<row r="${i + 1}"${ht ? ` ht="${ht}" customHeight="1"` : ''}>${cells}</row>`;
       });
       const cols = widths ? '<cols>' + widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>' : '';
-      this.pkg.setText(path, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${cols}<sheetData>${rows}</sheetData></worksheet>`);
+      this.pkg.setText(path, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${cols}<sheetData>${rows}</sheetData>${merges && merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}</worksheet>`);
       let rels = this.pkg.text('xl/_rels/workbook.xml.rels');
       let rid = 1; while (rels.includes(`Id="rId${rid}"`)) rid++;
       rels = rels.replace('</Relationships>', `<Relationship Id="rId${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${n}.xml"/></Relationships>`);
@@ -619,6 +619,34 @@
       this.pkg.setText('[Content_Types].xml', ct);
       const sh = new Sheet(this, name, path, 'visible'); this.sheets.push(sh);
       return sh;
+    }
+    // Cria (ou reaproveita) um estilo de célula: { font: { b, sz, name, rgb }, fill: 'RRGGBB', borda: true, fmt: 10 | '0.00%', al: { h, v, wrap } }
+    addStyle(sp) {
+      this._est = this._est || new Map(); const chave = JSON.stringify(sp); if (this._est.has(chave)) return this._est.get(chave);
+      let xml = this.pkg.text('xl/styles.xml');
+      const junta = (tag, item) => {
+        const re = new RegExp(`<${tag}\\b([^>]*?)(/>|>([\\s\\S]*?)</${tag}>)`);
+        const m = re.exec(xml);
+        if (!m) { xml = xml.replace(/(<styleSheet\b[^>]*>)/, `$1<${tag} count="1">${item}</${tag}>`); return 0; }
+        const filho = tag === 'cellXfs' ? 'xf' : tag.slice(0, -1), n = (m[3] || '').match(new RegExp(`<${filho}\\b`, 'g')), qtd = n ? n.length : 0;
+        const novo = `<${tag}${m[1].replace(/\scount="\d+"/, '')} count="${qtd + 1}">${m[3] || ''}${item}</${tag}>`;
+        xml = xml.slice(0, m.index) + novo + xml.slice(m.index + m[0].length); return qtd;
+      };
+      let fmt = sp.fmt || 0;
+      if (typeof fmt === 'string') {
+        const ex = [...xml.matchAll(/<numFmt\b[^>]*numFmtId="(\d+)"[^>]*formatCode="([^"]*)"/g)];
+        const achou = ex.find(x => xmlDec(x[2]) === fmt);
+        if (achou) fmt = +achou[1];
+        else { const id = Math.max(163, ...ex.map(x => +x[1])) + 1; if (/<numFmts\b/.test(xml)) junta('numFmts', `<numFmt numFmtId="${id}" formatCode="${xmlEnc(fmt)}"/>`); else xml = xml.replace(/(<styleSheet\b[^>]*>)/, `$1<numFmts count="1"><numFmt numFmtId="${id}" formatCode="${xmlEnc(fmt)}"/></numFmts>`); fmt = id; }
+      }
+      const f = sp.font || {};
+      const fontId = junta('fonts', `<font>${f.b ? '<b/>' : ''}<sz val="${f.sz || 9}"/><color rgb="FF${f.rgb || '000000'}"/><name val="${xmlEnc(f.name || 'Arial')}"/><family val="2"/></font>`);
+      const fillId = sp.fill ? junta('fills', `<fill><patternFill patternType="solid"><fgColor rgb="FF${sp.fill}"/><bgColor indexed="64"/></patternFill></fill>`) : 0;
+      const borderId = sp.borda ? junta('borders', '<border><left style="thin"><color indexed="64"/></left><right style="thin"><color indexed="64"/></right><top style="thin"><color indexed="64"/></top><bottom style="thin"><color indexed="64"/></bottom><diagonal/></border>') : 0;
+      const al = sp.al ? `<alignment${sp.al.h ? ` horizontal="${sp.al.h}"` : ''}${sp.al.v ? ` vertical="${sp.al.v}"` : ''}${sp.al.wrap ? ' wrapText="1"' : ''}/>` : '';
+      const xf = `<xf numFmtId="${fmt}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0"${fmt ? ' applyNumberFormat="1"' : ''} applyFont="1"${fillId ? ' applyFill="1"' : ''}${borderId ? ' applyBorder="1"' : ''}${al ? ' applyAlignment="1">' + al + '</xf>' : '/>'}`;
+      const idx = junta('cellXfs', xf);
+      this.pkg.setText('xl/styles.xml', xml); this._est.set(chave, idx); return idx;
     }
     // Grava: reescreve as abas alteradas, remove o calcChain e pede recálculo completo ao abrir.
     save() {
@@ -4886,13 +4914,42 @@ ${FIM}`;
     return out;
   }
 
+  // benefícios da CCT ligados a filhos/dependentes no "Resumo CCT" (ex.: Assistência aos Filhos, Auxílio ao Dependente Deficiente)
+  const RE_BEN = /assistencia (aos|a|ao) filh|dependente deficiente|deficiente|auxilio[- ]?creche|pre[- ]?escolar|auxilio[- ]?(aos |a )?filh/;
+  function beneficiosCCT(wb) {
+    const sh = aba(wb, 'Resumo CCT'); if (!sh) return [];
+    sh._load(); let hdr = null, cCod = null;
+    for (let r = 1; r <= 12 && !hdr; r++) for (let c = 1; c <= 12; c++) if (/^cod\.? cargo/.test(norm(sh.value(L(c) + r)))) { hdr = r; cCod = c; }
+    if (!hdr) return [];
+    const out = [];
+    for (let c = cCod + 1; c <= 80; c++) {
+      const h = sh.value(L(c) + hdr); if (typeof h !== 'string' || !RE_BEN.test(norm(h)) || /reembolso/.test(norm(h))) continue;
+      const linhas = new Map(); let algum = false;
+      for (let r = hdr + 1; r < hdr + 500; r++) { const cod = num(sh.value(L(cCod) + r)); if (cod == null) continue; linhas.set(cod, r); if (num(sh.value(L(c) + r))) algum = true; }
+      if (algum) out.push({ nome: h.replace(/\s+/g, ' ').trim(), sheet: sh, col: c, linhas });
+    }
+    return out;
+  }
+  // aba de reembolso-creche que a planilha já tem: coluna do valor unitário por posto
+  function crecheExistente(wb) {
+    for (const sh of wb.sheets.filter(x => ABAS_ANTIGAS.test(norm(x.name)))) {
+      sh._load();
+      for (let r = 1; r <= 15; r++) {
+        let cCod = null, cUnit = null;
+        for (let c = 1; c <= 30; c++) { const h = norm(sh.value(L(c) + r)); if (/^cod\.? cargo/.test(h)) cCod = c; if (cUnit == null && /^valor unit/.test(h)) cUnit = c; }
+        if (cCod && cUnit) { const linhas = new Map(); for (let rr = r + 1; rr < r + 500; rr++) { const cod = num(sh.value(L(cCod) + rr)); if (cod != null && !linhas.has(cod)) linhas.set(cod, rr); } if (linhas.size) return { nome: sh.name, col: cUnit, linhas }; }
+      }
+    }
+    return null;
+  }
+
   function analisar(wb, m) {
     lerQtdEmpregados.imediata = false;
     const M6 = lerModulo6(wb), Q = lerQtdEmpregados(wb), T = lerTotalizadora(wb), imediata = lerQtdEmpregados.imediata;
     if (!M6) return { ok: false, motivo: 'Não achei a aba "Módulo6" com o cabeçalho "Cod. Cargo".' };
     const postos = (m.postos || []).map(p => { const q = Q && Q.get(p.cod); const l6 = M6.linhas.find(l => l.cod === p.cod); return { cod: p.cod, posto: p.posto, municipio: p.municipio, tipo: p.tipo, empregados: q && q.valor != null ? q.valor : (p.qtd || 0) * (p.empPorPosto || 1), refQtd: q && q.ref, l6 }; });
     const existe = wb.sheets.some(sh => ABAS_ANTIGAS.test(norm(sh.name)));
-    return { ok: true, M6, T, postos, imediata, existe, cong: congeneres(wb, T, M6, postos), empregados: postos.reduce((s, p) => s + (p.empregados || 0), 0) };
+    return { ok: true, M6, T, postos, imediata, existe, ben: beneficiosCCT(wb), cong: congeneres(wb, T, M6, postos), empregados: postos.reduce((s, p) => s + (p.empregados || 0), 0) };
   }
 
   const marcado = (C, k) => C.congeneres && C.congeneres[k.id] != null ? !!C.congeneres[k.id] : k.marcado;
@@ -4929,7 +4986,7 @@ ${FIM}`;
     if (C.valor !== undefined && C.valor !== '' && !(+C.valor > 0)) erros.push('Reembolso-creche: informe o valor de referência por dependente.');
     if (C.percentual !== undefined && C.percentual !== '' && !(+C.percentual > 0 && +C.percentual <= 1)) erros.push('Reembolso-creche: o percentual de incidência deve ficar entre 0% e 100%.');
     if (A.imediata) avisos.push('O contrato tem postos de implantação imediata e futura: contei só os empregados dos postos imediatos. Se os futuros já foram implantados, ajuste a quantidade por posto.');
-    if (A.existe) avisos.push('A planilha já tem uma aba de reembolso-creche: o sistema cria outra ao lado e a Totalizadora passa a usar a nova.');
+    if (A.existe) { avisos.push('A planilha já tem reembolso-creche: o sistema gera só a aba "Reembolso Benefícios" (valores limites por posto) e não mexe na aba do reembolso-creche nem na Totalizadora.'); return { erros, avisos, so: true }; }
     if (!A.T) avisos.push('Não achei a linha "Total Discriminado" na Totalizadora: o custo do benefício fica só na aba própria.');
     const semM6 = A.postos.filter(p => !p.l6); if (semM6.length) avisos.push(`${semM6.length} posto(s) sem linha no Módulo 6 (${semM6.slice(0, 5).map(p => p.cod).join(', ')}): ficam sem custos indiretos, lucro e tributos sobre o benefício.`);
     return { erros, avisos, prev: estimar(A, dados) };
@@ -4955,9 +5012,59 @@ ${FIM}`;
     return S;
   }
 
+  // Aba "Reembolso Benefícios" (modelo da equipe): percentuais do Módulo 6 e valores limites dos benefícios + custos indiretos, tributos e lucro
+  const ABA_BEN = 'Reembolso Benefícios';
+  function abaBeneficios(wb, A, creche, valorRef) {
+    const M6 = A.M6, log = [];
+    let nome = ABA_BEN, n = 2; while (wb.sheets.some(x => norm(x.name) === norm(nome))) nome = `${ABA_BEN} (${n++})`;
+    const lim = A.ben.map(b => ({ cab: `Total ${b.nome.toUpperCase()} MENSAL + Custos Indiretos, Tributos e Lucro`, ref: p => { const r = b.linhas.get(p.cod); return r ? `'${b.sheet.name}'!$${L(b.col)}$${r}` : '0'; } }));
+    lim.push({ cab: 'Total Reembolso Creche + Custos Indiretos, Tributos e Lucro', ref: p => { const r = creche && creche.linhas.get(p.cod); return r ? `'${creche.nome}'!$${L(creche.col)}$${r}` : String(valorRef); } });
+    const cP = 7, cL = 14, cUlt = cL + lim.length - 1, R4 = 4, R5 = 5, r0 = 6;
+    const linhas = [[], ['', 'Reembolso de benefícios – valores limites por posto (benefício + custos indiretos, tributos e lucro)'], [], []];
+    linhas[R4 - 1] = []; linhas[R4 - 1][cP - 1] = '% MÓDULO 06: CUSTOS INDIRETOS, TRIBUTOS E LUCRO'; linhas[R4 - 1][cL - 1] = 'Valores Limites dos benefícios + CITL';
+    const cab = ['', 'Cód. Cargo', 'Tipo de Serviço', 'Município', 'Posto de Trabalho', '', '% Custos Indiretos', '% Lucro', '% Total de Tributos', '% Tributos Federais - PIS', '% Tributos Federais - COFINS', '% ISSQN', '', ...lim.map(x => x.cab)];
+    linhas.push(cab);
+    A.postos.forEach(p => linhas.push(['', p.cod, p.tipo || '', p.municipio || '', p.posto || '']));
+    const larg = [2, 9.6, 18, 18, 30, 2, 14.1, 14.1, 14.1, 14.1, 14.1, 14.1, 2, ...lim.map(() => lim.length === 1 ? 22 : 20)];
+    const alt = { [R4]: lim.length === 1 ? 32 : 25.15, [R5]: 62.45 }; A.postos.forEach((p, i) => { alt[r0 + i] = 25.15; });
+    const ws = wb.addSheet(nome, linhas, larg, alt, [`${L(cP)}${R4}:${L(cP + 5)}${R4}`, `${L(cL)}${R4}:${L(cUlt)}${R4}`]);
+    const m6 = (c, r) => `INDEX('${M6.sheet.name}'!$${L(c)}$${M6.hdr + 1}:$${L(c)}$${M6.ultima},MATCH($B${r},'${M6.sheet.name}'!$${L(M6.col.cod)}$${M6.hdr + 1}:$${L(M6.col.cod)}$${M6.ultima},0))`;
+    const pisRef = M6.pctPis ? `'${M6.sheet.name}'!${M6.pctPis.ref}` : '0', cofRef = M6.pctCof ? `'${M6.sheet.name}'!${M6.pctCof.ref}` : '0';
+    // estilos iguais aos da planilha modelo (Arial 9, cinzas, bordas finas)
+    const st = {
+      titulo: wb.addStyle({ font: { b: true, sz: 11 } }),
+      grupo: wb.addStyle({ font: { b: true, sz: 9 }, fill: 'BFBFBF', borda: true, al: { h: 'center', v: 'center' } }),
+      grupo2: wb.addStyle({ font: { sz: 11 }, fill: 'A6A6A6', borda: true, al: { h: 'center', v: 'center', wrap: true } }),
+      cab: wb.addStyle({ font: { b: true, sz: 9 }, fill: 'D9D9D9', borda: true, al: { h: 'center', v: 'center', wrap: true } }),
+      cod: wb.addStyle({ font: { sz: 9 }, fill: 'F2F2F2', borda: true, al: { h: 'center', v: 'center' } }),
+      txt: wb.addStyle({ font: { sz: 9 }, fill: 'F2F2F2', borda: true, al: { v: 'center', wrap: true } }),
+      pct: wb.addStyle({ font: { sz: 9 }, fill: 'F2F2F2', borda: true, fmt: 10, al: { v: 'center' } }),
+      din: wb.addStyle({ font: { sz: 9 }, fill: 'F2F2F2', borda: true, fmt: 4, al: { v: 'center' } }),
+    };
+    ws.set('B2', ws.value('B2'), st.titulo);
+    for (let c = cP; c <= cP + 5; c++) ws.set(L(c) + R4, ws.value(L(c) + R4), st.grupo);
+    for (let c = cL; c <= cUlt; c++) ws.set(L(c) + R4, ws.value(L(c) + R4), st.grupo2);
+    for (let c = 2; c <= cUlt; c++) if (c !== 6 && c !== 13) ws.set(L(c) + R5, ws.value(L(c) + R5), st.cab);
+    A.postos.forEach((p, i) => {
+      const r = r0 + i;
+      ws.set('B' + r, p.cod, st.cod);
+      for (const [k, col] of [['C', 'tipo'], ['D', 'mun'], ['E', 'posto']]) { if (p.l6 && M6.col[col]) ws.setFormula(k + r, m6(M6.col[col], r), st.txt); else ws.set(k + r, ws.value(k + r), st.txt); }
+      if (p.l6) { ws.setFormula('G' + r, m6(M6.col.ci, r), st.pct); ws.setFormula('H' + r, m6(M6.col.lucro, r), st.pct); ws.setFormula('L' + r, m6(M6.col.iss, r), st.pct); }
+      else { ws.set('G' + r, 0, st.pct); ws.set('H' + r, 0, st.pct); ws.set('L' + r, 0, st.pct); }
+      ws.setFormula('J' + r, pisRef, st.pct); ws.setFormula('K' + r, cofRef, st.pct); ws.setFormula('I' + r, `J${r}+K${r}+L${r}`, st.pct);
+      lim.forEach((x, j) => {
+        const X = x.ref(p), base = `(${X}+ROUND(${X}*G${r},2)+ROUND((${X}+ROUND(${X}*G${r},2))*H${r},2))`;
+        ws.setFormula(L(cL + j) + r, `${base}+ROUND(${base}/(1-I${r})*J${r},2)+ROUND(${base}/(1-I${r})*K${r},2)+ROUND(${base}/(1-I${r})*L${r},2)`, st.din);
+      });
+    });
+    log.push(`Aba "${nome}": ${A.postos.length} posto(s) com os percentuais do Módulo 6 e os valores limites de ${lim.map(x => x.cab.replace(/^Total /, '').replace(/ \+ Custos.*$/, '').replace(/ MENSAL$/, '')).join(', ')} (benefício + custos indiretos, tributos e lucro).${creche ? ` Reembolso-creche por posto vindo da aba "${creche.nome}".` : ` Reembolso-creche pelo valor de referência de R$ ${String(valorRef.toFixed(2)).replace('.', ',')}.`}`);
+    return { nome, log };
+  }
+
   function aplicar(wb, m, dados) {
     const C = dados.creche || {}, log = [], A = analisar(wb, m), M6 = A.M6;
     const v = +C.valor || VALOR_REF, pct = C.percentual != null && C.percentual !== '' ? +C.percentual : PERCENTUAL;
+    if (A.existe) return { log: abaBeneficios(wb, A, crecheExistente(wb), v).log, creche: null };
     let nome = ABA, n = 2; while (wb.sheet(nome)) nome = `${ABA} (${n++})`;
     const cab = ['', 'Cód. Cargo', 'Tipo de Serviço', 'Município', 'Posto de Trabalho', 'Qtde Empregados - Contratação', 'Valor unitário do reembolso-creche (por dependente)', 'Percentual de incidência normativo', 'Provisionamento unitário', 'Provisão mensal por posto', '% Custos Indiretos', 'Custos Indiretos', '% Lucro', 'Lucro', 'Base de Cálculo Tributos', 'Percentual Total de Tributos', 'Tributos Federais - PIS', 'Tributos Federais - COFINS', '% ISSQN', 'Tributos Municipais - ISSQN', 'Total Custos Indiretos, Tributos e Lucro', 'Total Provisão Reembolso-Creche'];
     const linhas = [[], ['', 'Reembolso-creche – estimativa mensal por posto'], [], ['', 'Custos indiretos, lucro e tributos com os percentuais do Módulo 6 de cada posto.'], [], cab, ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 'PIS', 'COFINS']];
@@ -5071,6 +5178,9 @@ ${FIM}`;
         log.push(`Totalizadora: a linha ${base} passou a "Subtotal Discriminado"; na linha ${rV} entrou o custo mensal do reembolso-creche${ded > 0 ? ' (complementação)' : ''} e na ${rTot} o "Total Discriminado" (postos + benefício).`);
       }
     }
+    // aba "Reembolso Benefícios": valores limites por posto, com o reembolso-creche desta aba
+    const linhasCreche = new Map(A.postos.map((p, i) => [p.cod, r0 + i]));
+    abaBeneficios(wb, A, { nome, col: 7, linhas: linhasCreche }, v).log.forEach(x => log.push(x));
     return { log, creche: est };
   }
 
@@ -5078,7 +5188,7 @@ ${FIM}`;
     return 'Revisão contratual para inclusão do benefício de reembolso-creche, previsto na Instrução Normativa Seges/MGI nº 147/2026';
   }
 
-  const CR = { analisar, validar, aplicar, motivo, estimar, VALOR_REF, PERCENTUAL, ABA };
+  const CR = { analisar, validar, aplicar, motivo, estimar, VALOR_REF, PERCENTUAL, ABA, ABA_BEN };
   if (isNode) module.exports = CR; else root.RPC_CRECHE = CR;
 })(this);
 </script>
@@ -6167,7 +6277,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.31';
+  const VERSAO = '0.9.32';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -6849,7 +6959,7 @@ ${FIM}`;
     repac: 'Escolha o contrato ou envie a planilha vigente antes da CCT nova (o último TA). O sistema mostra as CCTs em uso nela para você informar os valores novos.',
     prorrogacao: 'Escolha o contrato ou envie a planilha vigente (o último TA). O sistema recalcula as estimativas pelas ocorrências do período e o PIS/COFINS médio.',
     revisao: 'Escolha o contrato ou envie a planilha vigente (o último TA). O sistema mostra os parâmetros atuais (VT, tributos, salário mínimo, jornada, rubricas do Módulo 1) para você informar os novos.',
-    creche: 'Escolha o contrato ou envie a planilha vigente (o último TA). O sistema monta a estimativa do reembolso-creche por posto, com os percentuais do Módulo 6, e soma na Totalizadora.',
+    creche: 'Escolha o contrato ou envie a planilha vigente (o último TA). O sistema monta a estimativa do reembolso-creche por posto, com os percentuais do Módulo 6, soma na Totalizadora e gera a aba "Reembolso Benefícios" com os valores limites por posto. Se a planilha já tiver reembolso-creche, gera só essa aba.',
     insumos: 'Escolha o contrato ou envie a planilha vigente (o último TA). O sistema aplica o índice acumulado nos insumos do Módulo 5.',
   };
   $('#ir2').addEventListener('click', () => {
@@ -8547,6 +8657,14 @@ ${FIM}`;
     D.creche ??= { valor: CR.VALOR_REF, percentual: CR.PERCENTUAL, empregados: {}, semelhante: {} };
     const C = D.creche;
     if (!A.ok) { box.innerHTML = `<div class="card opsec"><h2>Reembolso-creche</h2><div class="note bad">${esc(A.motivo)}</div></div>`; return; }
+    const colsBen = A.ben.map(b => b.nome).concat(['Reembolso-creche']);
+    if (A.existe) {
+      // a planilha já tem reembolso-creche: só a aba de valores limites
+      box.innerHTML = `<div class="card opsec"><h2>Reembolso-creche</h2>
+        <div class="note info">Esta planilha <b>já tem reembolso-creche</b>. O sistema vai gerar só a aba <b>"Reembolso Benefícios"</b>, com os percentuais do Módulo 6 de cada posto e os <b>valores limites</b> (benefício + custos indiretos, tributos e lucro) de: ${colsBen.map(esc).join(', ')}. A aba do reembolso-creche, a Totalizadora e o valor do contrato não mudam.</div>
+        <p class="muted small">O valor do reembolso-creche de cada posto vem da aba de reembolso-creche que a planilha já tem${A.ben.length ? ', e os demais benefícios vêm do Resumo CCT' : ''}.</p></div>`;
+      return;
+    }
     box.innerHTML = `<div class="card opsec"><h2>Reembolso-creche</h2>
       <p class="muted small" style="margin-top:0">Estimativa mensal por posto: empregados × valor de referência por dependente × percentual de incidência, mais custos indiretos, lucro e tributos com os percentuais do Módulo 6 de cada posto. O valor dos postos não muda: o benefício entra na aba "PROVISÃO Reembolso-Creche" (demonstrativo com a apuração e os parâmetros) e na Totalizadora, antes do total do contrato.</p>
       <div class="row">
@@ -8567,7 +8685,7 @@ ${FIM}`;
         ${A.postos.map(p => `<tr><td>${p.cod}</td><td>${esc(p.posto)}</td><td>${esc(p.municipio)}</td><td class="n"><input type="text" data-cre="${p.cod}" value="${C.empregados[p.cod] ?? ''}" placeholder="${p.empregados}" style="width:60px"></td><td class="n"><input type="text" data-sem="${p.cod}" value="${C.semelhante[p.cod] ? n2(C.semelhante[p.cod]) : ''}" placeholder="0,00" style="width:80px"></td><td class="n" data-crv="${p.cod}"></td></tr>`).join('')}
         </tbody></table></div></details>
       <div id="crTot" style="margin-top:8px"></div>
-      ${A.existe ? '<div class="note warn small">A planilha já tem uma aba de reembolso-creche: o sistema cria outra ao lado e a Totalizadora passa a usar a nova.</div>' : ''}
+      <div class="note info small">Além da aba do reembolso-creche e da Totalizadora, o sistema gera a aba <b>"Reembolso Benefícios"</b> com os valores limites por posto (benefício + custos indiretos, tributos e lucro) de: ${colsBen.map(esc).join(', ')}.</div>
     </div>`;
     const atual = () => {
       const e = CR.estimar(A, D);
@@ -8729,7 +8847,8 @@ ${FIM}`;
       if (o === 'acrescimo') { const p = v.prev; txt = p ? `${p.nAcr || 0} acréscimo(s), ${p.nSup || 0} supressão(ões)${p.novos?.length ? `, ${p.novos.length} posto(s) novo(s)` : ''}.` : ''; }
       if (o === 'revisao') { const R = D.revisao || {}; const it = []; for (const [k, n] of [['rat', 'RAT'], ['fap', 'FAP'], ['pis', 'PIS'], ['cofins', 'COFINS']]) if (R[k] !== '' && R[k] != null) it.push(`${n}: ${k === 'fap' ? String(R[k]).replace('.', ',') : p2(R[k]) + '%'}`); if (R.salarioMinimo) it.push(`salário mínimo R$ ${n2(R.salarioMinimo)}`); if (R.diariasMes != null && R.diariasMes !== '') it.push(`${String(R.diariasMes).replace('.', ',')} diárias por mês`); (R.iss || []).forEach(i => it.push(`ISS ${esc(i.municipio)}: ${p2(i.aliquota)}%`)); (R.vt || []).forEach(x => it.push(`VT ${esc(x.municipio)}: ${x.tarifas.filter(t => t !== '' && t != null).map(n2).join(' / ')}`)); if ((R.jornada || []).length) it.push(`jornada de ${R.jornada.length} posto(s)`); (R.rubricas || []).forEach(x => it.push(`exclui "${esc(x.rubrica)}" do código ${x.cod}`)); txt = it.join('; '); }
       if (o === 'insumos') { const I = D.insumos || {}; txt = `${esc(I.rotulo)}: ${String(I.percentual).replace('.', ',')}%`; }
-      if (o === 'creche') { const e = v.prev; txt = e ? `${e.linhas.reduce((a, l) => a + l.emp, 0)} empregado(s) × R$ ${n2(e.valor)} × ${p2(e.percentual)}% → custo mensal estimado de <b>R$ ${brl(e.total)}</b>, somado na Totalizadora abaixo do subtotal dos postos.` : ''; }
+      if (o === 'creche' && v.so) txt = 'A planilha já tem reembolso-creche: será gerada só a aba "Reembolso Benefícios" (valores limites por posto); o valor do contrato não muda.';
+      else if (o === 'creche') { const e = v.prev; txt = e ? `${e.linhas.reduce((a, l) => a + l.emp, 0)} empregado(s) × R$ ${n2(e.valor)} × ${p2(e.percentual)}% → custo mensal estimado de <b>R$ ${brl(e.total)}</b>, somado na Totalizadora abaixo do subtotal dos postos, e a aba "Reembolso Benefícios" com os valores limites por posto.` : ''; }
       if (o === 'prorrogacao') { const P = D.prorrogacao || {}; txt = [P.estimativas ? `custos não renováveis pelas ocorrências (${(P.ocorrencias || []).length} importada(s), ${Object.keys(P.manual || {}).length} posto(s) digitados)` : '', P.pisCofins ? 'PIS/COFINS médio de 12 meses' : ''].filter(Boolean).join('; '); }
       return `<div class="item"><b>${esc(NOMES_OP[o])}</b><br><span class="small">${txt || '—'}</span>${(v.avisos || []).slice(0, 6).map(a => `<div class="note warn small">${esc(a)}</div>`).join('')}</div>`;
     }).join('');
