@@ -170,7 +170,12 @@
   .rs-ok .rs-vg-dt b { color: var(--ink); } .rs-perto .rs-vg-dt b { color: #b4530f; } .rs-perto .rs-vg-barra i { background: #f47230; } .rs-venc .rs-vg-dt b { color: #b3261e; } .rs-venc .rs-vg-barra i { background: #ec4647; }
   .rs-bloco { margin-top: 16px; } .rs-cargos { list-style: none; margin: 0; padding: 0; } .rs-cargos li { display: grid; grid-template-columns: minmax(0, 1.3fr) 1fr 34px; gap: 10px; align-items: center; font-size: 13px; padding: 3px 0; }
   .rs-cg-cab { display: grid; grid-template-columns: minmax(0, 1.3fr) 1fr 34px; gap: 10px; align-items: end; }
-  .rs-cg-cab.v, .rs-cargos.v li { grid-template-columns: minmax(0, 1fr) 40px 70px 58px; gap: 8px; } .rs-cg-cab.ve, .rs-cargos.ve li { grid-template-columns: minmax(0, 1fr) 36px 44px 64px 64px 52px; gap: 6px; }
+  .rs-cg-cab.v, .rs-cargos.v li { grid-template-columns: minmax(0, 1fr) 40px 70px 86px; gap: 8px; } .rs-cg-cab.ve, .rs-cargos.ve li { grid-template-columns: minmax(0, 1fr) 32px 42px 62px 62px 82px; gap: 6px; } .rs-cg-cab.ve small.n { font-size: 10.5px; }
+  .rs-cargos.ve .rs-cg-n > span { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; } .rs-cargos.ve .rs-cg-u { font-size: 12px; } .rs-cargos.ve .rs-cg-v { font-size: 12px; }
+  .rs-sv-cab, .rs-sv-l li { display: grid; grid-template-columns: minmax(0, 1fr) 40px 44px 96px; gap: 8px; align-items: center; } .rs-sv-cab small.n { text-align: right; font-size: 11px; }
+  .rs-sv-barra { display: flex; gap: 2px; height: 10px; margin: 6px 0 4px; border-radius: 5px; overflow: hidden; background: #eef1f5; } .rs-sv-barra i { display: block; height: 100%; min-width: 3px; }
+  .rs-sv-l { list-style: none; margin: 0; padding: 0; } .rs-sv-l li { font-size: 13px; padding: 4px 0; border-bottom: 1px solid #f0f2f5; } .rs-sv-l li:last-child { border-bottom: 0; }
+  .rs-sv-n { display: flex; align-items: center; gap: 7px; min-width: 0; } .rs-sv-n i { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 3px; } .rs-sv-n span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rs-sv-l b { text-align: right; font-variant-numeric: tabular-nums; }
   .rs-cargos.v li, .rs-cargos.ve li { padding: 4px 0 6px; } .rs-cg-n { position: relative; } .rs-cg-n > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rs-cg-nota { font-size: 11.5px; color: var(--muted); margin-top: 6px; line-height: 1.35; }
   .rs-cg-l { display: block; height: 3px; border-radius: 2px; background: #257de0; opacity: .55; margin-top: 3px; min-width: 2px; }
@@ -193,7 +198,7 @@
   .rs-atual { background: var(--blue-soft); color: var(--blue); margin-left: 0; } .rs-previsto { background: #eef0f3; color: var(--muted); margin-left: 0; }
   .rs-mais { background: none; border: 0; color: var(--blue); font: inherit; font-size: 13px; cursor: pointer; padding: 4px 0; } .rs-mais:hover { text-decoration: underline; } .rs-mais-pe { margin-top: 6px; }
   .pn-novid { color: #8a5a00; } .pn-novid.ok { color: #1a7f37; }
-  @media print { .rs-fixo { position: static !important; } .rs-topo, .rs-kpis, .rs-kpis > div, .rs-vg, .rs-tl-i, .rs-partes > li, .rs-cargos > li, .rs-cg-cab { break-inside: avoid; page-break-inside: avoid; } .rs-topo, .rs-cg-cab { break-after: avoid; page-break-after: avoid; } .rs-esq small, .rs-sub { break-after: avoid; } }
+  @media print { .rs-fixo { position: static !important; } .rs-topo, .rs-kpis, .rs-kpis > div, .rs-vg, .rs-tl-i, .rs-partes > li, .rs-cargos > li, .rs-cg-cab, .rs-sv { break-inside: avoid; page-break-inside: avoid; } .rs-sv-barra { -webkit-print-color-adjust: exact; print-color-adjust: exact; } .rs-x { break-inside: avoid; page-break-inside: avoid; } .rs-topo, .rs-cg-cab { break-after: avoid; page-break-after: avoid; } .rs-esq small, .rs-sub { break-after: avoid; } }
   @media (max-width: 900px) { .rs-corpo { grid-template-columns: 1fr; } .rs-esq { border-right: 0; border-bottom: 1px solid var(--line); } .rs-tiles { grid-template-columns: repeat(2, 1fr); } }
   .esc-prog { margin-top: 10px; } .esc-prog-trilho { height: 8px; border-radius: 4px; background: #e6ebf1; overflow: hidden; position: relative; }
   .esc-prog-barra { height: 100%; width: 0; border-radius: 4px; background: var(--blue); transition: width .4s linear; }
@@ -5678,6 +5683,118 @@ ${FIM}`;
   if (isNode) module.exports = PROPOSTA; else root.RPC_PROPOSTA = PROPOSTA;
 })(this);
 </script>
+<script>/* Sistema Planilha de Custos — relatório em Excel (.xlsx) montado do zero, formatado e com filtros.
+   Cada aba: título, subtítulo, linha de totais (SUBTOTAL: soma só as linhas visíveis no filtro),
+   cabeçalho e dados numa Tabela do Excel (filtro e classificação em cada coluna, linhas zebradas),
+   painéis congelados, larguras, formatos (R$, %, datas, inteiros) e impressão em paisagem. */
+(function (root) {
+  'use strict';
+  const isNode = typeof module !== 'undefined' && module.exports;
+  const fflate = isNode ? require('fflate') : root.fflate;
+  const enc = new TextEncoder();
+  const xe = s => String(s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const colLet = n => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = (n - m - 1) / 26; } return s; };
+
+  // formatos: índice do estilo (cellXfs) de dado, de total e número de formato
+  const FMT = { txt: 0, brl: 164, pct: 165, data: 166, int: 167, dec: 168, pct1: 169 };
+  const NUMFMT = { 164: '"R$" #,##0.00', 165: '0.00%', 166: 'dd/mm/yyyy', 167: '#,##0', 168: '0.0000', 169: '0.0%' };
+  const TIPOS = ['txt', 'brl', 'pct', 'data', 'int', 'dec', 'pct1'];
+  // cellXfs: 0 padrão; 1 título; 2 subtítulo; 3 cabeçalho (quebra de texto); 4.. dados por tipo; depois totais por tipo; rótulo do total
+  const XF_DADO = t => 4 + TIPOS.indexOf(t), XF_TOT = t => 4 + TIPOS.length + TIPOS.indexOf(t), XF_TOTROT = 4 + 2 * TIPOS.length;
+
+  function estilos() {
+    const nf = Object.entries(NUMFMT).map(([id, f]) => `<numFmt numFmtId="${id}" formatCode="${xe(f)}"/>`).join('');
+    const xf = (fmt, font, fill, border, extra = '') => `<xf numFmtId="${fmt}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0"${fmt ? ' applyNumberFormat="1"' : ''}${font ? ' applyFont="1"' : ''}${fill ? ' applyFill="1"' : ''}${border ? ' applyBorder="1"' : ''}${extra}`;
+    const xs = [
+      xf(0, 0, 0, 0, '/>'),
+      xf(0, 1, 0, 0, '/>'),
+      xf(0, 2, 0, 0, '/>'),
+      xf(0, 4, 3, 0, ' applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>'),
+      ...TIPOS.map(t => xf(FMT[t], 0, 0, 2, ' applyAlignment="1"><alignment vertical="center"/></xf>')),
+      ...TIPOS.map(t => xf(FMT[t], 3, 2, 1, ' applyAlignment="1"><alignment vertical="center"/></xf>')),
+      xf(0, 3, 2, 1, ' applyAlignment="1"><alignment vertical="center"/></xf>'),
+    ];
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="${Object.keys(NUMFMT).length}">${nf}</numFmts>
+<fonts count="5"><font><sz val="10"/><color rgb="FF1F2933"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="15"/><color rgb="FF1F3A5F"/><name val="Calibri"/><family val="2"/></font><font><i/><sz val="10"/><color rgb="FF66717D"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="10"/><color rgb="FF1F3A5F"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font></fonts>
+<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAF1FA"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF2F6FB5"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top style="thin"><color rgb="FF2F6FB5"/></top><bottom style="thin"><color rgb="FF2F6FB5"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFE3E6EB"/></bottom><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="${xs.length}">${xs.join('')}</cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+<dxfs count="0"/><tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/>
+</styleSheet>`;
+  }
+
+  const serialData = d => { const t = d instanceof Date ? d.getTime() : +d; return Math.round((t / 864e5 + 25569) * 1e6) / 1e6; };
+
+  /* abas: [{ nome, titulo, sub, cols: [{ t: 'Cabeçalho', w: 14, f: 'brl', soma: true }], linhas: [[...]], fixas: 2 }] */
+  function criar(abas) {
+    const sst = [], sstIx = new Map();
+    const s = v => { v = String(v); if (!sstIx.has(v)) { sstIx.set(v, sst.length); sst.push(v); } return sstIx.get(v); };
+    const files = {}, nomesTab = new Set();
+    abas.forEach((A, i) => {
+      const n = i + 1, nc = A.cols.length, H = 4, r0 = H + 1, rN = H + Math.max(1, A.linhas.length);
+      // cabeçalhos únicos (exigência da Tabela do Excel)
+      const vistos = new Set(); const cab = A.cols.map(c => { let t = String(c.t).trim() || 'Coluna', k = 2; while (vistos.has(t.toLowerCase())) t = `${c.t} (${k++})`; vistos.add(t.toLowerCase()); return t; });
+      const cel = (ref, v, f, st) => {
+        if (v == null || v === '' || (typeof v === 'number' && !isFinite(v))) return st != null ? `<c r="${ref}" s="${st}"/>` : '';
+        if (f === 'data') { const d = v instanceof Date ? v : null; if (d && !isNaN(d)) return `<c r="${ref}" s="${st}"><v>${serialData(d)}</v></c>`; return `<c r="${ref}" s="${XF_DADO('txt')}" t="s"><v>${s(v)}</v></c>`; }
+        if (typeof v === 'number') return `<c r="${ref}" s="${st}"><v>${v}</v></c>`;
+        return `<c r="${ref}" s="${st}" t="s"><v>${s(v)}</v></c>`;
+      };
+      let rows = `<row r="1" ht="22" customHeight="1">${cel('A1', A.titulo || A.nome, 'txt', 1)}</row>`;
+      if (A.sub) rows += `<row r="2">${cel('A2', A.sub, 'txt', 2)}</row>`;
+      // totais (só das linhas visíveis no filtro)
+      const temSoma = A.cols.some(c => c.soma);
+      if (temSoma) {
+        let t = '';
+        A.cols.forEach((c, j) => {
+          const L = colLet(j + 1), ref = L + 3;
+          if (j === 0) { t += `<c r="${ref}" s="${XF_TOTROT}" t="s"><v>${s('Total das linhas filtradas')}</v></c>`; return; }
+          if (c.soma) { const tot = A.linhas.reduce((a, l) => a + (typeof l[j] === 'number' && isFinite(l[j]) ? l[j] : 0), 0); t += `<c r="${ref}" s="${XF_TOT(c.f || 'txt')}"><f>SUBTOTAL(109,${L}${r0}:${L}${rN})</f><v>${Math.round(tot * 100) / 100}</v></c>`; }
+          else t += `<c r="${ref}" s="${XF_TOT('txt')}"/>`;
+        });
+        rows += `<row r="3" ht="18" customHeight="1">${t}</row>`;
+      }
+      rows += `<row r="${H}" ht="${A.altCab || 32}" customHeight="1">${cab.map((t, j) => `<c r="${colLet(j + 1)}${H}" s="3" t="s"><v>${s(t)}</v></c>`).join('')}</row>`;
+      if (!A.linhas.length) rows += `<row r="${r0}"></row>`;
+      A.linhas.forEach((l, k) => { const r = r0 + k; rows += `<row r="${r}">${A.cols.map((c, j) => cel(colLet(j + 1) + r, l[j], c.f || 'txt', XF_DADO(c.f || 'txt'))).join('')}</row>`; });
+      const fx = A.fixas || 0, topo = colLet(fx + 1) + r0;
+      const pane = fx ? `<pane xSplit="${fx}" ySplit="${H}" topLeftCell="${topo}" activePane="bottomRight" state="frozen"/><selection pane="topRight"/><selection pane="bottomLeft"/><selection pane="bottomRight" activeCell="${topo}" sqref="${topo}"/>`
+        : `<pane ySplit="${H}" topLeftCell="A${r0}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A${r0}" sqref="A${r0}"/>`;
+      const cols = `<cols>${A.cols.map((c, j) => `<col min="${j + 1}" max="${j + 1}" width="${c.w || 14}" customWidth="1"/>`).join('')}</cols>`;
+      const ref = `A${H}:${colLet(nc)}${rN}`;
+      files[`xl/worksheets/sheet${n}.xml`] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${colLet(nc)}${rN}"/><sheetViews><sheetView ${i === 0 ? 'tabSelected="1" ' : ''}showGridLines="0" zoomScale="100" workbookViewId="0">${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rows}</sheetData><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><tableParts count="1"><tablePart r:id="rId1"/></tableParts></worksheet>`;
+      let tn = 'tab' + String(A.nome).normalize('NFD').replace(/[^A-Za-z0-9]/g, ''), k = 2; while (nomesTab.has(tn)) tn = tn + k++; nomesTab.add(tn);
+      files[`xl/tables/table${n}.xml`] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="${n}" name="${tn}" displayName="${tn}" ref="${ref}" totalsRowShown="0"><autoFilter ref="${ref}"/><tableColumns count="${nc}">${cab.map((t, j) => `<tableColumn id="${j + 1}" name="${xe(t)}"/>`).join('')}</tableColumns><tableStyleInfo name="TableStyleMedium2" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>`;
+      files[`xl/worksheets/_rels/sheet${n}.xml.rels`] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table${n}.xml"/></Relationships>`;
+    });
+    const nomes = abas.map(A => String(A.nome).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31));
+    const N = abas.length;
+    files['xl/workbook.xml'] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView xWindow="0" yWindow="0" windowWidth="28800" windowHeight="15000" activeTab="0"/></bookViews><sheets>${nomes.map((x, i) => `<sheet name="${xe(x)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets><definedNames>${nomes.map((x, i) => `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">'${xe(x.replace(/'/g, "''"))}'!$4:$4</definedName>`).join('')}</definedNames><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`;
+    files['xl/_rels/workbook.xml.rels'] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${nomes.map((x, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${N + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId${N + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>`;
+    files['xl/styles.xml'] = estilos();
+    files['xl/sharedStrings.xml'] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${sst.length}" uniqueCount="${sst.length}">${sst.map(t => `<si><t xml:space="preserve">${xe(t)}</t></si>`).join('')}</sst>`;
+    files['_rels/.rels'] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
+    files['[Content_Types].xml'] = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${abas.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/tables/table${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>`;
+    const out = {}; for (const [k, v] of Object.entries(files)) out[k] = enc.encode(v);
+    return fflate.zipSync(out);
+  }
+
+  const REL = { criar };
+  if (isNode) module.exports = REL; else root.RPC_RELXLSX = REL;
+})(this);
+</script>
 <script>/* Sistema Planilha de Custos — painel de contratos (só leitura).
    Recebe a lista de arquivos de uma pasta (ex.: SLDST), reconhece as pastas de contrato pelo nome
    ("25 10045 - TRABISERV", "22SR008 - SURICATE"), acha as planilhas de custos de cada TA e escolhe a mais
@@ -6050,7 +6167,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.27';
+  const VERSAO = '0.9.28';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -7326,6 +7443,7 @@ ${FIM}`;
   const curto = v => { const a = Math.abs(v), s = v < 0 ? '−' : ''; if (a >= 1e6) return `${s}${(a / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: a >= 1e7 ? 1 : 2 })} mi`; if (a >= 1e3) return `${s}${Math.round(a / 1e3).toLocaleString('pt-BR')} mil`; return s + Math.round(a).toLocaleString('pt-BR'); };
   const sinal = v => (v > 0 ? '+' : v < 0 ? '−' : '') + brl(Math.abs(v));
   // cores por motivo da mudança (ordem fixa da paleta categórica; "contratos novos" e "outros" em cinza)
+  const COR_SERV = ['#2f6fdf', '#0f9d74', '#e0861a', '#8a5cd6', '#d1495b', '#5f8a9e'];
   const COR_CAT = { repac: '#257de0', prorrogacao: '#f47230', revisao: '#00b894', insumos: '#f2a600', postos: '#ee7fac', jornada: '#008a17', creche: '#6a4ce2', inicial: '#5f6b78', outros: '#9aa3ad' };
   const NIVEL_PN = { urgente: ['Urgente', '!', 'pn-urg'], atencao: ['Atenção', '▲', 'pn-at'], info: ['Informação', 'i', 'pn-inf'] };
 
@@ -7392,6 +7510,7 @@ ${FIM}`;
       $('#rsOrd').addEventListener('change', e => { S.pn.rsOrd = e.target.value; mostrarPainel(); });
       $$('[data-rs-mais]').forEach(b => b.addEventListener('click', () => { ab[b.dataset.rsMais] = !ab[b.dataset.rsMais]; mostrarPainel(); }));
       $$('[data-rs-cg]').forEach(b => b.addEventListener('click', () => { const m = S.pn.rsCg || (S.pn.rsCg = {}); m[b.dataset.rsCg] = !m[b.dataset.rsCg]; mostrarPainel(); }));
+      $('#rsXlsx').addEventListener('click', () => baixarContratos(vis));
       $('#rsTudo').addEventListener('click', () => { const abrir = !vis.every(c => ab[c.pasta]); vis.forEach(c => { ab[c.pasta] = abrir; }); mostrarPainel(); });
     });
     const pctF = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
@@ -7457,10 +7576,18 @@ ${FIM}`;
               const cab = `<div class="rs-cg-cab ${cls}"><small>Tipos de posto${!comValor && cg.length >= 6 ? ' <span class="muted">(os 6 com mais postos)</span>' : ''}</small>${comValor ? '' : '<span></span>'}<small class="n">postos</small>${comEmp ? '<small class="n">empreg.</small>' : ''}${comValor ? `<small class="n" title="Média: o valor pode variar por município e jornada">por posto</small>${comEmp ? '<small class="n" title="Valor do mês dividido pelo número de empregados">por empreg.</small>' : ''}<small class="n">total/mês</small>` : ''}</div>`;
               if (!cg.length) return cab + '<div class="muted small">não informado</div>';
               const dica = x => `${x.nome}: ${x.n ?? '—'} posto(s)` + (comEmp ? `, ${fmtN(nEmp(x))} empregado(s)` : '') + (x.valor != null ? ` · R$ ${x.n ? brl(x.valor / x.n) : '—'} por posto (média)` + (comEmp && nEmp(x) ? ` · R$ ${brl(x.valor / nEmp(x))} por empregado` : '') + ` · R$ ${brl(x.valor)} por mês (${(x.valor / totV * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% do contrato)` : '');
-              return cab + `<ul class="rs-cargos ${cls}">${vis.map(x => `<li title="${esc(dica(x))}"><span class="rs-cg-n"><span>${esc(x.nome)}</span>${comValor ? `<i class="rs-cg-l" style="width:${((x.n || 0) / totCg * 100).toFixed(1)}%"></i>` : ''}</span>${comValor ? '' : `<span class="rs-cg-b"><i style="width:${((x.n || 0) / totCg * 100).toFixed(1)}%"></i></span>`}<b>${x.n ?? '—'}</b>${comEmp ? `<b class="rs-cg-e${nEmp(x) !== x.n ? ' dif' : ''}">${fmtN(nEmp(x))}</b>` : ''}${comValor ? `<span class="rs-cg-u">${x.valor != null && x.n ? brl(x.valor / x.n) : '—'}</span>${comEmp ? `<span class="rs-cg-u">${x.valor != null && nEmp(x) ? brl(x.valor / nEmp(x)) : '—'}</span>` : ''}<span class="rs-cg-v">${x.valor != null ? curto(x.valor) : '—'}</span>` : ''}</li>`).join('')}</ul>`
+              return cab + `<ul class="rs-cargos ${cls}">${vis.map(x => `<li title="${esc(dica(x))}"><span class="rs-cg-n"><span>${esc(x.nome)}</span>${comValor ? `<i class="rs-cg-l" style="width:${((x.n || 0) / totCg * 100).toFixed(1)}%"></i>` : ''}</span>${comValor ? '' : `<span class="rs-cg-b"><i style="width:${((x.n || 0) / totCg * 100).toFixed(1)}%"></i></span>`}<b>${x.n ?? '—'}</b>${comEmp ? `<b class="rs-cg-e${nEmp(x) !== x.n ? ' dif' : ''}">${fmtN(nEmp(x))}</b>` : ''}${comValor ? `<span class="rs-cg-u">${x.valor != null && x.n ? brl(x.valor / x.n) : '—'}</span>${comEmp ? `<span class="rs-cg-u">${x.valor != null && nEmp(x) ? brl(x.valor / nEmp(x)) : '—'}</span>` : ''}<span class="rs-cg-v">${x.valor != null ? brl(x.valor) : '—'}</span>` : ''}</li>`).join('')}</ul>`
                 + (comValor ? `<div class="rs-cg-nota">Valores em R$ por mês${comEmp ? '. Há postos com mais de um empregado' : ''}. O valor por posto é uma média quando varia por município ou jornada.</div>` : '')
                 + (cg.length > MAXC ? `<button class="rs-mais" data-rs-cg="${esc(c.pasta)}">${abC ? 'Mostrar só os principais' : `Ver todos os ${cg.length} tipos de posto`}</button>` : '');
             })()}</div>
+            ${(() => {
+              // tipos de serviço: valor de cada um no mês e participação no contrato
+              const sv = (l.servicos || []).filter(x => x.tipo && (x.valor || x.postos)).sort((a, b) => b.valor - a.valor); if (!sv.length) return '';
+              const tot = sv.reduce((a, x) => a + (x.valor || 0), 0) || 1, cor = k => COR_SERV[k % COR_SERV.length], pc = x => (x.valor / tot * 100);
+              return `<div class="rs-bloco rs-sv"><div class="rs-sv-cab"><small>Tipos de serviço</small><small class="n">postos</small><small class="n">%</small><small class="n">total/mês</small></div>
+                <div class="rs-sv-barra" role="img" aria-label="Participação de cada tipo de serviço no valor mensal">${sv.map((x, k) => `<i style="width:${pc(x).toFixed(2)}%;background:${cor(k)}" title="${esc(x.tipo)}: ${pc(x).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%"></i>`).join('')}</div>
+                <ul class="rs-sv-l">${sv.map((x, k) => `<li title="${esc(x.tipo)}: ${x.postos} posto(s) · R$ ${brl(x.valor)} por mês · R$ ${brl(x.valor * 12)} por ano"><span class="rs-sv-n"><i style="background:${cor(k)}"></i><span>${esc(x.tipo)}</span></span><b>${x.postos ?? '—'}</b><span class="rs-cg-u">${pc(x).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%</span><span class="rs-cg-v">${brl(x.valor)}</span></li>`).join('')}</ul></div>`;
+            })()}
           </div></div>
           <div class="rs-dir"><small class="rs-sub">Termos aditivos e vigência de cada um</small>
             <ol class="rs-tl">
@@ -7477,6 +7604,7 @@ ${FIM}`;
     return `<div class="rs-tiles"><div><small>Contratos</small><b>${vis.length}</b></div><div><small>Valor mensal</small><b>R$ ${brl(soma('valorMensal'))}</b></div><div><small>Postos</small><b>${soma('postos').toLocaleString('pt-BR')}</b></div><div><small>Empregados</small><b>${soma('empregados').toLocaleString('pt-BR')}</b></div></div>
       <div class="rs-barra"><input type="text" id="rsFiltro" placeholder="Buscar por empresa, contrato, objeto, tipo de posto ou CNPJ" value="${esc(S.pn.rsFiltro || '')}">
         <label class="small muted">Ordenar por <select id="rsOrd">${[['valor', 'maior valor mensal'], ['vigencia', 'vigência mais próxima do fim'], ['empresa', 'empresa'], ['contrato', 'número do contrato']].map(([k, n]) => `<option value="${k}"${ord === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+        <button class="btn sec" id="rsXlsx" title="Contratos filtrados, com abas por serviço, por tipo de posto e histórico de TAs">Baixar em Excel</button>
         <button class="btn sec" id="rsTudo">${vis.length && vis.every(c => ab[c.pasta]) ? 'Recolher históricos' : 'Expandir históricos'}</button></div>
       ${vis.map(cartao).join('') || '<p class="muted">Nenhum contrato encontrado.</p>'}
       <p class="muted small">Valores, postos e tipos de posto do último TA oficial de cada contrato. A vigência do contrato é estimada em 12 meses a partir do contrato inicial ou da última prorrogação quando a planilha não informa o fim. Clique no número do contrato para ver a ficha completa.</p>`;
@@ -7529,7 +7657,7 @@ ${FIM}`;
     const tot = vis.reduce((s, c) => s + (c.ultimo && +c.ultimo.valorMensal || 0), 0);
     setTimeout(() => { const f = $('#pnFiltro'); if (!f) return; f.addEventListener('input', e => { S.pn.filtro = e.target.value; const p = e.target.selectionStart; mostrarPainel(); const g = $('#pnFiltro'); g.focus(); g.setSelectionRange(p, p); });
       $('#pnCsv').addEventListener('click', () => baixarContratos(vis)); });
-    return `<div class="card"><div class="row"><div><input type="text" id="pnFiltro" placeholder="Filtrar por empresa, objeto, contrato, município, CCT ou CNPJ" value="${esc(S.pn.filtro || '')}"></div><div class="bar" style="margin:0"><button class="btn sec" id="pnCsv">Baixar planilha (Excel)</button></div></div>
+    return `<div class="card"><div class="row"><div><input type="text" id="pnFiltro" placeholder="Filtrar por empresa, objeto, contrato, município, CCT ou CNPJ" value="${esc(S.pn.filtro || '')}"></div><div class="bar" style="margin:0"><button class="btn sec" id="pnCsv">Baixar em Excel</button></div></div>
       <div class="scroll" style="max-height:none"><table><thead><tr><th>Contrato</th><th>Empresa</th><th>Último TA</th><th>Vigência</th><th class="n">Valor mensal</th><th class="n">Postos / empregados</th><th>CCTs (data-base)</th><th>RAT × FAP</th><th>PIS / COFINS</th></tr></thead><tbody>
       ${vis.map(c => { const l = c.ultimo, mun = lista(l && l.municipios), cc = lista(l && l.ccts); return `<tr>
         <td title="${esc(c.pasta)}" style="white-space:nowrap"><b>${linkFicha(c)}</b>${l && l.link ? `<div class="small"><a href="${esc(l.link)}" target="_blank" rel="noopener">Abrir no Drive</a></div>` : ''}</td>
@@ -7544,10 +7672,51 @@ ${FIM}`;
       </tbody><tfoot><tr><td colspan="4">${vis.length} contrato(s)</td><td class="n">${tot ? brl(tot) : ''}</td><td colspan="4"></td></tr></tfoot></table></div>
       <p class="muted small">Clique no número do contrato para ver a ficha com a evolução. "Drive" abre a planilha original só para quem já tem acesso à pasta.</p></div>`;
   }
-  function baixarContratos(vis) {
-    const COLS = [['numero', 'Contrato'], ['pasta', 'Pasta'], ['empresa', 'Empresa'], ['cnpj', 'CNPJ'], ['objeto', 'Objeto (tipos de serviço)'], ['cargos', 'Principais cargos'], ['ta', 'Último TA'], ['arquivo', 'Arquivo'], ['motivo', 'Motivo do último pedido'], ['proad', 'PROAD'], ['vigencia', 'Vigência'], ['fimVig', 'Fim da vigência (estimado)'], ['valorMensal', 'Valor mensal (R$)'], ['valorAnual', 'Valor anual (R$)'],
-      ['codigos', 'Códigos de posto'], ['postos', 'Postos'], ['empregados', 'Empregados'], ['custoEmp', 'Valor mensal por empregado (R$)'], ['municipios', 'Municípios'], ['ccts', 'CCTs'], ['dataBase', 'Data-base mais antiga'], ['rat', 'RAT'], ['fap', 'FAP'], ['pis', 'PIS'], ['cofins', 'COFINS'], ['rascunhos', 'Em elaboração (xx TA)']];
-    baixar(new TextEncoder().encode(window.RPC_PAINEL.csv(vis.map(c => ({ ...(c.ultimo || {}), numero: c.numero, pasta: c.pasta, empresa: c.empresa, ta: rotTA(c.ultimo), rascunhos: c.rascunhos.length, custoEmp: c.custoEmp && Math.round(c.custoEmp * 100) / 100, fimVig: c.vigencia ? dBR(c.vigencia.fim) : '' })), COLS)), `Painel de contratos ${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv');
+  // Excel formatado do painel: contratos, resumo por serviço, serviços e postos por contrato, histórico de TAs
+  const cnpjF = v => { const d = String(v ?? '').replace(/\D/g, ''); return d ? d.padStart(14, '0').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : ''; };
+  const dataOu = v => v instanceof Date ? v : (typeof v === 'number' ? new Date(v) : null);
+  function baixarContratos(vis, nomeArq) {
+    const D = S.pn.dados, hoje = D.hoje, NC = D.NOME_CAT || {}, emp = c => titulo(c.empresa), hojeBR = dBR(new Date());
+    const sub = `Base do Painel de Contratos · ${vis.length} contrato(s) · gerado em ${hojeBR}. Valores do último TA oficial de cada contrato. Use as setas do cabeçalho para filtrar e ordenar; a linha de totais soma só o que está filtrado.`;
+    const cont = vis.map(c => {
+      const l = c.ultimo || {}, v = c.vigencia, fim = v && dataOu(v.fim), ini = v && dataOu(v.desde);
+      const gIni = c.hist.find(h => h.taN === 0), vIni = gIni && gIni.valorMensal;
+      return [c.numero, emp(c), cnpjF(l.cnpj), l.objeto || '', rotTA(l), NC[l.cat] || '', l.motivo || '', l.proad || '', l.vigencia || '', ini, fim, fim ? Math.round((fim - hoje) / 864e5) : null,
+        l.valorMensal, l.valorAnual, l.postos, l.empregados, c.custoEmp, vIni && l.valorMensal != null && gIni !== l ? (l.valorMensal - vIni) / vIni : null,
+        l.municipios || '', l.ccts || '', l.dataBase || '', l.rat, l.fap, l.pis, l.cofins, c.rascunhos.length || null, l.arquivo || ''];
+    });
+    const porServ = new Map(), serv = [], postos = [], hist = [];
+    vis.forEach(c => {
+      const l = c.ultimo || {}, sv = (l.servicos || []).filter(x => x.tipo), totS = sv.reduce((a, x) => a + (x.valor || 0), 0);
+      sv.forEach(x => {
+        serv.push([c.numero, emp(c), x.tipo, x.postos, x.valor, x.valor * 12, totS ? x.valor / totS : null]);
+        const k = norm(x.tipo), g = porServ.get(k) || { tipo: x.tipo, contratos: 0, postos: 0, valor: 0 }; g.contratos++; g.postos += x.postos || 0; g.valor += x.valor || 0; porServ.set(k, g);
+      });
+      const cg = cargosDe(l), totC = cg.reduce((a, x) => a + (x.valor || 0), 0);
+      cg.forEach(x => { const ne = x.emp != null ? x.emp : x.n; postos.push([c.numero, emp(c), x.nome, x.n, ne, x.valor != null && x.n ? x.valor / x.n : null, x.valor != null && ne ? x.valor / ne : null, x.valor, totC && x.valor != null ? x.valor / totC : null]); });
+      c.hist.forEach(h => hist.push([c.numero, emp(c), String(h.ta || ''), h.parte != null ? +h.parte : null, NC[h.cat] || '', h.motivo || '', h.proad || '', h.vigencia || '', h.vig && dataOu(h.vig.ini), h.valorMensal, h.postos, h.empregados, h.arquivo || '']));
+    });
+    const totServ = [...porServ.values()].reduce((a, x) => a + x.valor, 0);
+    const resumo = [...porServ.values()].sort((a, b) => b.valor - a.valor).map(x => [x.tipo, x.contratos, x.postos, x.valor, x.valor * 12, totServ ? x.valor / totServ : null]);
+    const abas = [
+      { nome: 'Contratos', titulo: 'Painel de Contratos – contratos', sub, fixas: 2, altCab: 44, cols: [
+        { t: 'Contrato', w: 12 }, { t: 'Empresa', w: 34 }, { t: 'CNPJ', w: 19 }, { t: 'Tipos de serviço', w: 34 }, { t: 'Último TA', w: 13 }, { t: 'Tipo do último TA', w: 18 }, { t: 'Motivo do último pedido', w: 46 }, { t: 'PROAD', w: 12 },
+        { t: 'Vigência do último TA', w: 22 }, { t: 'Início da vigência do contrato', w: 13, f: 'data' }, { t: 'Fim da vigência (estimado)', w: 13, f: 'data' }, { t: 'Dias para o fim', w: 9, f: 'int' },
+        { t: 'Valor mensal (R$)', w: 17, f: 'brl', soma: true }, { t: 'Valor anual (R$)', w: 18, f: 'brl', soma: true }, { t: 'Postos', w: 9, f: 'int', soma: true }, { t: 'Empregados', w: 11, f: 'int', soma: true },
+        { t: 'Valor mensal por empregado (R$)', w: 15, f: 'brl' }, { t: 'Variação desde o contrato inicial', w: 12, f: 'pct1' }, { t: 'Municípios', w: 40 }, { t: 'CCTs', w: 32 }, { t: 'Data-base mais antiga', w: 12 },
+        { t: 'RAT', w: 8, f: 'pct' }, { t: 'FAP', w: 8, f: 'dec' }, { t: 'PIS', w: 8, f: 'pct' }, { t: 'COFINS', w: 9, f: 'pct' }, { t: 'Planilhas em elaboração', w: 11, f: 'int' }, { t: 'Arquivo do último TA', w: 50 }], linhas: cont },
+      { nome: 'Resumo por serviço', titulo: 'Painel de Contratos – resumo por tipo de serviço', sub: `Soma do último TA de cada contrato (${vis.length} contrato(s)), por tipo de serviço. Gerado em ${hojeBR}.`, cols: [
+        { t: 'Tipo de serviço', w: 34 }, { t: 'Contratos', w: 11, f: 'int' }, { t: 'Postos', w: 10, f: 'int', soma: true }, { t: 'Valor mensal (R$)', w: 19, f: 'brl', soma: true }, { t: 'Valor anual (R$)', w: 20, f: 'brl', soma: true }, { t: '% do valor mensal', w: 12, f: 'pct1' }], linhas: resumo },
+      { nome: 'Serviços por contrato', titulo: 'Painel de Contratos – tipos de serviço de cada contrato', sub: 'Valor mensal de cada tipo de serviço no último TA. % do contrato: participação no valor mensal do contrato.', fixas: 2, cols: [
+        { t: 'Contrato', w: 12 }, { t: 'Empresa', w: 34 }, { t: 'Tipo de serviço', w: 30 }, { t: 'Postos', w: 10, f: 'int', soma: true }, { t: 'Valor mensal (R$)', w: 18, f: 'brl', soma: true }, { t: 'Valor anual (R$)', w: 19, f: 'brl', soma: true }, { t: '% do contrato', w: 11, f: 'pct1' }], linhas: serv },
+      { nome: 'Postos por contrato', titulo: 'Painel de Contratos – tipos de posto de cada contrato', sub: 'Valor por posto é a média quando o valor varia por município ou jornada. Há postos com mais de um empregado.', fixas: 3, cols: [
+        { t: 'Contrato', w: 12 }, { t: 'Empresa', w: 32 }, { t: 'Tipo de posto', w: 34 }, { t: 'Postos', w: 9, f: 'int', soma: true }, { t: 'Empregados', w: 11, f: 'int', soma: true }, { t: 'Valor por posto (R$, média)', w: 15, f: 'brl' }, { t: 'Valor por empregado (R$)', w: 15, f: 'brl' },
+        { t: 'Valor mensal (R$)', w: 17, f: 'brl', soma: true }, { t: '% do contrato', w: 11, f: 'pct1' }], linhas: postos },
+      { nome: 'Histórico de TAs', titulo: 'Painel de Contratos – histórico de termos aditivos', sub: 'Todas as planilhas oficiais lidas nas pastas de cada contrato (um TA pode ter várias partes, uma por período de vigência).', fixas: 3, cols: [
+        { t: 'Contrato', w: 12 }, { t: 'Empresa', w: 30 }, { t: 'TA', w: 14 }, { t: 'Parte', w: 7, f: 'int' }, { t: 'Tipo', w: 18 }, { t: 'Motivo', w: 56 }, { t: 'PROAD', w: 12 }, { t: 'Vigência', w: 24 }, { t: 'Início da vigência', w: 12, f: 'data' },
+        { t: 'Valor mensal (R$)', w: 17, f: 'brl' }, { t: 'Postos', w: 9, f: 'int' }, { t: 'Empregados', w: 11, f: 'int' }, { t: 'Arquivo', w: 60 }], linhas: hist },
+    ];
+    baixar(window.RPC_RELXLSX.criar(abas), nomeArq || `Painel de contratos ${new Date().toISOString().slice(0, 10)}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   }
 
   // ------------------------------------------------------------ alertas
@@ -7586,7 +7755,7 @@ ${FIM}`;
     let ant = null;
     const tr = c.hist.map(h => { const v = h.valorMensal; const d = v != null && ant != null ? v - ant : null; if (v != null) ant = v;
       return `<tr><td style="white-space:nowrap">${esc(rotTA(h))}</td><td><span class="pn-cat" style="--c:${COR_CAT[h.cat]}"></span>${esc(D.NOME_CAT[h.cat] === 'Contratos novos' ? 'Contrato inicial' : D.NOME_CAT[h.cat])}</td><td class="small">${esc(h.motivo || h.pastaTA || '')}<div class="muted small">${esc(h.arquivo || '')}</div></td><td class="small">${esc(h.vigencia || (h.vig.ini ? dBR(h.vig.ini) + ' (pelo nome do arquivo)' : '—'))}</td><td class="n">${v != null ? brl(v) : '—'}</td><td class="n">${d == null ? '' : `<span class="delta ${d >= 0 ? 'up' : 'down'}">${sinal(d)}</span>`}</td><td class="n">${h.postos ?? '—'}</td></tr>`; }).join('');
-    setTimeout(() => { const b = $('#pnHCsv'); if (b) b.addEventListener('click', () => baixar(new TextEncoder().encode(window.RPC_PAINEL.csv(c.hist.map(h => ({ ...h, ta: rotTA(h), motivoCat: D.NOME_CAT[h.cat] })), [['ta', 'TA'], ['motivoCat', 'Tipo'], ['arquivo', 'Arquivo'], ['motivo', 'Motivo'], ['proad', 'PROAD'], ['vigencia', 'Vigência'], ['valorMensal', 'Valor mensal (R$)'], ['postos', 'Postos'], ['empregados', 'Empregados']])), `Histórico ${String(c.numero).replace(/\//g, '-')} ${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv'));
+    setTimeout(() => { const b = $('#pnHCsv'); if (b) b.addEventListener('click', () => baixarContratos([c], `Contrato ${String(c.numero).replace(/\//g, '-')} ${new Date().toISOString().slice(0, 10)}.xlsx`));
       const v = $('#pnVolta'); if (v) v.addEventListener('click', () => { S.pn.aba = S.pn.volta || 'geral'; mostrarPainel(); });
       const u = $('#pnUsar'); if (u) u.addEventListener('click', () => { S.esc = { filtro: '', pasta: c.pasta, id: null }; passo(1); montarOps(); }); });
     return `<div class="card"><div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap"><button class="btn sec" id="pnVolta">← Voltar</button><h2 style="margin:0;flex:1">${esc(c.numero)} · ${esc(c.empresa)}</h2><button class="btn" id="pnUsar" title="Escolher as operações; no passo 2 este contrato já vem selecionado">Usar nas operações</button></div><div class="muted small" style="margin-top:4px">${esc(c.pasta)}${l.cnpj ? ' · CNPJ ' + esc(window.RPC_ANALISE.cnpj(l.cnpj)) : ''}</div>
@@ -7601,7 +7770,7 @@ ${FIM}`;
       <div class="card"><h2>Histórico de TAs</h2><div class="scroll"><table><thead><tr><th>TA</th><th>Tipo</th><th>Motivo / arquivo</th><th>Vigência</th><th class="n">Valor mensal</th><th class="n">Variação</th><th class="n">Postos</th></tr></thead><tbody>${tr}</tbody></table></div>
         ${c.rascunhos.length ? `<div class="note warn small">Em elaboração (não entram no histórico): ${c.rascunhos.map(h => esc(h.arquivo)).join('; ')}</div>` : ''}
         ${c.fora.length ? `<div class="note info small">Arquivos Excel que não são planilha de custos (ficaram de fora): ${c.fora.map(h => esc(h.arquivo)).join('; ')}</div>` : ''}
-        <div class="bar" style="justify-content:flex-start"><button class="btn sec" id="pnHCsv">Baixar histórico (Excel)</button></div></div>`;
+        <div class="bar" style="justify-content:flex-start"><button class="btn sec" id="pnHCsv">Baixar em Excel</button></div></div>`;
   }
 
   // ------------------------------------------------------------ gráficos (SVG)
