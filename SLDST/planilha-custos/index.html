@@ -586,7 +586,7 @@
       return { ...t, range: R, rows, colRef: (cn, r) => colLet(R.c1 + t.cols.indexOf(cn)) + r };
     }
     // Acrescenta uma aba simples (texto e números) ao final da pasta.
-    addSheet(name, matrix, widths) {
+    addSheet(name, matrix, widths, alturas) {
       const used = this.sheets.map(s => +(/sheet(\d+)\.xml$/.exec(s.path) || [0, 0])[1]);
       let n = Math.max(0, ...used) + 1; while (this.pkg.has(`xl/worksheets/sheet${n}.xml`)) n++;
       const path = `xl/worksheets/sheet${n}.xml`;
@@ -597,7 +597,8 @@
           const ref = colLet(j + 1) + (i + 1);
           return typeof v === 'number' ? `<c r="${ref}"><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEnc(v)}</t></is></c>`;
         }).join('');
-        rows += `<row r="${i + 1}">${cells}</row>`;
+        const ht = alturas && alturas[i + 1];
+        rows += `<row r="${i + 1}"${ht ? ` ht="${ht}" customHeight="1"` : ''}>${cells}</row>`;
       });
       const cols = widths ? '<cols>' + widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>' : '';
       this.pkg.setText(path, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${cols}<sheetData>${rows}</sheetData></worksheet>`);
@@ -4929,6 +4930,26 @@ ${FIM}`;
     return { erros, avisos, prev: estimar(A, dados) };
   }
 
+  // estilos já existentes na própria planilha (Totalizadora e Módulo 6), para a aba nova ter a mesma cara
+  function estilosDe(A) {
+    const S = {}, T = A.T, M6 = A.M6;
+    const st = (sh, a) => { const c = sh && sh.get(a); return c && c.s != null && c.s !== '0' ? c.s : undefined; };
+    if (M6 && M6.col && M6.col.ci) S.pct = st(M6.sheet, L(M6.col.ci) + (M6.hdr + 1));
+    if (!T || !T.cMes) return S;
+    const sh = T.sheet, cM = T.cMes;
+    let hr = 0, cP = 0;
+    for (let r = 1; r <= 30 && !hr; r++) for (let c = 1; c <= 16; c++) if (norm(sh.value(L(c) + r)) === 'posto de trabalho') { hr = r; cP = c; break; }
+    S.titulo = st(sh, 'B2');
+    if (!hr) return S;
+    const r1 = hr + 1;
+    S.cab = st(sh, L(cP) + hr); S.cabNum = st(sh, L(cM) + hr) || S.cab;
+    S.cod = st(sh, L(Math.max(1, cP - 3)) + r1); S.tipo = st(sh, L(Math.max(1, cP - 2)) + r1); S.posto = st(sh, L(cP) + r1);
+    S.int = st(sh, L(cP + 2) + r1); S.din = st(sh, L(cM) + r1);
+    for (let r = r1; r <= r1 + 400 && !S.totRot; r++) for (let c = 1; c <= cP; c++) if (norm(sh.value(L(c) + r)) === 'total') { S.totRot = st(sh, L(c) + r); S.totInt = st(sh, L(cM - 1) + r); S.totDin = st(sh, L(cM) + r); break; }
+    S.subRot = st(sh, L(T.colRot) + T.row); S.subDin = st(sh, L(cM) + T.row); S.subInt = st(sh, L(cM - 1) + T.row);
+    return S;
+  }
+
   function aplicar(wb, m, dados) {
     const C = dados.creche || {}, log = [], A = analisar(wb, m), M6 = A.M6;
     const v = +C.valor || VALOR_REF, pct = C.percentual != null && C.percentual !== '' ? +C.percentual : PERCENTUAL;
@@ -4956,7 +4977,7 @@ ${FIM}`;
     if (ded > 0) linhas.push(['', ded >= est0.bruto
       ? `4. A convenção coletiva aplicável aos postos de trabalho do contrato prevê benefício congênere (${descCong}) em valor igual ou superior ao apurado (${fmtR(est0.bruto)} − ${fmtR(ded)}): não há complementação a incluir.`
       : `4. Tendo em vista que a convenção coletiva aplicável aos postos de trabalho do contrato prevê benefício congênere em valor inferior (${descCong}), foi efetuada a complementação da diferença, conforme art. 3º, § 1º, da IN SEGES/MGI nº 147/2026. Cálculo: ${fmtR(est0.bruto)} (Reembolso-Creche) − ${fmtR(ded)} (${descCong}) = ${fmtR(Math.max(0, est0.bruto - ded))}.`]);
-    const ws = wb.addSheet(nome, linhas, [2, 8, 20, 20, 40, 12, 14, 12, 14, 16, 10, 12, 10, 12, 14, 12, 12, 12, 10, 12, 16, 16]);
+    const ws = wb.addSheet(nome, linhas, [2, 8, 20, 20, 40, 12, 14, 12, 14, 16, 10, 12, 10, 12, 14, 12, 12, 12, 10, 12, 16, 16], { [r0 - 2]: 60 });
     const m6 = (c, r) => `INDEX('${M6.sheet.name}'!$${L(c)}$${M6.hdr + 1}:$${L(c)}$${M6.ultima},MATCH($B${r},'${M6.sheet.name}'!$${L(M6.col.cod)}$${M6.hdr + 1}:$${L(M6.col.cod)}$${M6.ultima},0))`;
     const pisRef = M6.pctPis ? `'${M6.sheet.name}'!${M6.pctPis.ref}` : '0', cofRef = M6.pctCof ? `'${M6.sheet.name}'!${M6.pctCof.ref}` : '0';
     ws.setFormula('Q' + (r0 - 1), pisRef); ws.setFormula('R' + (r0 - 1), cofRef);
@@ -4987,6 +5008,19 @@ ${FIM}`;
       ws.setFormula('V' + (rA + 1), `-(${partes.join('+')})`);
       ws.setFormula('V' + rLiq, `MAX(0,V${rA}+V${rA + 1})`);
     }
+    // formatação: estilos da própria planilha (cabeçalho, linhas e totais da Totalizadora; percentuais do Módulo 6)
+    const S = estilosDe(A), pinta = (a, s) => { if (s == null) return; const x = ws.get(a); if (x && (x.f || x.fa)) ws.setFormula(a, ws.formula(a) || x.f, s); else ws.set(a, x ? x.v : null, s); };
+    const colsPct = ['H', 'K', 'M', 'P', 'S'], colsInt = ['F'];
+    pinta('B2', S.titulo);
+    ws.set('K' + (r0 - 3), 'MÓDULO 06: CUSTOS INDIRETOS, TRIBUTOS E LUCRO', S.titulo);
+    for (let c = 2; c <= 22; c++) pinta(L(c) + (r0 - 2), c <= 5 ? S.cab : S.cabNum);
+    pinta('Q' + (r0 - 1), S.pct); pinta('R' + (r0 - 1), S.pct);
+    for (let r = r0; r <= rL; r++) for (let c = 2; c <= 22; c++) {
+      const k = L(c);
+      pinta(k + r, k === 'B' ? S.cod : k === 'C' || k === 'D' ? S.tipo : k === 'E' ? S.posto : colsInt.includes(k) ? S.int : colsPct.includes(k) ? S.pct : S.din);
+    }
+    for (let c = 2; c <= 22; c++) { const k = L(c); pinta(k + rT, c === 2 ? S.totRot : colsInt.includes(k) ? S.totInt : ['J', 'L', 'N', 'Q', 'R', 'T', 'U', 'V'].includes(k) ? S.totDin : S.totRot); }
+    for (let r = rA; r <= rLiq; r++) { for (let c = 2; c <= 21; c++) pinta(L(c) + r, S.subRot); pinta('V' + r, S.subDin); }
     const est = est0;
     log.push(`Aba "${nome}": ${A.postos.length} posto(s), ${est.linhas.reduce((s, l) => s + l.emp, 0)} empregado(s), R$ ${v.toFixed(2).replace('.', ',')} por dependente × ${(pct * 100).toLocaleString('pt-BR')}% de incidência; custos indiretos, lucro e tributos com os percentuais do Módulo 6 de cada posto.`);
     if (ded > 0) log.push(`Benefício congênere da CCT (${descCong}${est0.deduzidos.length ? ': ' + est0.deduzidos.map(k => k.origem).join('; ') : ''}): ${fmtR(ded)} por mês, descontado do reembolso-creche apurado de ${fmtR(est.bruto)}; complementação de ${fmtR(est.total)}.`);
@@ -5012,14 +5046,24 @@ ${FIM}`;
           log.push(`Totalizadora (${sh.name.trim()}): linha ${rN} incluída com "${rotT}", e o "Total Discriminado" (linha ${rTot}) passou a somá-la.`);
         }
       } else {
+        // modelo da equipe (Rio Minas): "Subtotal Discriminado", quadro do reembolso-creche e "Total Discriminado"
         let livre = true; for (let r = base + 1; r <= base + 6; r++) if (!vazia(r)) livre = false;
         if (!livre) { E.inserirLinhas(wb, [{ aba: sh.name, at: base + 1, n: 6, ini: base, fim: false }]); sh._load(); log.push(`Totalizadora: 6 linhas inseridas abaixo da linha ${base} para o quadro do reembolso-creche.`); }
-        const cPct = cMes - 1, cRot = cMes - 3 > T.colRot ? cMes - 3 : T.colRot + 1;
+        const stl = a => { const c = sh.get(a); return c && c.s != null ? c.s : undefined; };
+        const cPosto = (() => { for (let r = 1; r <= 30; r++) for (let c = 1; c <= 16; c++) if (norm(sh.value(L(c) + r)) === 'posto de trabalho') return c; return T.colRot + 2; })();
+        const modelo = vazia(base - 1) ? (vazia(base - 2) ? base : base - 2) : base - 1, cPct = cMes - 1, rH = base + 3, rV = base + 4, rTot = base + 6;
+        const S = estilosDe(A);
+        // formatação copiada das linhas de cima (mesma planilha)
+        for (const c of [T.colRot, cPosto]) sh.set(L(c) + rH, null, stl(L(c) + modelo));
+        for (const c of [cPct, cMes]) sh.set(L(c) + rH, null, S.cabNum);
+        sh.set(L(cPct) + rV, null, S.pct);
+        for (const c of [cMes, cAno]) sh.set(L(c) + rV, null, stl(L(c) + modelo) || S.din);
+        for (let c = T.colRot; c <= cAno; c++) sh.set(L(c) + rTot, null, stl(L(c) + base));
         sh.set(L(T.colRot) + base, 'Subtotal Discriminado');
-        sh.set(L(cRot) + (base + 3), rotT); sh.set(L(cPct) + (base + 3), '% normativo'); sh.set(L(cMes) + (base + 3), 'Custo Mensal Reembolso-Creche');
-        sh.set(L(cPct) + (base + 4), pct); sh.setFormula(L(cMes) + (base + 4), ref); sh.setFormula(L(cAno) + (base + 4), `${L(cMes)}${base + 4}*12`);
-        sh.set(L(T.colRot) + (base + 6), 'Total Discriminado'); sh.setFormula(L(cMes) + (base + 6), `${L(cMes)}${base}+${L(cMes)}${base + 4}`); sh.setFormula(L(cAno) + (base + 6), `${L(cAno)}${base}+${L(cAno)}${base + 4}`);
-        log.push(`Totalizadora: a linha ${base} passou a "Subtotal Discriminado"; na linha ${base + 4} entrou o custo mensal do reembolso-creche${ded > 0 ? ' (complementação)' : ''} e na ${base + 6} o "Total Discriminado" (postos + benefício).`);
+        sh.set(L(cPosto) + rH, rotT); sh.set(L(cPct) + rH, '% normativo'); sh.set(L(cMes) + rH, 'Custo Mensal Reembolso-Creche');
+        sh.set(L(cPct) + rV, pct); sh.setFormula(L(cMes) + rV, ref); sh.setFormula(L(cAno) + rV, `${L(cMes)}${rV}*12`);
+        sh.set(L(T.colRot) + rTot, 'Total Discriminado'); sh.setFormula(L(cMes) + rTot, `${L(cMes)}${base}+${L(cMes)}${rV}`); sh.setFormula(L(cAno) + rTot, `${L(cAno)}${base}+${L(cAno)}${rV}`);
+        log.push(`Totalizadora: a linha ${base} passou a "Subtotal Discriminado"; na linha ${rV} entrou o custo mensal do reembolso-creche${ded > 0 ? ' (complementação)' : ''} e na ${rTot} o "Total Discriminado" (postos + benefício).`);
       }
     }
     return { log, creche: est };
@@ -6006,7 +6050,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.26';
+  const VERSAO = '0.9.27';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
