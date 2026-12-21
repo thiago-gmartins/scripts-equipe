@@ -6167,7 +6167,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.29';
+  const VERSAO = '0.9.30';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -7511,6 +7511,7 @@ ${FIM}`;
       $$('[data-rs-mais]').forEach(b => b.addEventListener('click', () => { ab[b.dataset.rsMais] = !ab[b.dataset.rsMais]; mostrarPainel(); }));
       $$('[data-rs-cg]').forEach(b => b.addEventListener('click', () => { const m = S.pn.rsCg || (S.pn.rsCg = {}); m[b.dataset.rsCg] = !m[b.dataset.rsCg]; mostrarPainel(); }));
       $('#rsXlsx').addEventListener('click', () => baixarContratos(vis));
+      $('#rsPdf').addEventListener('click', () => imprimirPainel(vis, `Painel de contratos ${new Date().toISOString().slice(0, 10)}`, S.pn.rsFiltro || ''));
       $('#rsTudo').addEventListener('click', () => { const abrir = !vis.every(c => ab[c.pasta]); vis.forEach(c => { ab[c.pasta] = abrir; }); mostrarPainel(); });
     });
     const pctF = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
@@ -7604,6 +7605,7 @@ ${FIM}`;
     return `<div class="rs-tiles"><div><small>Contratos</small><b>${vis.length}</b></div><div><small>Valor mensal</small><b>R$ ${brl(soma('valorMensal'))}</b></div><div><small>Postos</small><b>${soma('postos').toLocaleString('pt-BR')}</b></div><div><small>Empregados</small><b>${soma('empregados').toLocaleString('pt-BR')}</b></div></div>
       <div class="rs-barra"><input type="text" id="rsFiltro" placeholder="Buscar por empresa, contrato, objeto, tipo de posto ou CNPJ" value="${esc(S.pn.rsFiltro || '')}">
         <label class="small muted">Ordenar por <select id="rsOrd">${[['valor', 'maior valor mensal'], ['vigencia', 'vigência mais próxima do fim'], ['empresa', 'empresa'], ['contrato', 'número do contrato']].map(([k, n]) => `<option value="${k}"${ord === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+        <button class="btn sec" id="rsPdf" title="Relatório para imprimir ou salvar em PDF (A4 deitada), com os contratos filtrados">Baixar em PDF</button>
         <button class="btn sec" id="rsXlsx" title="Contratos filtrados, com abas por serviço, por tipo de posto e histórico de TAs">Baixar em Excel</button>
         <button class="btn sec" id="rsTudo">${vis.length && vis.every(c => ab[c.pasta]) ? 'Recolher históricos' : 'Expandir históricos'}</button></div>
       ${vis.map(cartao).join('') || '<p class="muted">Nenhum contrato encontrado.</p>'}
@@ -7719,6 +7721,93 @@ ${FIM}`;
     baixar(window.RPC_RELXLSX.criar(abas), nomeArq || `Painel de contratos ${new Date().toISOString().slice(0, 10)}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   }
 
+  // Relatório do painel em PDF: página própria para impressão (A4 deitada), aberta num quadro oculto; o usuário salva como PDF
+  function htmlRelatorioPainel(vis, nomeDoc, filtroTxt) {
+    const D = S.pn.dados, hoje = D.hoje, NC = { ...(D.NOME_CAT || {}), inicial: 'Contrato inicial' }, agora = new Date();
+    const dias = d => Math.round((d - hoje) / 864e5), pct = v => (v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
+    const soma = k => vis.reduce((s, c) => s + (+c.ultimo[k] || 0), 0), totM = soma('valorMensal');
+    const quando = `${dBR(agora)} às ${String(agora.getHours()).padStart(2, '0')}:${String(agora.getMinutes()).padStart(2, '0')}`;
+    // resumo por tipo de serviço
+    const porServ = new Map(); vis.forEach(c => (c.ultimo.servicos || []).forEach(x => { if (!x.tipo) return; const k = norm(x.tipo), g = porServ.get(k) || { tipo: x.tipo, n: 0, postos: 0, valor: 0 }; g.n++; g.postos += x.postos || 0; g.valor += x.valor || 0; porServ.set(k, g); }));
+    const serv = [...porServ.values()].sort((a, b) => b.valor - a.valor), totS = serv.reduce((a, x) => a + x.valor, 0) || 1, maxS = Math.max(1, ...serv.map(x => x.valor));
+    const corS = new Map(serv.map((x, i) => [norm(x.tipo), COR_SERV[i % COR_SERV.length]]));
+    const vigTxt = c => { const v = c.vigencia; if (!v || !v.fim) return '—'; const n = dias(v.fim); return `${v.desde ? dBR(v.desde) + ' a ' : 'até '}${dBR(v.fim)}${v.estimada ? '*' : ''}`; };
+    const prazo = c => { const v = c.vigencia; if (!v || !v.fim) return ''; const n = dias(v.fim), cls = n < 0 ? 'venc' : n <= 120 ? 'perto' : ''; return `<span class="pz ${cls}">${n < 0 ? 'vencida há ' + (-n) + ' d' : n === 0 ? 'vence hoje' : 'faltam ' + n + ' d'}</span>`; };
+    const varIni = c => { const g = c.hist.find(h => h.taN === 0), l = c.ultimo; return g && g !== l && g.valorMensal && l.valorMensal != null ? (l.valorMensal - g.valorMensal) / g.valorMensal : null; };
+    const varTxt = v => v == null ? '' : `<span class="var ${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '+' : '−'}${pct(Math.abs(v))} desde o contrato inicial</span>`;
+    const resumoServ = serv.length ? `<h2>Valor mensal por tipo de serviço</h2>
+      <table class="t sv"><thead><tr><th>Tipo de serviço</th><th class="n">Contratos</th><th class="n">Postos</th><th class="bar-h">Participação no valor mensal</th><th class="n">%</th><th class="n">Valor mensal (R$)</th><th class="n">Valor anual (R$)</th></tr></thead><tbody>
+      ${serv.map(x => `<tr><td><i class="dot" style="background:${corS.get(norm(x.tipo))}"></i>${esc(x.tipo)}</td><td class="n">${x.n}</td><td class="n">${x.postos.toLocaleString('pt-BR')}</td><td class="bar-h"><span class="bar"><i style="width:${(x.valor / maxS * 100).toFixed(1)}%;background:${corS.get(norm(x.tipo))}"></i></span></td><td class="n">${pct(x.valor / totS)}</td><td class="n b">${brl(x.valor)}</td><td class="n">${brl(x.valor * 12)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td>Total</td><td class="n"></td><td class="n">${serv.reduce((a, x) => a + x.postos, 0).toLocaleString('pt-BR')}</td><td></td><td class="n">100%</td><td class="n b">${brl(totS)}</td><td class="n">${brl(totS * 12)}</td></tr></tfoot></table>` : '';
+    const tabCont = `<h2>Contratos</h2>
+      <table class="t ct-l"><thead><tr><th>Contrato</th><th>Empresa</th><th>Tipos de serviço</th><th>Último TA</th><th>Vigência do contrato</th><th class="n">Postos</th><th class="n">Empreg.</th><th class="n">Valor mensal (R$)</th><th class="n">Var. desde o inicial</th></tr></thead><tbody>
+      ${vis.map(c => { const l = c.ultimo, v = varIni(c); return `<tr><td class="nw b">${esc(c.numero)}</td><td>${esc(titulo(c.empresa))}</td><td class="sm">${esc(l.objeto || '—')}</td><td class="nw">${esc(rotTA(l))}<div class="sm mu">${esc(NC[l.cat] || '')}</div></td><td class="nw">${vigTxt(c)}<div>${prazo(c)}</div></td><td class="n">${l.postos ?? '—'}</td><td class="n">${l.empregados ?? '—'}</td><td class="n b">${l.valorMensal != null ? brl(l.valorMensal) : '—'}</td><td class="n">${v == null ? '—' : (v >= 0 ? '+' : '−') + pct(Math.abs(v))}</td></tr>`; }).join('')}</tbody>
+      <tfoot><tr><td colspan="5">Total (${vis.length} contrato${vis.length > 1 ? 's' : ''})</td><td class="n">${soma('postos').toLocaleString('pt-BR')}</td><td class="n">${soma('empregados').toLocaleString('pt-BR')}</td><td class="n b">${brl(totM)}</td><td></td></tr></tfoot></table>`;
+    const um = vis.length === 1;
+    const bloco = c => {
+      const l = c.ultimo, cg = cargosDe(l).filter(x => x.n || x.valor), sv = (l.servicos || []).filter(x => x.tipo && (x.valor || x.postos)).sort((a, b) => b.valor - a.valor);
+      const tS = sv.reduce((a, x) => a + (x.valor || 0), 0) || 1, comEmp = cg.some(x => x.emp != null && Math.abs(x.emp - (x.n || 0)) > 0.001), nE = x => x.emp != null ? x.emp : x.n;
+      const tas = c.hist.slice().sort((a, b) => (b.taN - a.taN) || ((+b.sub || 0) - (+a.sub || 0))).slice(0, 4);
+      return `<section class="ct"><header><div class="id"><div><span class="num">${esc(c.numero)}</span><span class="emp">${esc(titulo(c.empresa))}</span></div>
+          <div class="chips">${lista(l.objeto).map(o => `<span class="chip">${esc(o)}</span>`).join('')}${l.cnpj ? `<span class="mu sm">CNPJ ${esc(String(l.cnpj).replace(/\D/g, '').padStart(14, '0').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5'))}</span>` : ''}</div></div>
+          <div class="vl"><small>Valor mensal · ${esc(rotTA(l))}</small><b>R$ ${l.valorMensal != null ? brl(l.valorMensal) : '—'}</b>${varTxt(varIni(c))}</div></header>
+        <div class="kp"><div><small>Postos</small><b>${l.postos ?? '—'}</b></div><div><small>Empregados</small><b>${l.empregados ?? '—'}</b></div><div><small>Valor anual</small><b>R$ ${l.valorAnual != null ? brl(l.valorAnual) : '—'}</b></div><div class="vg"><small>Vigência do contrato${c.vigencia && c.vigencia.estimada ? ' (estimada)' : ''}</small><b>${vigTxt(c).replace('*', '')}</b>${prazo(c)}</div></div>
+        <div class="cols"><div>
+          ${sv.length ? `<h4>Tipos de serviço</h4><table class="t mini"><thead><tr><th>Serviço</th><th class="n">Postos</th><th class="bar-h"></th><th class="n">%</th><th class="n">Total/mês (R$)</th></tr></thead><tbody>${sv.map(x => `<tr><td><i class="dot" style="background:${corS.get(norm(x.tipo)) || '#2f6fdf'}"></i>${esc(x.tipo)}</td><td class="n">${x.postos}</td><td class="bar-h"><span class="bar"><i style="width:${(x.valor / tS * 100).toFixed(1)}%;background:${corS.get(norm(x.tipo)) || '#2f6fdf'}"></i></span></td><td class="n">${pct(x.valor / tS)}</td><td class="n b">${brl(x.valor)}</td></tr>`).join('')}</tbody></table>` : ''}
+          ${cg.length ? `<h4>Tipos de posto</h4><table class="t mini"><thead><tr><th>Posto</th><th class="n">Postos</th>${comEmp ? '<th class="n">Empreg.</th>' : ''}<th class="n">Por posto</th>${comEmp ? '<th class="n">Por empreg.</th>' : ''}<th class="n">Total/mês (R$)</th></tr></thead><tbody>${cg.slice(0, 10).map(x => `<tr><td>${esc(x.nome)}</td><td class="n">${x.n ?? '—'}</td>${comEmp ? `<td class="n">${nE(x) ?? '—'}</td>` : ''}<td class="n">${x.valor != null && x.n ? brl(x.valor / x.n) : '—'}</td>${comEmp ? `<td class="n">${x.valor != null && nE(x) ? brl(x.valor / nE(x)) : '—'}</td>` : ''}<td class="n b">${x.valor != null ? brl(x.valor) : '—'}</td></tr>`).join('')}</tbody></table>${cg.length > 10 ? `<div class="sm mu">+ ${cg.length - 10} tipo(s) de posto no Excel do painel.</div>` : ''}` : ''}
+        </div><div>
+          <h4>Termos aditivos mais recentes</h4><table class="t mini ta"><thead><tr><th>TA</th><th>Motivo</th><th class="n">Valor mensal (R$)</th></tr></thead><tbody>${tas.map(h => `<tr><td class="nw"><i class="dot" style="background:${COR_CAT[h.cat] || COR_CAT.outros}"></i><b>${esc(rotTA(h))}</b> ${NC[h.cat] && norm(NC[h.cat]) !== norm(rotTA(h)) ? `<span class="sm" style="color:${COR_CAT[h.cat] || COR_CAT.outros}">${esc(NC[h.cat])}</span>` : ''}<div class="sm mu">${esc(h.vigencia || (h.vig && h.vig.ini ? 'a partir de ' + dBR(h.vig.ini) : '—'))}</div></td><td class="sm">${h.motivo ? esc(String(h.motivo).replace(/\s+/g, ' ').slice(0, 100)) + (String(h.motivo).replace(/\s+/g, ' ').length > 100 ? '…' : '') : esc(NC[h.cat] || '—')}</td><td class="n">${h.valorMensal != null ? brl(h.valorMensal) : '—'}</td></tr>`).join('')}</tbody></table>
+          ${c.hist.length > tas.length ? `<div class="sm mu">+ ${c.hist.length - tas.length} planilha(s) anteriores ${um ? 'no histórico completo abaixo' : 'no histórico completo (Excel do painel ou PDF da ficha do contrato)'}.</div>` : ''}
+        </div></div></section>`;
+    };
+    return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(nomeDoc)}</title><style>
+      @page { size: A4 landscape; margin: 11mm 11mm 13mm; @bottom-left { content: "Painel de Contratos · SELD/SLDST · TRT-3 · gerado em ${quando}"; font: 7.5pt "Segoe UI", system-ui, sans-serif; color: #66717d; } @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 7.5pt "Segoe UI", system-ui, sans-serif; color: #66717d; } }
+      * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      body { margin: 0; font: 8.6pt/1.35 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; color: #1f2933; }
+      .capa { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #2f6fb5; padding-bottom: 6px; margin-bottom: 10px; }
+      .capa h1 { margin: 0; font-size: 17pt; color: #1f3a5f; letter-spacing: -.2px; } .capa .sub { color: #66717d; font-size: 8.5pt; margin-top: 2px; } .capa .dt { text-align: right; color: #66717d; font-size: 8pt; }
+      .tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 0 0 12px; } .tiles div { background: #f3f6fa; border: 1px solid #e3e8ef; border-radius: 6px; padding: 6px 10px; } .tiles small { display: block; color: #66717d; font-size: 7.5pt; } .tiles b { font-size: 13pt; color: #1f3a5f; font-variant-numeric: tabular-nums; }
+      h2 { font-size: 11pt; color: #1f3a5f; margin: 12px 0 5px; break-after: avoid; } h4 { font-size: 8pt; color: #1f3a5f; margin: 5px 0 2px; text-transform: uppercase; letter-spacing: .3px; break-after: avoid; }
+      table.t { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; } .t th { background: #2f6fb5; color: #fff; font-weight: 600; text-align: left; padding: 4px 6px; font-size: 7.8pt; vertical-align: bottom; } .t td { padding: 3.5px 6px; border-bottom: 1px solid #e6eaf0; vertical-align: top; }
+      .t tbody tr:nth-child(even) td { background: #f7f9fc; } .t tfoot td { font-weight: 700; color: #1f3a5f; background: #eaf1fa; border-top: 1.5px solid #2f6fb5; border-bottom: 0; padding: 4px 6px; }
+      .t thead { display: table-header-group; } .t tr { break-inside: avoid; } .n { text-align: right !important; white-space: nowrap; } .b { font-weight: 650; } .nw { white-space: nowrap; } .sm { font-size: 7.6pt; } .mu { color: #66717d; }
+      .bar-h { width: 24%; } .bar { display: block; height: 7px; background: #edf1f6; border-radius: 4px; overflow: hidden; margin-top: 3px; } .bar i { display: block; height: 100%; border-radius: 4px; }
+      .dot { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 5px; vertical-align: 1px; }
+      .pz { display: inline-block; font-size: 7.3pt; color: #2e7d4f; } .pz.perto { color: #b36200; font-weight: 600; } .pz.venc { color: #b3261e; font-weight: 600; }
+      .var { display: block; font-size: 7.6pt; color: #2f6fb5; } .var.down { color: #b3261e; }
+      .ct-l td:nth-child(2) { max-width: 190px; } .ct-l td:nth-child(3) { max-width: 170px; }
+      .quebra { break-before: page; }
+      .ct { border: 1px solid #dfe5ec; border-radius: 7px; padding: 7px 10px 8px; margin: 0 0 8px; break-inside: avoid; }
+      .ct header { display: flex; justify-content: space-between; gap: 14px; align-items: flex-start; border-bottom: 1px solid #e6eaf0; padding-bottom: 5px; }
+      .ct .num { background: #eaf1fa; color: #2f6fb5; font-weight: 700; border-radius: 4px; padding: 1px 6px; margin-right: 7px; font-size: 9pt; } .ct .emp { font-weight: 700; font-size: 10.5pt; }
+      .chips { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; } .chip { border: 1px solid #cfd8e3; border-radius: 9px; padding: 0 7px; font-size: 7.4pt; color: #1f3a5f; }
+      .ct .vl { text-align: right; white-space: nowrap; } .ct .vl small { display: block; color: #66717d; font-size: 7.4pt; } .ct .vl b { font-size: 13pt; color: #1f2933; }
+      .kp { display: grid; grid-template-columns: 1fr 1fr 1.4fr 2.4fr; gap: 6px; margin: 5px 0 1px; } .kp div { background: #f5f7fa; border-radius: 5px; padding: 3px 8px; } .kp small { display: block; color: #66717d; font-size: 7.2pt; } .kp b { font-size: 9.5pt; font-variant-numeric: tabular-nums; } .kp .vg .pz { margin-left: 6px; }
+      .cols { display: grid; grid-template-columns: 0.92fr 1.08fr; gap: 12px; } .t.mini th { font-size: 7.3pt; padding: 3px 5px; background: #4a7fbe; } .t.mini td { padding: 2px 5px; font-size: 7.6pt; line-height: 1.28; } .t.mini .bar-h { width: 22%; }
+      .ta td:nth-child(2) { color: #3a4550; }
+      .nota { color: #66717d; font-size: 7.4pt; margin-top: 6px; } .hist td:nth-child(4) { width: 50%; } .hist td.vg { width: 14%; }
+    </style></head><body>
+      <div class="capa"><div><h1>${um ? 'Contrato ' + esc(vis[0].numero) + ' — ' + esc(titulo(vis[0].empresa)) : 'Painel de Contratos'}</h1><div class="sub">SELD/SLDST · TRT-3 · valores do último termo aditivo oficial${um ? '' : ' de cada contrato'}${filtroTxt ? ' · filtro: “' + esc(filtroTxt) + '”' : ''}</div></div><div class="dt">Gerado em ${quando}${D.ultimaExecucao && D.ultimaExecucao.data ? '<br>Base atualizada em ' + esc(D.ultimaExecucao.data) : ''}</div></div>
+      ${um ? '' : `<div class="tiles"><div><small>Contratos</small><b>${vis.length}</b></div><div><small>Valor mensal</small><b>R$ ${brl(totM)}</b></div><div><small>Valor anual</small><b>R$ ${brl(soma('valorAnual'))}</b></div><div><small>Postos</small><b>${soma('postos').toLocaleString('pt-BR')}</b></div><div><small>Empregados</small><b>${soma('empregados').toLocaleString('pt-BR')}</b></div></div>
+      ${resumoServ}${tabCont}<div class="nota">* Vigência estimada em 12 meses a partir do contrato inicial ou da última prorrogação, quando a planilha não informa o fim. Prazo: verde acima de 120 dias, laranja até 120 dias, vermelho vencida.</div>
+      <h2>Detalhe por contrato</h2>`}
+      ${vis.map(bloco).join('')}
+      ${um ? (() => { const c = vis[0], hs = c.hist.slice().sort((a, b) => (b.taN - a.taN) || ((+b.sub || 0) - (+a.sub || 0))); return `<h2>Histórico completo de termos aditivos</h2>
+        <table class="t hist"><thead><tr><th>TA</th><th>Tipo</th><th>Vigência</th><th>Motivo</th><th class="n">PROAD</th><th class="n">Postos</th><th class="n">Empreg.</th><th class="n">Valor mensal (R$)</th></tr></thead><tbody>
+        ${hs.map(h => `<tr><td class="nw b"><i class="dot" style="background:${COR_CAT[h.cat] || COR_CAT.outros}"></i>${esc(rotTA(h))}</td><td class="nw sm">${esc(NC[h.cat] || '')}</td><td class="sm vg">${esc(h.vigencia || (h.vig && h.vig.ini ? 'a partir de ' + dBR(h.vig.ini) : '—'))}</td><td class="sm">${esc(String(h.motivo || '—').replace(/\s+/g, ' '))}</td><td class="n sm">${esc(h.proad || '—')}</td><td class="n">${h.postos ?? '—'}</td><td class="n">${h.empregados ?? '—'}</td><td class="n b">${h.valorMensal != null ? brl(h.valorMensal) : '—'}</td></tr>`).join('')}</tbody></table>`; })() : ''}
+    </body></html>`;
+  }
+  function imprimirPainel(vis, nomeDoc, filtroTxt) {
+    const old = document.getElementById('pnPdfFrame'); if (old) old.remove();
+    const f = document.createElement('iframe'); f.id = 'pnPdfFrame'; f.setAttribute('aria-hidden', 'true');
+    f.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none';
+    document.body.appendChild(f);
+    const doc = f.contentDocument; doc.open(); doc.write(htmlRelatorioPainel(vis, nomeDoc, filtroTxt)); doc.close();
+    const titOrig = document.title; document.title = nomeDoc;   // nome sugerido do PDF
+    const ir = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } finally { setTimeout(() => { document.title = titOrig; }, 1500); } };
+    (doc.fonts && doc.fonts.ready ? doc.fonts.ready : Promise.resolve()).then(() => setTimeout(ir, 150));
+  }
+
   // ------------------------------------------------------------ alertas
   function telaAlertas() {
     const D = S.pn.dados, grupos = ['urgente', 'atencao', 'info'].map(n => [n, D.alertas.filter(a => a.nivel === n)]).filter(([, l]) => l.length);
@@ -7756,6 +7845,7 @@ ${FIM}`;
     const tr = c.hist.map(h => { const v = h.valorMensal; const d = v != null && ant != null ? v - ant : null; if (v != null) ant = v;
       return `<tr><td style="white-space:nowrap">${esc(rotTA(h))}</td><td><span class="pn-cat" style="--c:${COR_CAT[h.cat]}"></span>${esc(D.NOME_CAT[h.cat] === 'Contratos novos' ? 'Contrato inicial' : D.NOME_CAT[h.cat])}</td><td class="small">${esc(h.motivo || h.pastaTA || '')}<div class="muted small">${esc(h.arquivo || '')}</div></td><td class="small">${esc(h.vigencia || (h.vig.ini ? dBR(h.vig.ini) + ' (pelo nome do arquivo)' : '—'))}</td><td class="n">${v != null ? brl(v) : '—'}</td><td class="n">${d == null ? '' : `<span class="delta ${d >= 0 ? 'up' : 'down'}">${sinal(d)}</span>`}</td><td class="n">${h.postos ?? '—'}</td></tr>`; }).join('');
     setTimeout(() => { const b = $('#pnHCsv'); if (b) b.addEventListener('click', () => baixarContratos([c], `Contrato ${String(c.numero).replace(/\//g, '-')} ${new Date().toISOString().slice(0, 10)}.xlsx`));
+      const bp = $('#pnHPdf'); if (bp) bp.addEventListener('click', () => imprimirPainel([c], `Contrato ${String(c.numero).replace(/\//g, '-')} ${new Date().toISOString().slice(0, 10)}`));
       const v = $('#pnVolta'); if (v) v.addEventListener('click', () => { S.pn.aba = S.pn.volta || 'geral'; mostrarPainel(); });
       const u = $('#pnUsar'); if (u) u.addEventListener('click', () => { S.esc = { filtro: '', pasta: c.pasta, id: null }; passo(1); montarOps(); }); });
     return `<div class="card"><div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap"><button class="btn sec" id="pnVolta">← Voltar</button><h2 style="margin:0;flex:1">${esc(c.numero)} · ${esc(c.empresa)}</h2><button class="btn" id="pnUsar" title="Escolher as operações; no passo 2 este contrato já vem selecionado">Usar nas operações</button></div><div class="muted small" style="margin-top:4px">${esc(c.pasta)}${l.cnpj ? ' · CNPJ ' + esc(window.RPC_ANALISE.cnpj(l.cnpj)) : ''}</div>
@@ -7770,7 +7860,7 @@ ${FIM}`;
       <div class="card"><h2>Histórico de TAs</h2><div class="scroll"><table><thead><tr><th>TA</th><th>Tipo</th><th>Motivo / arquivo</th><th>Vigência</th><th class="n">Valor mensal</th><th class="n">Variação</th><th class="n">Postos</th></tr></thead><tbody>${tr}</tbody></table></div>
         ${c.rascunhos.length ? `<div class="note warn small">Em elaboração (não entram no histórico): ${c.rascunhos.map(h => esc(h.arquivo)).join('; ')}</div>` : ''}
         ${c.fora.length ? `<div class="note info small">Arquivos Excel que não são planilha de custos (ficaram de fora): ${c.fora.map(h => esc(h.arquivo)).join('; ')}</div>` : ''}
-        <div class="bar" style="justify-content:flex-start"><button class="btn sec" id="pnHCsv">Baixar em Excel</button></div></div>`;
+        <div class="bar" style="justify-content:flex-start"><button class="btn sec" id="pnHCsv">Baixar em Excel</button><button class="btn sec" id="pnHPdf">Baixar em PDF</button></div></div>`;
   }
 
   // ------------------------------------------------------------ gráficos (SVG)
