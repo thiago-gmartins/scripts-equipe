@@ -192,6 +192,7 @@
   .rs-tl-mais { padding-bottom: 12px; } .rs-tl-mais .rs-dot { width: 6px; height: 6px; left: 4px; top: 9px; border: 0; background: #c2c9d1; } .rs-tl-mais .rs-mais { padding: 0; }
   .rs-atual { background: var(--blue-soft); color: var(--blue); margin-left: 0; } .rs-previsto { background: #eef0f3; color: var(--muted); margin-left: 0; }
   .rs-mais { background: none; border: 0; color: var(--blue); font: inherit; font-size: 13px; cursor: pointer; padding: 4px 0; } .rs-mais:hover { text-decoration: underline; } .rs-mais-pe { margin-top: 6px; }
+  .pn-novid { color: #8a5a00; } .pn-novid.ok { color: #1a7f37; }
   @media print { .rs-fixo { position: static !important; } .rs-topo, .rs-kpis, .rs-kpis > div, .rs-vg, .rs-tl-i, .rs-partes > li, .rs-cargos > li, .rs-cg-cab { break-inside: avoid; page-break-inside: avoid; } .rs-topo, .rs-cg-cab { break-after: avoid; page-break-after: avoid; } .rs-esq small, .rs-sub { break-after: avoid; } }
   @media (max-width: 900px) { .rs-corpo { grid-template-columns: 1fr; } .rs-esq { border-right: 0; border-bottom: 1px solid var(--line); } .rs-tiles { grid-template-columns: repeat(2, 1fr); } }
   .esc-prog { margin-top: 10px; } .esc-prog-trilho { height: 8px; border-radius: 4px; background: #e6ebf1; overflow: hidden; position: relative; }
@@ -4792,7 +4793,8 @@ ${FIM}`;
   const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
   const L = c => X.colLet(c);
   const aba = (wb, nome) => wb.sheets.find(s => norm(s.name) === norm(nome));
-  const ABA = 'Reembolso Creche';
+  const ABA = 'PROVISÃO Reembolso-Creche';
+  const ABAS_ANTIGAS = /^(provisao )?reembolso[- ]creche/;
   const VALOR_REF = 526.64, PERCENTUAL = 0.2;   // IN Seges/MGI nº 147/2026, Anexos I e II
 
   // Módulo 6: colunas por cabeçalho
@@ -4828,17 +4830,54 @@ ${FIM}`;
     return null;
   }
 
+  // Totalizadora: "Totalizadora" ou, se não houver, a visível que começa por "Totalizadora" (Imediata antes de Futura)
   function lerTotalizadora(wb) {
-    const sh = aba(wb, 'Totalizadora'); if (!sh) return null; sh._load();
-    // a linha pode estar logo abaixo dos postos (ex.: linha 19 numa planilha com 2 postos)
-    for (let r = 1; r <= 400; r++) for (let c = 1; c <= 6; c++) {
-      const t = norm(sh.value(L(c) + r));
-      if (t === 'total discriminado' || t === 'subtotal discriminado') {
-        const cols = []; for (let cc = c + 1; cc <= 20; cc++) { const x = sh.get(L(cc) + r); const f = x && (x.f || (x.fa ? sh.formula(L(cc) + r) : null)); if (f && (/^SUM\(/i.test(f) || /^\$?[A-Z]{1,3}\$?\d+$/.test(f))) cols.push(cc); }
-        return { sheet: sh, row: r, colRot: c, cols, jaTem: t === 'subtotal discriminado' };
+    const ordem = sh => { const n = norm(sh.name); return n === 'totalizadora' ? 0 : sh.state && sh.state !== 'visible' ? 3 : /futura/.test(n) ? 4 : /imediata/.test(n) ? 1 : 2; };
+    const abasT = wb.sheets.filter(sh => /^totalizadora/.test(norm(sh.name))).sort((x, y) => ordem(x) - ordem(y));
+    for (const sh of abasT) {
+      sh._load();
+      // a linha pode estar logo abaixo dos postos (ex.: linha 19 numa planilha com 2 postos)
+      for (let r = 1; r <= 400; r++) for (let c = 1; c <= 6; c++) {
+        const t = norm(sh.value(L(c) + r));
+        if (t === 'total discriminado' || t === 'subtotal discriminado') {
+          const cols = []; for (let cc = c + 1; cc <= 20; cc++) { const x = sh.get(L(cc) + r); const f = x && (x.f || (x.fa ? sh.formula(L(cc) + r) : null)); if (f && (/^SUM\(/i.test(f) || /^\$?[A-Z]{1,3}\$?\d+$/.test(f))) cols.push(cc); }
+          const T = { sheet: sh, row: r, colRot: c, cols, jaTem: t === 'subtotal discriminado' };
+          if (T.jaTem) for (let rr = r + 1; rr <= r + 40 && !T.rowTotal; rr++) if (norm(sh.value(L(c) + rr)) === 'total discriminado') T.rowTotal = rr;
+          T.cMes = cols[1] != null ? cols[1] : cols[0]; T.cAno = cols[3] != null ? cols[3] : cols[cols.length - 1];
+          return T;
+        }
       }
     }
     return null;
+  }
+
+  // Benefício parecido que a CCT já paga (ex.: "Assistência aos filhos", "Auxílio creche"): o reembolso-creche
+  // entra só pela diferença (complementação, art. 3º, § 1º, da IN Seges/MGI nº 147/2026).
+  const RE_CONG = /assistencia (aos|a|ao) filh|auxilio[- ]?creche|creche|pre[- ]?escolar|auxilio[- ]?(aos |a )?filh/;
+  function congeneres(wb, T, M6, postos) {
+    const out = [];
+    if (T && T.cMes) {
+      const sh = T.sheet, ate = T.rowTotal || T.row + 15;
+      for (let r = T.row + 1; r < ate; r++) {
+        let rot = null; for (let c = 1; c <= 8 && !rot; c++) { const v = sh.value(L(c) + r); if (typeof v === 'string' && RE_CONG.test(norm(v)) && !/reembolso/.test(norm(v))) rot = v.trim(); }
+        if (!rot) continue;
+        const v = num(sh.value(L(T.cMes) + r));
+        if (v) out.push({ id: `T${r}`, desc: rot.replace(/^benef[ií]cios? mensais?\s*-\s*/i, ''), origem: `${sh.name.trim()}, linha ${r}`, ref: `'${sh.name}'!$${L(T.cMes)}$${r}`, valor: v, marcado: true });
+      }
+    }
+    // benefício por empregado no Módulo 2 (ex.: "Outros (Auxílio creche)"), quando tem valor
+    const m2 = aba(wb, 'Módulo2');
+    if (m2 && M6) {
+      m2._load(); let hdr = null, cCod = null;
+      for (let r = 1; r <= 12 && !hdr; r++) for (let c = 1; c <= 30; c++) if (/^cod\.? cargo/.test(norm(m2.value(L(c) + r)))) { hdr = r; cCod = c; }
+      if (hdr) for (let c = 1; c <= 80; c++) {
+        const h = m2.value(L(c) + hdr); if (typeof h !== 'string' || !RE_CONG.test(norm(h)) || /reembolso/.test(norm(h))) continue;
+        const por = {}; let soma = 0;
+        for (let r = hdr + 1; r < hdr + 500; r++) { const cod = num(m2.value(L(cCod) + r)); if (cod == null) continue; const v = num(m2.value(L(c) + r)); if (v) { por[cod] = v; soma += v; } }
+        if (soma > 0) out.push({ id: `M2${L(c)}`, desc: h.trim(), origem: 'Módulo 2 (por empregado)', porPosto: por, marcado: true });
+      }
+    }
+    return out;
   }
 
   function analisar(wb, m) {
@@ -4846,9 +4885,11 @@ ${FIM}`;
     const M6 = lerModulo6(wb), Q = lerQtdEmpregados(wb), T = lerTotalizadora(wb), imediata = lerQtdEmpregados.imediata;
     if (!M6) return { ok: false, motivo: 'Não achei a aba "Módulo6" com o cabeçalho "Cod. Cargo".' };
     const postos = (m.postos || []).map(p => { const q = Q && Q.get(p.cod); const l6 = M6.linhas.find(l => l.cod === p.cod); return { cod: p.cod, posto: p.posto, municipio: p.municipio, tipo: p.tipo, empregados: q && q.valor != null ? q.valor : (p.qtd || 0) * (p.empPorPosto || 1), refQtd: q && q.ref, l6 }; });
-    return { ok: true, M6, T, postos, imediata, existe: !!aba(wb, ABA), empregados: postos.reduce((s, p) => s + (p.empregados || 0), 0) };
+    const existe = wb.sheets.some(sh => ABAS_ANTIGAS.test(norm(sh.name)));
+    return { ok: true, M6, T, postos, imediata, existe, cong: congeneres(wb, T, M6, postos), empregados: postos.reduce((s, p) => s + (p.empregados || 0), 0) };
   }
 
+  const marcado = (C, k) => C.congeneres && C.congeneres[k.id] != null ? !!C.congeneres[k.id] : k.marcado;
   // custo estimado (mesma conta da aba), para mostrar na tela
   function estimar(A, dados) {
     const C = dados.creche || {}, v = +C.valor || VALOR_REF, pct = C.percentual != null && C.percentual !== '' ? +C.percentual : PERCENTUAL;
@@ -4864,8 +4905,15 @@ ${FIM}`;
       prov += J; total += J + U;
       return { cod: p.cod, emp, unit, J, V: J + U };
     });
-    const deducao = Math.max(0, +C.deducao || 0);
-    return { linhas, provisao: prov, bruto: total, deducao, total: Math.max(0, total - deducao), valor: v, percentual: pct };
+    // benefício por empregado do Módulo 2 vira custo mensal com os mesmos custos indiretos, lucro e tributos do posto
+    const comM6 = (p, J) => { const ci = p.l6 ? p.l6.ci || 0 : 0, lu = p.l6 ? p.l6.lucro || 0 : 0, iss = p.l6 ? p.l6.iss || 0 : 0, Lc = r2(J * ci), N = r2((J + Lc) * lu), O = J + Lc + N, P = pis + cof + iss; return J + Lc + N + r2(O / (1 - P) * pis) + r2(O / (1 - P) * cof) + r2(O / (1 - P) * iss); };
+    const sel = (A.cong || []).filter(k => marcado(C, k)).map(k => {
+      if (k.porPosto) { const v = A.postos.reduce((s, p, i) => s + (k.porPosto[p.cod] ? comM6(p, r2(k.porPosto[p.cod] * linhas[i].emp)) : 0), 0); return { ...k, valor: r2(v) }; }
+      return k;
+    });
+    const manual = Math.max(0, +C.deducao || 0);
+    const deducao = r2(sel.reduce((s, k) => s + k.valor, 0) + manual);
+    return { linhas, provisao: prov, bruto: total, deducao, deduzidos: sel, manual, total: Math.max(0, r2(total - deducao)), valor: v, percentual: pct };
   }
 
   function validar(m, dados, wb) {
@@ -4875,7 +4923,7 @@ ${FIM}`;
     if (C.valor !== undefined && C.valor !== '' && !(+C.valor > 0)) erros.push('Reembolso-creche: informe o valor de referência por dependente.');
     if (C.percentual !== undefined && C.percentual !== '' && !(+C.percentual > 0 && +C.percentual <= 1)) erros.push('Reembolso-creche: o percentual de incidência deve ficar entre 0% e 100%.');
     if (A.imediata) avisos.push('O contrato tem postos de implantação imediata e futura: contei só os empregados dos postos imediatos. Se os futuros já foram implantados, ajuste a quantidade por posto.');
-    if (A.existe) avisos.push(`A planilha já tem a aba "${ABA}": o sistema cria outra ao lado e a Totalizadora passa a usar a nova.`);
+    if (A.existe) avisos.push('A planilha já tem uma aba de reembolso-creche: o sistema cria outra ao lado e a Totalizadora passa a usar a nova.');
     if (!A.T) avisos.push('Não achei a linha "Total Discriminado" na Totalizadora: o custo do benefício fica só na aba própria.');
     const semM6 = A.postos.filter(p => !p.l6); if (semM6.length) avisos.push(`${semM6.length} posto(s) sem linha no Módulo 6 (${semM6.slice(0, 5).map(p => p.cod).join(', ')}): ficam sem custos indiretos, lucro e tributos sobre o benefício.`);
     return { erros, avisos, prev: estimar(A, dados) };
@@ -4890,15 +4938,24 @@ ${FIM}`;
     const r0 = linhas.length + 1;
     const ests = estimar(A, dados).linhas;
     A.postos.forEach((p, i) => { const e = ests[i]; linhas.push(['', p.cod, p.tipo || '', p.municipio || '', p.posto || '', e.emp, e.unit, pct]); });
+    const est0 = estimar(A, dados), ded = est0.deducao, fmtR = x => 'R$ ' + x.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const rT = linhas.length + 2;
     linhas.push([], ['', 'TOTAL']);
-    // benefício semelhante que a CCT já paga e está no contrato (ex.: assistência aos filhos): entra deduzido
-    const ded = Math.max(0, +C.deducao || 0);
-    let rLiq = rT;
-    if (ded > 0) { linhas.push(['', '(−) Benefício semelhante já pago no contrato' + (C.deducaoDesc ? ' – ' + C.deducaoDesc : '')], ['', 'Valor total estimado do reembolso-creche']); rLiq = rT + 2; }
-    linhas.push([], ['', 'Parâmetros:'], ['', `1. Beneficiários: trabalhadora ou trabalhador alocado no contrato que tenha filho, enteado ou criança sob guarda judicial com até 5 anos e 11 meses de idade (Decreto nº 12.174/2024, art. 3º, III).`],
-      ['', `2. Valor de referência: R$ ${v.toFixed(2).replace('.', ',')} por dependente (IN Seges/MGI nº 147/2026, Anexo I).`],
-      ['', `3. Percentual de incidência na planilha: ${(pct * 100).toLocaleString('pt-BR')}% (IN Seges/MGI nº 147/2026, Anexo II). O pagamento depende da comprovação mensal do desembolso.`]);
+    // apuração (modelo da equipe): reembolso-creche pela IN, (−) benefício parecido da CCT, complementação
+    const rA = rT + 2, descCong = est0.deduzidos.map(k => k.desc).concat(est0.manual ? [C.deducaoDesc || 'benefício informado'] : []).join(' + ');
+    linhas.push([], ['', 'APURAÇÃO DO REEMBOLSO-CRECHE, CONFORME IN SEGES/MGI Nº 147/2026']);
+    let rLiq = rA;
+    if (ded > 0) {
+      linhas.push(['', `APURAÇÃO DO BENEFÍCIO CONGÊNERE PREVISTO NA CCT DA CATEGORIA (${descCong.toUpperCase()})`],
+        ['', 'VALOR TOTAL ESTIMADO PARA CUSTEIO DO REEMBOLSO-CRECHE, APURADO A PARTIR DA DIFERENÇA ENTRE OS BENEFÍCIOS PARA FINS DE COMPLEMENTAÇÃO (ART. 3º, § 1º, DA IN SEGES/MGI Nº 147/2026)']);
+      rLiq = rA + 2;
+    }
+    linhas.push([], ['', 'Parâmetros utilizados:'], ['', `1. Beneficiários: trabalhadora ou trabalhador alocado à execução do contrato que possua filho, enteado ou criança sob guarda judicial com até 5 (cinco) anos e 11 (onze) meses de idade.`],
+      ['', `2. Valor unitário: R$ ${v.toFixed(2).replace('.', ',')} por dependente, por mês, nos termos do Anexo I da Instrução Normativa SEGES/MGI nº 147, de 2026.`],
+      ['', `3. Percentual de incidência adotado na planilha de custos: ${(pct * 100).toLocaleString('pt-BR')}%, nos termos do art. 6º, § 1º, inciso I, da Instrução Normativa SEGES/MGI nº 147, de 2026. O pagamento depende da comprovação mensal do desembolso.`]);
+    if (ded > 0) linhas.push(['', ded >= est0.bruto
+      ? `4. A convenção coletiva aplicável aos postos de trabalho do contrato prevê benefício congênere (${descCong}) em valor igual ou superior ao apurado (${fmtR(est0.bruto)} − ${fmtR(ded)}): não há complementação a incluir.`
+      : `4. Tendo em vista que a convenção coletiva aplicável aos postos de trabalho do contrato prevê benefício congênere em valor inferior (${descCong}), foi efetuada a complementação da diferença, conforme art. 3º, § 1º, da IN SEGES/MGI nº 147/2026. Cálculo: ${fmtR(est0.bruto)} (Reembolso-Creche) − ${fmtR(ded)} (${descCong}) = ${fmtR(Math.max(0, est0.bruto - ded))}.`]);
     const ws = wb.addSheet(nome, linhas, [2, 8, 20, 20, 40, 12, 14, 12, 14, 16, 10, 12, 10, 12, 14, 12, 12, 12, 10, 12, 16, 16]);
     const m6 = (c, r) => `INDEX('${M6.sheet.name}'!$${L(c)}$${M6.hdr + 1}:$${L(c)}$${M6.ultima},MATCH($B${r},'${M6.sheet.name}'!$${L(M6.col.cod)}$${M6.hdr + 1}:$${L(M6.col.cod)}$${M6.ultima},0))`;
     const pisRef = M6.pctPis ? `'${M6.sheet.name}'!${M6.pctPis.ref}` : '0', cofRef = M6.pctCof ? `'${M6.sheet.name}'!${M6.pctCof.ref}` : '0';
@@ -4923,29 +4980,46 @@ ${FIM}`;
     });
     const rL = r0 + A.postos.length - 1;
     for (const c of ['F', 'J', 'L', 'N', 'Q', 'R', 'T', 'U', 'V']) ws.setFormula(c + rT, `SUM(${c}${r0}:${c}${rL})`);
-    if (ded > 0) { ws.set('V' + (rT + 1), -ded); ws.setFormula('V' + rLiq, `MAX(0,V${rT}+V${rT + 1})`); }
-    const est = estimar(A, dados);
+    ws.setFormula('V' + rA, `V${rT}`);
+    if (ded > 0) {
+      // benefício da Totalizadora: fica ligado à célula (muda junto); do Módulo 2 e o digitado: valor
+      const partes = est0.deduzidos.map(k => k.ref || String(k.valor)).concat(est0.manual ? [String(est0.manual)] : []);
+      ws.setFormula('V' + (rA + 1), `-(${partes.join('+')})`);
+      ws.setFormula('V' + rLiq, `MAX(0,V${rA}+V${rA + 1})`);
+    }
+    const est = est0;
     log.push(`Aba "${nome}": ${A.postos.length} posto(s), ${est.linhas.reduce((s, l) => s + l.emp, 0)} empregado(s), R$ ${v.toFixed(2).replace('.', ',')} por dependente × ${(pct * 100).toLocaleString('pt-BR')}% de incidência; custos indiretos, lucro e tributos com os percentuais do Módulo 6 de cada posto.`);
-    if (ded > 0) log.push(`Dedução do benefício semelhante já pago no contrato${C.deducaoDesc ? ' (' + C.deducaoDesc + ')' : ''}: R$ ${ded.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} por mês, sobre o total apurado de R$ ${est.bruto.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.`);
+    if (ded > 0) log.push(`Benefício congênere da CCT (${descCong}${est0.deduzidos.length ? ': ' + est0.deduzidos.map(k => k.origem).join('; ') : ''}): ${fmtR(ded)} por mês, descontado do reembolso-creche apurado de ${fmtR(est.bruto)}; complementação de ${fmtR(est.total)}.`);
     log.push(`Custo mensal estimado do reembolso-creche: R$ ${est.total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (provisão R$ ${est.provisao.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} + custos indiretos, lucro e tributos).`);
     // Totalizadora: subtotal dos postos, linha do benefício e total do contrato
-    const T = A.T;
+    const T = A.T, rotT = ded > 0 ? `Reembolso Creche - Complementação ${descCong ? 'da ' + descCong + ' (CCT)' : 'do benefício da CCT'}` : 'Reembolso-creche';
     if (T && T.cols.length) {
-      const sh = T.sheet, cMes = T.cols[1] != null ? T.cols[1] : T.cols[0], cAno = T.cols[3] != null ? T.cols[3] : T.cols[T.cols.length - 1];
+      const sh = T.sheet, cMes = T.cMes, cAno = T.cAno, ref = `'${nome}'!$V$${rLiq}`;
       const vazia = r => { for (let c = 1; c <= 16; c++) { const x = sh.get(L(c) + r); if (x && (x.v != null || x.f)) return false; } return true; };
+      const fDe = a => { const x = sh.get(a); return x && (x.f || (x.fa ? sh.formula(a) : null)); };
       let base = T.row;
       if (T.jaTem) {
-        // já tem o quadro: só troca a referência da linha do benefício
-        for (let r = T.row + 1; r <= T.row + 8; r++) for (let c = 1; c <= 16; c++) { const x = sh.get(L(c) + r); if (x && x.f && /Reembolso Creche/i.test(x.f)) { sh.setFormula(L(c) + r, `'${nome}'!V${rLiq}`); log.push(`Totalizadora ${L(c)}${r}: custo do reembolso-creche passou a vir da aba "${nome}".`); } }
+        // já tem o quadro: troca a referência da linha do benefício, se houver; senão, inclui uma linha antes do Total
+        let achou = false;
+        for (let r = T.row + 1; r < (T.rowTotal || T.row + 9); r++) for (let c = 1; c <= 16; c++) { const a = L(c) + r, f = fDe(a); if (f && /Reembolso.?Creche/i.test(f)) { sh.setFormula(a, ref); achou = true; log.push(`Totalizadora ${a} (${sh.name.trim()}): custo do reembolso-creche passou a vir da aba "${nome}".`); } }
+        if (!achou && T.rowTotal) {
+          const rN = T.rowTotal;
+          E.inserirLinhas(wb, [{ aba: sh.name, at: rN, n: 1, ini: rN - 1, fim: false }]); sh._load();
+          const rTot = rN + 1, cRot = cMes - 5 > T.colRot ? cMes - 5 : T.colRot + 2;
+          sh.set(L(T.colRot) + rN, sh.value(L(T.colRot) + (rN - 1)) || null);
+          sh.set(L(cRot) + rN, rotT); sh.setFormula(L(cMes) + rN, ref); sh.setFormula(L(cAno) + rN, `${L(cMes)}${rN}*12`);
+          for (const c of [cMes, cAno]) { const f = fDe(L(c) + rTot); if (f) sh.setFormula(L(c) + rTot, /^SUM\(([^():]+)\)$/i.test(f) ? `SUM(${f.slice(4, -1)}+${L(c)}${rN})` : `${f}+${L(c)}${rN}`); }
+          log.push(`Totalizadora (${sh.name.trim()}): linha ${rN} incluída com "${rotT}", e o "Total Discriminado" (linha ${rTot}) passou a somá-la.`);
+        }
       } else {
         let livre = true; for (let r = base + 1; r <= base + 6; r++) if (!vazia(r)) livre = false;
         if (!livre) { E.inserirLinhas(wb, [{ aba: sh.name, at: base + 1, n: 6, ini: base, fim: false }]); sh._load(); log.push(`Totalizadora: 6 linhas inseridas abaixo da linha ${base} para o quadro do reembolso-creche.`); }
         const cPct = cMes - 1, cRot = cMes - 3 > T.colRot ? cMes - 3 : T.colRot + 1;
         sh.set(L(T.colRot) + base, 'Subtotal Discriminado');
-        sh.set(L(cRot) + (base + 3), 'Reembolso-creche'); sh.set(L(cPct) + (base + 3), '% normativo'); sh.set(L(cMes) + (base + 3), 'Custo Mensal Reembolso-Creche');
-        sh.set(L(cPct) + (base + 4), pct); sh.setFormula(L(cMes) + (base + 4), `'${nome}'!V${rLiq}`); sh.setFormula(L(cAno) + (base + 4), `${L(cMes)}${base + 4}*12`);
+        sh.set(L(cRot) + (base + 3), rotT); sh.set(L(cPct) + (base + 3), '% normativo'); sh.set(L(cMes) + (base + 3), 'Custo Mensal Reembolso-Creche');
+        sh.set(L(cPct) + (base + 4), pct); sh.setFormula(L(cMes) + (base + 4), ref); sh.setFormula(L(cAno) + (base + 4), `${L(cMes)}${base + 4}*12`);
         sh.set(L(T.colRot) + (base + 6), 'Total Discriminado'); sh.setFormula(L(cMes) + (base + 6), `${L(cMes)}${base}+${L(cMes)}${base + 4}`); sh.setFormula(L(cAno) + (base + 6), `${L(cAno)}${base}+${L(cAno)}${base + 4}`);
-        log.push(`Totalizadora: a linha ${base} passou a "Subtotal Discriminado"; na linha ${base + 4} entrou o custo mensal do reembolso-creche e na ${base + 6} o "Total Discriminado" (postos + benefício).`);
+        log.push(`Totalizadora: a linha ${base} passou a "Subtotal Discriminado"; na linha ${base + 4} entrou o custo mensal do reembolso-creche${ded > 0 ? ' (complementação)' : ''} e na ${base + 6} o "Total Discriminado" (postos + benefício).`);
       }
     }
     return { log, creche: est };
@@ -5785,7 +5859,7 @@ ${FIM}`;
       c.serie = serie(c.hist);
       return c;
     }).sort((a, b) => String(a.pasta).localeCompare(String(b.pasta), 'pt-BR', { numeric: true }));
-    return { contratos, total: linhas.length, ultimaExecucao: d.ultimaExecucao || null, email: d.email || null, podeAbrirPlanilhas: !!d.podeAbrirPlanilhas, controles: Array.isArray(d.controles) ? d.controles : null };
+    return { contratos, total: linhas.length, ultimaExecucao: d.ultimaExecucao || null, email: d.email || null, podeAbrirPlanilhas: !!d.podeAbrirPlanilhas, controles: Array.isArray(d.controles) ? d.controles : null, novidades: d.novidades || null };
   }
 
   // linha do tempo do valor mensal: um ponto por data de início; na mesma data vale o TA mais novo.
@@ -5932,7 +6006,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.25';
+  const VERSAO = '0.9.26';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -6234,7 +6308,7 @@ ${FIM}`;
     const mDepois = L.ler(wb);
     const resultado = quadro(mAntes, mCorr, mDepois);
     resultado.aprimoramentos = apr;
-    if (res.creche) resultado.creche = { total: res.creche.total, contrato: mDepois.valorMensal + res.creche.total };
+    if (res.creche) resultado.creche = { total: res.creche.total, bruto: res.creche.bruto, deducao: res.creche.deducao, contrato: mDepois.valorMensal + res.creche.total };
     resultado.errosNovos = calc.errosNovos;
     // planilha de controle de acréscimos e supressões (opcional)
     let controle = null;
@@ -7185,6 +7259,7 @@ ${FIM}`;
       S.pn.dados = window.RPC_ANALISE.analisar(d); st.innerHTML = '';
       DG.ev(`painel: ${d.linhas.length} planilhas, ${S.pn.dados.contratos.length} contratos, ${S.pn.dados.alertas.length} alertas`);
       mostrarPainel();
+      if (d.novidades && d.novidades.atualizando) vigiarNovidades();
     } catch (e) {
       DG.ev('painel: consulta falhou (' + e.message + ')');
       st.innerHTML = `<div class="note bad"><b>Não consegui consultar a base de contratos.</b>${e.message === 'demorou' ? ' O Google demorou a responder; tente de novo em instantes.' : ''}
@@ -7228,11 +7303,17 @@ ${FIM}`;
     const abas = [['resumo', 'Resumo dos contratos'], ['geral', 'Visão geral'], ['contratos', `Contratos (${D.contratos.length})`], ['alertas', `Alertas${nAl ? ` <span class="pn-cont">${nAl}</span>` : ''}`], ['comparativos', 'Comparativos']];
     return `<div class="pn-abas" role="tablist">${abas.map(([k, n]) => `<button role="tab" class="${S.pn.aba === k ? 'on' : ''}" data-aba="${k}">${n}</button>`).join('')}</div>`;
   }
+  function mostrarInfoPainel() {
+    const D = S.pn.dados, info = $('#pnInfo'); if (!D || !info) return;
+    const ue = D.ultimaExecucao, nv = D.novidades;
+    const est = nv && nv.atualizando ? ` · <span class="pn-novid">lendo ${nv.arquivos > 1 ? 'planilhas novas' : 'uma planilha nova'} das pastas… o painel se atualiza sozinho em instantes</span>`
+      : S.pn.recemAtualizado ? ` · <span class="pn-novid ok">atualizado com as planilhas novas às ${esc(S.pn.recemAtualizado)}</span>` : '';
+    info.innerHTML = `${D.tot.contratos} contratos · ${D.total} planilhas de TA${ue ? ` · base atualizada em <b>${esc(ue.data)}</b>${ue.faltam ? ` · atualização em andamento (faltam ${ue.faltam})` : ''}` : ''}${est}`;
+  }
   function mostrarPainel() {
     const D = S.pn.dados; if (!D) return;
     S.pn.aba = S.pn.aba || 'resumo';
-    const ue = D.ultimaExecucao;
-    const info = $('#pnInfo'); if (info) info.innerHTML = `${D.tot.contratos} contratos · ${D.total} planilhas de TA${ue ? ` · base atualizada em <b>${esc(ue.data)}</b>${ue.faltam ? ` · atualização em andamento (faltam ${ue.faltam})` : ''}` : ''}`;
+    mostrarInfoPainel();
     const cab = '';
     const corpo = S.pn.aba === 'resumo' ? telaResumo() : S.pn.aba === 'ficha' ? telaFicha() : S.pn.aba === 'contratos' ? telaContratos() : S.pn.aba === 'alertas' ? telaAlertas() : S.pn.aba === 'comparativos' ? telaComparativos() : telaGeral();
     $('#pnRes').innerHTML = cab + montarAbas() + `<div class="pn-corpo">${corpo}</div>`; $('#pnHist').innerHTML = '';
@@ -7641,7 +7722,33 @@ ${FIM}`;
     if (!PAINEL_API) return null;
     const d = await consultaJsonp(PAINEL_API, 25000);
     if (!d || !d.ok || !Array.isArray(d.linhas)) throw new Error('resposta: ' + (d && d.erro || 'inesperada'));
-    S.pn.dados = window.RPC_ANALISE.analisar(d); return S.pn.dados;
+    S.pn.dados = window.RPC_ANALISE.analisar(d);
+    if (d.novidades && d.novidades.atualizando) vigiarNovidades();
+    return S.pn.dados;
+  }
+  // Planilha nova nas pastas: o robô atualiza em segundo plano (Novidades.gs). Enquanto isso, o site pergunta
+  // o estado a cada 30 s (consulta leve, sem ir ao Drive) e, quando termina, recarrega a base e redesenha.
+  let vigiando = false;
+  async function vigiarNovidades() {
+    if (vigiando || !PAINEL_API) return; vigiando = true;
+    const ini = Date.now();
+    try {
+      while (Date.now() - ini < 12 * 60000) {
+        await new Promise(r => setTimeout(r, 30000));
+        let e; try { e = await consultaJsonp(PAINEL_API + '?acao=estado', 20000); } catch (x) { continue; }
+        if (!e || !e.ok) continue;
+        if (S.pn && S.pn.dados) S.pn.dados.novidades = e.novidades;
+        if (e.novidades && e.novidades.atualizando) { if ($('#pnInfo') && S.pn.dados) mostrarInfoPainel(); continue; }
+        const antes = S.pn.dados;
+        S.pn.dados = null;
+        try { await carregarBase(); } catch (x) { S.pn.dados = antes; break; }
+        S.pn.recemAtualizado = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        DG.ev('painel: base recarregada depois da atualização com planilhas novas');
+        if ($('#pnRes') && $('#pnRes').innerHTML) mostrarPainel();
+        if ($('#escolha') && S.esc) mostrarEscolha();
+        break;
+      }
+    } finally { vigiando = false; }
   }
   function montarEscolha() {
     const el = $('#escolha'); if (!el) return;
@@ -7666,7 +7773,8 @@ ${FIM}`;
     const grupos = c ? opcoesPlanilha(c) : [], todas = grupos.flatMap(g => g[1]);
     const l = c ? (todas.find(x => x.id && x.id === E.id) || c.ultimo) : null; if (l) E.id = l.id;
     const foco = document.activeElement && document.activeElement.id === 'escFiltro' ? document.activeElement.selectionStart : null;
-    el.innerHTML = `<div class="esc">
+    const nv = D.novidades, avNov = nv && nv.atualizando ? '<div class="note info small">Lendo planilha nova das pastas… a lista se atualiza sozinha em instantes.</div>' : '';
+    el.innerHTML = avNov + `<div class="esc">
         <div class="esc-cab"><b>Escolha o contrato</b><span class="muted small">o sistema traz a planilha mais recente direto das pastas</span></div>
         <input type="text" id="escFiltro" placeholder="Buscar por contrato, empresa, objeto ou CNPJ" value="${esc(E.filtro || '')}">
         <div class="esc-lista" role="listbox">${cs.map(x => `<button type="button" class="esc-item ${x === c ? 'on' : ''}" data-esc="${esc(x.pasta)}" role="option" aria-selected="${x === c}">
@@ -8086,14 +8194,18 @@ ${FIM}`;
     const C = D.creche;
     if (!A.ok) { box.innerHTML = `<div class="card opsec"><h2>Reembolso-creche</h2><div class="note bad">${esc(A.motivo)}</div></div>`; return; }
     box.innerHTML = `<div class="card opsec"><h2>Reembolso-creche</h2>
-      <p class="muted small" style="margin-top:0">Estimativa mensal por posto: empregados × valor de referência por dependente × percentual de incidência, mais custos indiretos, lucro e tributos com os percentuais do Módulo 6 de cada posto. O valor dos postos não muda: o benefício entra numa aba "Reembolso Creche" e na Totalizadora, entre o subtotal dos postos e o total do contrato.</p>
+      <p class="muted small" style="margin-top:0">Estimativa mensal por posto: empregados × valor de referência por dependente × percentual de incidência, mais custos indiretos, lucro e tributos com os percentuais do Módulo 6 de cada posto. O valor dos postos não muda: o benefício entra na aba "PROVISÃO Reembolso-Creche" (demonstrativo com a apuração e os parâmetros) e na Totalizadora, antes do total do contrato.</p>
       <div class="row">
         <div><label class="f">Valor de referência por dependente (R$)</label><input type="text" id="crV" value="${n2(C.valor)}"><span class="muted small">IN Seges/MGI nº 147/2026, Anexo I: R$ 526,64</span></div>
         <div><label class="f">Percentual de incidência</label><input type="text" id="crP" value="${p2(C.percentual)}"><span class="muted small">Anexo II: 20%</span></div>
       </div>
+      <h3>Benefício parecido que a CCT já paga</h3>
+      <p class="muted small" style="margin-top:0">Se a CCT já prevê benefício congênere de valor menor (ex.: assistência aos filhos, auxílio-creche), o reembolso-creche entra só pela <b>diferença</b> (complementação, art. 3º, § 1º, da IN Seges/MGI nº 147/2026).</p>
+      ${A.cong.length ? `<div id="crCong">${A.cong.map(k => `<label class="chk" style="display:block;margin:4px 0"><input type="checkbox" data-cong="${esc(k.id)}" ${(C.congeneres && C.congeneres[k.id] != null ? C.congeneres[k.id] : k.marcado) ? 'checked' : ''}> <b>${esc(k.desc)}</b> <span class="muted small">(${esc(k.origem)})</span> · <span data-congv="${esc(k.id)}">${k.valor != null ? 'R$ ' + brl(k.valor) + ' por mês' : ''}</span></label>`).join('')}</div>`
+        : '<div class="note info small">Não achei na planilha benefício parecido da CCT (procurei na Totalizadora e no Módulo 2 por "assistência aos filhos", "auxílio-creche" e semelhantes). Se houver, informe abaixo.</div>'}
       <div class="row">
-        <div><label class="f">(−) Benefício semelhante já pago no contrato (R$/mês)</label><input type="text" id="crD" value="${C.deducao ? n2(C.deducao) : ''}" placeholder="0,00"><span class="muted small">Ex.: assistência aos filhos da CCT que já está na Totalizadora. Sai do total do reembolso-creche.</span></div>
-        <div><label class="f">Descrição da dedução</label><input type="text" id="crDd" value="${esc(C.deducaoDesc || '')}" placeholder="ex.: assistência aos filhos (CCT)"></div>
+        <div><label class="f">${A.cong.length ? 'Outro' : ''} benefício parecido da CCT (R$/mês, opcional)</label><input type="text" id="crD" value="${C.deducao ? n2(C.deducao) : ''}" placeholder="0,00"><span class="muted small">Valor mensal do contrato, já com custos indiretos, lucro e tributos.</span></div>
+        <div><label class="f">Nome do benefício</label><input type="text" id="crDd" value="${esc(C.deducaoDesc || '')}" placeholder="ex.: assistência aos filhos"></div>
       </div>
       <details><summary class="small">Ajustar por posto (empregados ou benefício semelhante já pago pela CCT)</summary>
         <p class="muted small">Se a CCT já paga benefício parecido, informe o valor por dependente: a estimativa usa só a diferença até o valor de referência.</p>
@@ -8101,21 +8213,23 @@ ${FIM}`;
         ${A.postos.map(p => `<tr><td>${p.cod}</td><td>${esc(p.posto)}</td><td>${esc(p.municipio)}</td><td class="n"><input type="text" data-cre="${p.cod}" value="${C.empregados[p.cod] ?? ''}" placeholder="${p.empregados}" style="width:60px"></td><td class="n"><input type="text" data-sem="${p.cod}" value="${C.semelhante[p.cod] ? n2(C.semelhante[p.cod]) : ''}" placeholder="0,00" style="width:80px"></td><td class="n" data-crv="${p.cod}"></td></tr>`).join('')}
         </tbody></table></div></details>
       <div id="crTot" style="margin-top:8px"></div>
-      ${A.existe ? '<div class="note warn small">A planilha já tem a aba "Reembolso Creche": o sistema cria outra ao lado e a Totalizadora passa a usar a nova.</div>' : ''}
+      ${A.existe ? '<div class="note warn small">A planilha já tem uma aba de reembolso-creche: o sistema cria outra ao lado e a Totalizadora passa a usar a nova.</div>' : ''}
     </div>`;
     const atual = () => {
       const e = CR.estimar(A, D);
       e.linhas.forEach(l => { const c = $(`[data-crv="${l.cod}"]`, box); if (c) c.textContent = l.emp ? 'R$ ' + brl(l.V) : '—'; });
-      $('#crTot', box).innerHTML = `<div class="note info">${e.linhas.reduce((a, l) => a + l.emp, 0)} empregado(s) · provisão R$ ${brl(e.provisao)} · ${e.deducao ? `apurado R$ ${brl(e.bruto)} − benefício semelhante R$ ${brl(e.deducao)} · ` : ''}<b>custo mensal estimado R$ ${brl(e.total)}</b> (com custos indiretos, lucro e tributos)</div>` + (A.imediata ? '<div class="note warn small">O contrato tem postos de implantação imediata e futura: contei só os empregados dos postos imediatos. Se os futuros já foram implantados, ajuste a quantidade em "Ajustar por posto".</div>' : '');
+      e.deduzidos.forEach(k => { const c = $(`[data-congv="${k.id}"]`, box); if (c) c.textContent = 'R$ ' + brl(k.valor) + ' por mês'; });
+      $('#crTot', box).innerHTML = `<div class="note info">${e.linhas.reduce((a, l) => a + l.emp, 0)} empregado(s) · provisão R$ ${brl(e.provisao)} · ${e.deducao ? `reembolso-creche apurado R$ ${brl(e.bruto)} − benefício da CCT R$ ${brl(e.deducao)} = <b>complementação de R$ ${brl(e.total)} por mês</b>${e.total === 0 ? ' (o benefício da CCT já cobre: nada a incluir)' : ''}` : `<b>custo mensal estimado R$ ${brl(e.total)}</b>`} (com custos indiretos, lucro e tributos)</div>` + (A.imediata ? '<div class="note warn small">O contrato tem postos de implantação imediata e futura: contei só os empregados dos postos imediatos. Se os futuros já foram implantados, ajuste a quantidade em "Ajustar por posto".</div>' : '');
     };
     const ler = () => {
       C.valor = numBR($('#crV', box).value); C.percentual = pctBR($('#crP', box).value);
       C.deducao = $('#crD', box).value.trim() === '' ? 0 : numBR($('#crD', box).value); C.deducaoDesc = $('#crDd', box).value.trim();
+      C.congeneres = {}; $$('[data-cong]', box).forEach(i => { C.congeneres[i.dataset.cong] = i.checked; });
       C.empregados = {}; $$('[data-cre]', box).forEach(i => { if (i.value.trim() !== '') C.empregados[i.dataset.cre] = numBR(i.value); });
       C.semelhante = {}; $$('[data-sem]', box).forEach(i => { if (i.value.trim() !== '') C.semelhante[i.dataset.sem] = numBR(i.value); });
       atual(); agendarMulti();
     };
-    box.addEventListener('input', ler); atual();
+    box.addEventListener('input', ler); box.addEventListener('change', ler); atual();
   }
 
   // ---- reajuste de insumos
@@ -8419,7 +8533,7 @@ ${FIM}`;
     $('#exato').innerHTML = `
       <div class="note ok"><b>Valores calculados pelo sistema</b> com as fórmulas da própria planilha (mesma conta do Excel):
         valor mensal${R.creche ? ' dos postos' : ''} R$ ${brl(R.mensalAntes)}${temCorr ? ` → R$ ${brl(R.mensalCorr)} com as correções de fórmula` : ''} → <b>R$ ${brl(R.mensalDepois)}</b> (${dif >= 0 ? '+' : '−'} R$ ${brl(Math.abs(dif))} por mês).</div>
-      ${R.creche ? `<div class="note info">Postos: R$ ${brl(R.mensalDepois)} + reembolso-creche estimado R$ ${brl(R.creche.total)} = <b>total do contrato R$ ${brl(R.creche.contrato)}</b> por mês (linha "Total Discriminado" da Totalizadora).</div>` : ''}
+      ${R.creche ? `<div class="note info">Postos: R$ ${brl(R.mensalDepois)} + reembolso-creche${R.creche.deducao ? ' (complementação do benefício da CCT)' : ' estimado'} R$ ${brl(R.creche.total)} = <b>total do contrato R$ ${brl(R.creche.contrato)}</b> por mês.${R.creche.deducao ? ` Apurado R$ ${brl(R.creche.bruto)} − benefício da CCT R$ ${brl(R.creche.deducao)}.` : ''}</div>` : ''}
       ${(() => {
         // alerta: posto que perdeu mais de 20% do valor sem mudar de quantidade quase sempre é preenchimento errado
         const caiu = R.linhas.filter(l => !l.novo && l.valorPostoAntes > 0 && l.valorPostoDepois != null && l.valorPostoDepois < l.valorPostoAntes * 0.8);
