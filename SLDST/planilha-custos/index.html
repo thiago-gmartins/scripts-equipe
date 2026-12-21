@@ -198,7 +198,7 @@
   .rs-atual { background: var(--blue-soft); color: var(--blue); margin-left: 0; } .rs-previsto { background: #eef0f3; color: var(--muted); margin-left: 0; }
   .rs-mais { background: none; border: 0; color: var(--blue); font: inherit; font-size: 13px; cursor: pointer; padding: 4px 0; } .rs-mais:hover { text-decoration: underline; } .rs-mais-pe { margin-top: 6px; }
   .pn-novid { color: #8a5a00; } .pn-novid.ok { color: #1a7f37; }
-  @media print { .rs-fixo { position: static !important; } .rs-topo, .rs-kpis, .rs-kpis > div, .rs-vg, .rs-tl-i, .rs-partes > li, .rs-cargos > li, .rs-cg-cab, .rs-sv { break-inside: avoid; page-break-inside: avoid; } .rs-sv-barra { -webkit-print-color-adjust: exact; print-color-adjust: exact; } .rs-x { break-inside: avoid; page-break-inside: avoid; } .rs-topo, .rs-cg-cab { break-after: avoid; page-break-after: avoid; } .rs-esq small, .rs-sub { break-after: avoid; } }
+  @media print { .rs-fixo { position: static !important; } .rs-topo, .rs-kpis, .rs-kpis > div, .rs-vg, .rs-tl-i, .rs-partes > li, .rs-cargos > li, .rs-cg-cab, .rs-sv { break-inside: avoid; page-break-inside: avoid; } .rs-sv-barra, .rs-sv-n i, .rs-cg-l { -webkit-print-color-adjust: exact; print-color-adjust: exact; } .rs-x { break-inside: avoid; page-break-inside: avoid; } .rs-topo, .rs-cg-cab { break-after: avoid; page-break-after: avoid; } .rs-esq small, .rs-sub { break-after: avoid; } }
   @media (max-width: 900px) { .rs-corpo { grid-template-columns: 1fr; } .rs-esq { border-right: 0; border-bottom: 1px solid var(--line); } .rs-tiles { grid-template-columns: repeat(2, 1fr); } }
   .esc-prog { margin-top: 10px; } .esc-prog-trilho { height: 8px; border-radius: 4px; background: #e6ebf1; overflow: hidden; position: relative; }
   .esc-prog-barra { height: 100%; width: 0; border-radius: 4px; background: var(--blue); transition: width .4s linear; }
@@ -6167,7 +6167,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.28';
+  const VERSAO = '0.9.29';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -7676,7 +7676,7 @@ ${FIM}`;
   const cnpjF = v => { const d = String(v ?? '').replace(/\D/g, ''); return d ? d.padStart(14, '0').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : ''; };
   const dataOu = v => v instanceof Date ? v : (typeof v === 'number' ? new Date(v) : null);
   function baixarContratos(vis, nomeArq) {
-    const D = S.pn.dados, hoje = D.hoje, NC = D.NOME_CAT || {}, emp = c => titulo(c.empresa), hojeBR = dBR(new Date());
+    const D = S.pn.dados, hoje = D.hoje, NC = { ...(D.NOME_CAT || {}), inicial: 'Contrato inicial' }, emp = c => titulo(c.empresa), hojeBR = dBR(new Date());
     const sub = `Base do Painel de Contratos · ${vis.length} contrato(s) · gerado em ${hojeBR}. Valores do último TA oficial de cada contrato. Use as setas do cabeçalho para filtrar e ordenar; a linha de totais soma só o que está filtrado.`;
     const cont = vis.map(c => {
       const l = c.ultimo || {}, v = c.vigencia, fim = v && dataOu(v.fim), ini = v && dataOu(v.desde);
