@@ -186,7 +186,7 @@
   .rs-tl { list-style: none; margin: 6px 0 0; padding: 0; position: relative; } .rs-tl::before { content: ''; position: absolute; left: 6px; top: 8px; bottom: 10px; width: 2px; background: #e3e7ed; }
   .rs-tl-i { position: relative; padding: 0 0 14px 26px; } .rs-dot { position: absolute; left: 0; top: 4px; width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid var(--c, #9aa3ad); box-sizing: border-box; }
   .rs-tl-atual .rs-dot { background: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 22%, transparent); }
-  .rs-tl-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .rs-tl-cab b { font-size: 14px; } .rs-tl-v { margin-left: auto; font-weight: 650; font-size: 13.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rs-tl-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .rs-tl-cab b { font-size: 13.5px; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; } .rs-tl-v { margin-left: auto; font-weight: 650; font-size: 13.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .rs-cat { font-size: 11.5px; font-weight: 600; color: var(--c); background: color-mix(in srgb, var(--c) 12%, #fff); padding: 1px 8px; border-radius: 9px; }
   .rs-tl-vig { font-size: 13px; color: var(--ink); margin-top: 1px; font-variant-numeric: tabular-nums; } .rs-tl-mot { font-size: 12.5px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .rs-partes { list-style: none; margin: 4px 0 0; padding: 0 0 0 2px; } .rs-partes li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 8px; padding: 5px 0; border-top: 1px dashed #edf0f4; }
@@ -6303,7 +6303,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.39';
+  const VERSAO = '0.9.40';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -7577,6 +7577,10 @@ ${FIM}`;
   const pct = (v, d = 2) => v == null || v === '' ? '—' : (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: 4 }) + '%';
   const pct2 = v => v == null ? '—' : (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
   const rotTA = l => l ? String(l.ta) + (l.parte != null ? ' ' + l.parte : '') : '—';
+  // número do pedido: a parte do TA ou, nas planilhas em elaboração, o número depois de "TA" (ex.: "xxº TA 4")
+  const numPedido = p => { if (p.parte != null && p.parte !== '') return +p.parte; const m = /\bTA\s+(\d{1,2})\s*$/i.exec(String(p.planilha || '')) || /\bTA\s+(\d{1,2})\s*[-–]/i.exec(String(p.arquivo || '')); return m ? +m[1] : null; };
+  const iniVig = p => { if (p.vig && p.vig.ini) return +p.vig.ini; const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(String(p.vigencia || '')); return m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) : 0; };
+  const pastaTA = h => String(h.pastaTA || '').trim().replace(/^0+\s+(?=contrato)/i, '');
   const lista = v => v == null ? [] : String(v).split(/\s*,\s*/).filter(Boolean);
   const dBR = d => d ? window.RPC_ANALISE.br(d) : '—';
   const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -7670,6 +7674,22 @@ ${FIM}`;
     const corDe = p => COR_CAT[p.cat] || COR_CAT.outros;
     const catDe = p => p.cat && p.cat !== 'inicial' ? `<span class="rs-cat" style="--c:${corDe(p)}">${esc((A.NOME_CAT || {})[p.cat] || p.cat)}</span>` : '';
     const cartao = c => {
+      // nome do TA = nome da pasta do TA (ex.: "4º TA - Repac 2026 e Revisão - PROAD 8928-2026"); cada planilha da pasta é um pedido
+      const tituloG = (g, rot) => { const ps = [...new Set(g.partes.map(p => String(p.pastaTA || '').trim()).filter(Boolean))]; return ps.length === 1 ? ps[0].replace(/^0+\s+(?=contrato)/i, '') : rot; };
+      // sem número de pedido: o nome do arquivo sem o que repete o nome da pasta, o PROAD e o número do contrato
+      const rotPed = p => { const n = numPedido(p); if (n != null) return 'pedido ' + n;
+        const sp = x => String(x || '').replace(/\s+/g, ' ').trim(), base = sp(p.pastaTA).replace(/\s*-?\s*PROAD\b.*$/i, '');
+        let t = sp(String(p.arquivo || '').replace(/\.xls[xm]$/i, '')).replace(/\s*-\s*\d{4,5}-\d{4}\s*$/, '').replace(/\s*-?\s*PROAD\s*[\d.\/-]+/ig, '');
+        if (base && t.toLowerCase().startsWith(base.toLowerCase())) t = t.slice(base.length).replace(/^[\s\-–]+/, '');
+        return esc(t || sp(p.arquivo)); };
+      const pedidos = ps => `<ul class="rs-partes">${ps.map(p => `<li style="--c:${p.situacao === 'em elaboração' ? '#9aa3ad' : corDe(p)}"><span class="rs-mini"></span><div><div class="rs-tl-vig"><span class="muted">${rotPed(p)}</span> · ${vigDe(p)}</div><div class="rs-tl-mot" title="${motivo(p.motivo)}">${motivo(p.motivo)}</div></div><span class="rs-tl-v2">${p.valorMensal != null ? brl(p.valorMensal) : '—'}</span></li>`).join('')}</ul>`;
+      // em elaboração: agrupadas pela pasta, do pedido mais recente para o mais antigo
+      const gRasc = []; c.rascunhos.forEach(r => { const k = String(r.pastaTA || r.arquivo || ''); let g = gRasc.find(x => x.k === k); if (!g) gRasc.push(g = { k, partes: [] }); g.partes.push(r); });
+      gRasc.forEach(g => g.partes.sort((a, b) => (iniVig(b) - iniVig(a)) || ((numPedido(b) ?? -1) - (numPedido(a) ?? -1)) || String(a.arquivo).localeCompare(String(b.arquivo))));
+      gRasc.sort((a, b) => iniVig(b.partes[0]) - iniVig(a.partes[0]));
+      const itemRasc = g => { const p0 = g.partes[0], varias = g.partes.length > 1;
+        return `<li class="rs-tl-i rs-tl-rasc"><span class="rs-dot"></span><div class="rs-tl-cab"><b>${esc(tituloG(g, rotTA(p0)))}</b>${varias ? `<span class="muted small">${g.partes.length} pedidos</span>` : ''}<span class="tag">em elaboração</span><span class="rs-tl-v">${p0.valorMensal != null ? 'R$ ' + brl(p0.valorMensal) : '—'}</span></div>
+          ${varias ? pedidos(g.partes) : `<div class="rs-tl-vig">${vigDe(p0)}</div><div class="rs-tl-mot" title="${motivo(p0.motivo)}">${motivo(p0.motivo)}</div>`}</li>`; };
       const l = c.ultimo, cg = cargosDe(l), aberto = !!ab[c.pasta], MOSTRA = 4, totCg = Math.max(1, ...cg.map(x => x.n || 0));
       // TAs agrupados (um TA pode ter várias partes), do mais recente ao mais antigo, com os números que faltam nas pastas
       const grupos = []; c.hist.forEach(x => { const g = grupos[grupos.length - 1]; if (g && g.ta === x.ta) g.partes.push(x); else grupos.push({ ta: x.ta, n: x.taN, partes: [x] }); });
@@ -7698,8 +7718,8 @@ ${FIM}`;
         if (g.falta) return `<li class="rs-tl-i rs-tl-falta"><span class="rs-dot"></span><div class="rs-tl-cab"><b>${esc(g.ta)}</b><span class="muted small">sem planilha de custos nas pastas</span></div></li>`;
         const p0 = g.partes[0], atual = g === grupos[0], ini = g === gIni, varias = g.partes.length > 1;
         return `<li class="rs-tl-i${ini ? ' rs-tl-ini' : ''}${atual ? ' rs-tl-atual' : ''}" style="--c:${ini ? '#5f6b78' : corDe(p0)}"><span class="rs-dot"></span>
-          <div class="rs-tl-cab"><b>${esc(g.ta)}</b>${varias ? `<span class="muted small">${g.partes.length} partes</span>` : catDe(p0)}${atual ? '<span class="tag rs-atual">atual</span>' : ''}${ini ? '<span class="tag rs-previsto">previsto inicialmente</span>' : ''}<span class="rs-tl-v">${p0.valorMensal != null ? 'R$ ' + brl(p0.valorMensal) : '—'}</span></div>
-          ${varias ? `<ul class="rs-partes">${g.partes.map(p => `<li style="--c:${corDe(p)}"><span class="rs-mini"></span><div><div class="rs-tl-vig"><span class="muted">parte ${p.parte}</span> · ${vigDe(p)}</div><div class="rs-tl-mot" title="${motivo(p.motivo)}">${motivo(p.motivo)}</div></div><span class="rs-tl-v2">${p.valorMensal != null ? brl(p.valorMensal) : '—'}</span></li>`).join('')}</ul>`
+          <div class="rs-tl-cab"><b>${esc(tituloG(g, g.ta))}</b>${varias ? `<span class="muted small">${g.partes.length} pedidos</span>` : catDe(p0)}${atual ? '<span class="tag rs-atual">atual</span>' : ''}${ini ? '<span class="tag rs-previsto">previsto inicialmente</span>' : ''}<span class="rs-tl-v">${p0.valorMensal != null ? 'R$ ' + brl(p0.valorMensal) : '—'}</span></div>
+          ${varias ? pedidos(g.partes)
             : `<div class="rs-tl-vig">${ini && vigDe(p0) === '—' ? (vigIniEst || '<span class="muted">vigência não informada na planilha</span>') : vigDe(p0)}</div><div class="rs-tl-mot" title="${motivo(p0.motivo)}">${ini && !p0.motivo ? 'Contrato inicial' : motivo(p0.motivo)}</div>`}</li>`;
       };
       return `<article class="rs-card">
@@ -7734,7 +7754,7 @@ ${FIM}`;
           </div></div>
           <div class="rs-dir"><small class="rs-sub">Termos aditivos e vigência de cada um</small>
             <ol class="rs-tl">
-              ${aberto && c.rascunhos.length ? c.rascunhos.map(r => `<li class="rs-tl-i rs-tl-rasc"><span class="rs-dot"></span><div class="rs-tl-cab"><b>${esc(rotTA(r))}</b><span class="tag">em elaboração</span><span class="rs-tl-v">${r.valorMensal != null ? 'R$ ' + brl(r.valorMensal) : '—'}</span></div><div class="rs-tl-vig">${vigDe(r)}</div><div class="rs-tl-mot" title="${motivo(r.motivo)}">${motivo(r.motivo)}</div></li>`).join('') : ''}
+              ${aberto ? gRasc.map(itemRasc).join('') : ''}
               ${vistos.map(item).join('')}
               ${ocultos ? `<li class="rs-tl-i rs-tl-mais"><span class="rs-dot"></span><button class="rs-mais" data-rs-mais="${esc(c.pasta)}">⋯ mais ${ocultos} TA${ocultos > 1 ? 's' : ''} entre o contrato inicial e os mais recentes</button></li>` : ''}
               ${gIni ? item(gIni) : ''}
@@ -7838,7 +7858,7 @@ ${FIM}`;
       });
       const cg = cargosDe(l), totC = cg.reduce((a, x) => a + (x.valor || 0), 0);
       cg.forEach(x => { const ne = x.emp != null ? x.emp : x.n; postos.push([c.numero, emp(c), x.nome, x.n, ne, x.valor != null && x.n ? x.valor / x.n : null, x.valor != null && ne ? x.valor / ne : null, x.valor, totC && x.valor != null ? x.valor / totC : null]); });
-      c.hist.forEach(h => hist.push([c.numero, emp(c), String(h.ta || ''), h.parte != null ? +h.parte : null, NC[h.cat] || '', h.motivo || '', h.proad || '', h.vigencia || '', h.vig && dataOu(h.vig.ini), h.valorMensal, h.postos, h.empregados, h.arquivo || '']));
+      c.hist.forEach(h => hist.push([c.numero, emp(c), String(h.ta || ''), pastaTA(h) || null, numPedido(h), NC[h.cat] || '', h.motivo || '', h.proad || '', h.vigencia || '', h.vig && dataOu(h.vig.ini), h.valorMensal, h.postos, h.empregados, h.arquivo || '']));
     });
     const totServ = [...porServ.values()].reduce((a, x) => a + x.valor, 0);
     const resumo = [...porServ.values()].sort((a, b) => b.valor - a.valor).map(x => [x.tipo, x.contratos, x.postos, x.valor, x.valor * 12, totServ ? x.valor / totServ : null]);
@@ -7856,8 +7876,8 @@ ${FIM}`;
       { nome: 'Postos por contrato', titulo: 'Painel de Contratos – tipos de posto de cada contrato', sub: 'Valor por posto é a média quando o valor varia por município ou jornada. Há postos com mais de um empregado.', fixas: 3, cols: [
         { t: 'Contrato', w: 12 }, { t: 'Empresa', w: 32 }, { t: 'Tipo de posto', w: 34 }, { t: 'Postos', w: 9, f: 'int', soma: true }, { t: 'Empregados', w: 11, f: 'int', soma: true }, { t: 'Valor por posto (R$, média)', w: 15, f: 'brl' }, { t: 'Valor por empregado (R$)', w: 15, f: 'brl' },
         { t: 'Valor mensal (R$)', w: 17, f: 'brl', soma: true }, { t: '% do contrato', w: 11, f: 'pct1' }], linhas: postos },
-      { nome: 'Histórico de TAs', titulo: 'Painel de Contratos – histórico de termos aditivos', sub: 'Todas as planilhas oficiais lidas nas pastas de cada contrato (um TA pode ter várias partes, uma por período de vigência).', fixas: 3, cols: [
-        { t: 'Contrato', w: 12 }, { t: 'Empresa', w: 30 }, { t: 'TA', w: 14 }, { t: 'Parte', w: 7, f: 'int' }, { t: 'Tipo', w: 18 }, { t: 'Motivo', w: 56 }, { t: 'PROAD', w: 12 }, { t: 'Vigência', w: 24 }, { t: 'Início da vigência', w: 12, f: 'data' },
+      { nome: 'Histórico de TAs', titulo: 'Painel de Contratos – histórico de termos aditivos', sub: 'Todas as planilhas oficiais lidas nas pastas de cada contrato ("Pasta do TA" é o nome da pasta do TA; um TA pode ter vários pedidos, um por período de vigência).', fixas: 3, cols: [
+        { t: 'Contrato', w: 12 }, { t: 'Empresa', w: 30 }, { t: 'TA', w: 14 }, { t: 'Pasta do TA', w: 48 }, { t: 'Pedido', w: 8, f: 'int' }, { t: 'Tipo', w: 18 }, { t: 'Motivo', w: 56 }, { t: 'PROAD', w: 12 }, { t: 'Vigência', w: 24 }, { t: 'Início da vigência', w: 12, f: 'data' },
         { t: 'Valor mensal (R$)', w: 17, f: 'brl' }, { t: 'Postos', w: 9, f: 'int' }, { t: 'Empregados', w: 11, f: 'int' }, { t: 'Arquivo', w: 60 }], linhas: hist },
     ];
     baixar(window.RPC_RELXLSX.criar(abas), nomeArq || `Painel de contratos ${new Date().toISOString().slice(0, 10)}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -7898,7 +7918,7 @@ ${FIM}`;
           ${sv.length ? `<h4>Tipos de serviço</h4><table class="t mini"><thead><tr><th>Serviço</th><th class="n">Postos</th><th class="bar-h"></th><th class="n">%</th><th class="n">Total/mês (R$)</th></tr></thead><tbody>${sv.map(x => `<tr><td><i class="dot" style="background:${corS.get(norm(x.tipo)) || '#2f6fdf'}"></i>${esc(x.tipo)}</td><td class="n">${x.postos}</td><td class="bar-h"><span class="bar"><i style="width:${(x.valor / tS * 100).toFixed(1)}%;background:${corS.get(norm(x.tipo)) || '#2f6fdf'}"></i></span></td><td class="n">${pct(x.valor / tS)}</td><td class="n b">${brl(x.valor)}</td></tr>`).join('')}</tbody></table>` : ''}
           ${cg.length ? `<h4>Tipos de posto</h4><table class="t mini"><thead><tr><th>Posto</th><th class="n">Postos</th>${comEmp ? '<th class="n">Empreg.</th>' : ''}<th class="n">Por posto</th>${comEmp ? '<th class="n">Por empreg.</th>' : ''}<th class="n">Total/mês (R$)</th></tr></thead><tbody>${cg.slice(0, 10).map(x => `<tr><td>${esc(x.nome)}</td><td class="n">${x.n ?? '—'}</td>${comEmp ? `<td class="n">${nE(x) ?? '—'}</td>` : ''}<td class="n">${x.valor != null && x.n ? brl(x.valor / x.n) : '—'}</td>${comEmp ? `<td class="n">${x.valor != null && nE(x) ? brl(x.valor / nE(x)) : '—'}</td>` : ''}<td class="n b">${x.valor != null ? brl(x.valor) : '—'}</td></tr>`).join('')}</tbody></table>${cg.length > 10 ? `<div class="sm mu">+ ${cg.length - 10} tipo(s) de posto no Excel do painel.</div>` : ''}` : ''}
         </div><div>
-          <h4>Termos aditivos mais recentes</h4><table class="t mini ta"><thead><tr><th>TA</th><th>Motivo</th><th class="n">Valor mensal (R$)</th></tr></thead><tbody>${tas.map(h => `<tr><td class="nw"><i class="dot" style="background:${COR_CAT[h.cat] || COR_CAT.outros}"></i><b>${esc(rotTA(h))}</b> ${NC[h.cat] && norm(NC[h.cat]) !== norm(rotTA(h)) ? `<span class="sm" style="color:${COR_CAT[h.cat] || COR_CAT.outros}">${esc(NC[h.cat])}</span>` : ''}<div class="sm mu">${esc(h.vigencia || (h.vig && h.vig.ini ? 'a partir de ' + dBR(h.vig.ini) : '—'))}</div></td><td class="sm">${h.motivo ? esc(String(h.motivo).replace(/\s+/g, ' ').slice(0, 100)) + (String(h.motivo).replace(/\s+/g, ' ').length > 100 ? '…' : '') : esc(NC[h.cat] || '—')}</td><td class="n">${h.valorMensal != null ? brl(h.valorMensal) : '—'}</td></tr>`).join('')}</tbody></table>
+          <h4>Termos aditivos mais recentes</h4><table class="t mini ta"><thead><tr><th>TA</th><th>Motivo</th><th class="n">Valor mensal (R$)</th></tr></thead><tbody>${tas.map(h => `<tr><td class="nw"><i class="dot" style="background:${COR_CAT[h.cat] || COR_CAT.outros}"></i><b>${esc(rotTA(h))}</b> ${NC[h.cat] && norm(NC[h.cat]) !== norm(rotTA(h)) ? `<span class="sm" style="color:${COR_CAT[h.cat] || COR_CAT.outros}">${esc(NC[h.cat])}</span>` : ''}${pastaTA(h) ? `<div class="sm" style="white-space:normal;max-width:58mm">${esc(pastaTA(h))}</div>` : ''}<div class="sm mu">${esc(h.vigencia || (h.vig && h.vig.ini ? 'a partir de ' + dBR(h.vig.ini) : '—'))}</div></td><td class="sm">${h.motivo ? esc(String(h.motivo).replace(/\s+/g, ' ').slice(0, 100)) + (String(h.motivo).replace(/\s+/g, ' ').length > 100 ? '…' : '') : esc(NC[h.cat] || '—')}</td><td class="n">${h.valorMensal != null ? brl(h.valorMensal) : '—'}</td></tr>`).join('')}</tbody></table>
           ${c.hist.length > tas.length ? `<div class="sm mu">+ ${c.hist.length - tas.length} planilha(s) anteriores ${um ? 'no histórico completo abaixo' : 'no histórico completo (Excel do painel ou PDF da ficha do contrato)'}.</div>` : ''}
         </div></div></section>`;
     };
@@ -8036,7 +8056,7 @@ ${FIM}`;
     const kv = (r, v) => `<div><span>${r}</span><b>${v}</b></div>`;
     let ant = null;
     const tr = c.hist.map(h => { const v = h.valorMensal; const d = v != null && ant != null ? v - ant : null; if (v != null) ant = v;
-      return `<tr><td style="white-space:nowrap">${esc(rotTA(h))}</td><td><span class="pn-cat" style="--c:${COR_CAT[h.cat]}"></span>${esc(D.NOME_CAT[h.cat] === 'Contratos novos' ? 'Contrato inicial' : D.NOME_CAT[h.cat])}</td><td class="small">${esc(h.motivo || h.pastaTA || '')}<div class="muted small">${esc(h.arquivo || '')}</div></td><td class="small">${esc(h.vigencia || (h.vig.ini ? dBR(h.vig.ini) + ' (pelo nome do arquivo)' : '—'))}</td><td class="n">${v != null ? brl(v) : '—'}</td><td class="n">${d == null ? '' : `<span class="delta ${d >= 0 ? 'up' : 'down'}">${sinal(d)}</span>`}</td><td class="n">${h.postos ?? '—'}</td></tr>`; }).join('');
+      return `<tr><td style="min-width:150px;max-width:260px"><b>${esc(pastaTA(h) || rotTA(h))}</b>${pastaTA(h) ? `<div class="muted small">${numPedido(h) != null ? 'pedido ' + numPedido(h) : esc(rotTA(h))}</div>` : ''}</td><td><span class="pn-cat" style="--c:${COR_CAT[h.cat]}"></span>${esc(D.NOME_CAT[h.cat] === 'Contratos novos' ? 'Contrato inicial' : D.NOME_CAT[h.cat])}</td><td class="small">${esc(h.motivo || h.pastaTA || '')}<div class="muted small">${esc(h.arquivo || '')}</div></td><td class="small">${esc(h.vigencia || (h.vig.ini ? dBR(h.vig.ini) + ' (pelo nome do arquivo)' : '—'))}</td><td class="n">${v != null ? brl(v) : '—'}</td><td class="n">${d == null ? '' : `<span class="delta ${d >= 0 ? 'up' : 'down'}">${sinal(d)}</span>`}</td><td class="n">${h.postos ?? '—'}</td></tr>`; }).join('');
     setTimeout(() => { const b = $('#pnHCsv'); if (b) b.addEventListener('click', () => baixarContratos([c], `Contrato ${String(c.numero).replace(/\//g, '-')} ${new Date().toISOString().slice(0, 10)}.xlsx`));
       const bp = $('#pnHPdf'); if (bp) bp.addEventListener('click', () => imprimirPainel([c], `Contrato ${String(c.numero).replace(/\//g, '-')} ${new Date().toISOString().slice(0, 10)}`));
       const v = $('#pnVolta'); if (v) v.addEventListener('click', () => { S.pn.aba = S.pn.volta || 'geral'; mostrarPainel(); });
