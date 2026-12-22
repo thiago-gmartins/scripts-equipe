@@ -27,6 +27,10 @@ button{font:inherit;cursor:pointer;border-radius:8px}
 .bt-claro{background:transparent;border:1px solid rgba(255,255,255,.35);color:#fff;padding:6px 12px;font-size:12.5px}
 .bt-claro:hover{background:rgba(255,255,255,.1)}
 #novaVersao{display:none;background:#fff7e0;border-bottom:1px solid #f0d58a;padding:8px 28px;font-size:13px}
+.embutido .top{background:#fff;color:var(--navy);border:1px solid var(--bd);border-radius:12px;margin:6px 4px 0;padding:8px 16px}
+.embutido .top .marca{font-size:16px}.embutido .bt-claro{color:var(--navy);border-color:var(--bd)}.embutido .bt-claro:hover{background:#f4f6fa}
+.embutido #novaVersao{display:none!important}
+.embutido main{max-width:none;padding:12px 4px 60px}
 main{max-width:1280px;margin:0 auto;padding:18px 28px 110px}
 .etapas{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
 .etapa{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--bd);border-radius:999px;padding:5px 14px 5px 6px;font-size:13px;color:var(--mut)}
@@ -285,7 +289,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   else root.DR = factory(root.XLSX, null);
 })(typeof self !== 'undefined' ? self : this, function (XLSX, nodeCrypto) {
   'use strict';
-  const VERSAO_ROBO = '1.7.2';
+  const VERSAO_ROBO = '1.7.3';
   const VERSAO_FORMATO = '1.0';
 
   // ------------------------------------------------------------------ utilidades
@@ -3226,6 +3230,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 <script>
 {
 'use strict';
+// dentro do Sistema Planilha de Custos (?embutido=1): sem a faixa de cima nem o aviso de versão; o sistema manda as planilhas
+const EMBUTIDO = /[?&]embutido=1/.test(location.search);
+if (EMBUTIDO) document.documentElement.classList.add('embutido');
 const URL_VERSAO = 'https://thiago-gmartins.github.io/scripts-equipe/SLDST/dif-repac/versao.json';
 const TIPOS = [
   { id: 'fat', nome: 'Faturamentos SEGEST', varios: true, dica: 'FATs de cada mês do período' },
@@ -3556,7 +3563,7 @@ $('#btnDiag').addEventListener('click', async () => {
 
 (async () => { try { if (location.protocol === 'https:' && !/thiago-gmartins\.github\.io/.test(location.host)) return; const r = await fetch(URL_VERSAO, { cache: 'no-store' }); if (!r.ok) return; const v = await r.json();
   const cmp = (a, b) => a.split('.').map(Number).reduce((s, x, i) => s || x - (b.split('.').map(Number)[i] || 0), 0);
-  if (v.robo && cmp(v.robo, DR.VERSAO_ROBO) > 0) { const d = $('#novaVersao'); d.style.display = 'block'; d.append('Há uma versão mais nova do robô (' + v.robo + '). ', el('a', { href: v.url }, 'Abrir a versão nova')); } } catch (e) {} })();
+  if (!EMBUTIDO && v.robo && cmp(v.robo, DR.VERSAO_ROBO) > 0) { const d = $('#novaVersao'); d.style.display = 'block'; d.append('Há uma versão mais nova do robô (' + v.robo + '). ', el('a', { href: v.url }, 'Abrir a versão nova')); } } catch (e) {} })();
 
 // ------------------------------------------------ demonstrativo de cálculo e CI
 // campos que variam a cada Dif; ficam guardados neste navegador (por CNPJ) e na aba Configuração da Dif gerada
@@ -3773,6 +3780,8 @@ async function baixaCI(R) {
 }
 
 window.__estado = estado;
+// o Sistema Planilha de Custos entrega arquivos já buscados nas pastas (ex.: planilhas de custos do contrato)
+window.DR_RECEBER = (files, botao) => adiciona([...files], botao || 'custos');
 montaArquivos(); desenhaArquivos(); desenha();
 }
 </script>
