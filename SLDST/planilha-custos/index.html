@@ -149,7 +149,7 @@
   .esc-lista { max-height: 250px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin-top: 8px; }
   .esc-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; text-align: left; background: #fff; border: 0; border-bottom: 1px solid var(--line); padding: 8px 12px; font: inherit; cursor: pointer; }
   .esc-item:last-child { border-bottom: 0; } .esc-item:hover { background: #f5f8fc; } .esc-item.on { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
-  .esc-item small { display: block; color: var(--muted); font-size: 12px; } .esc-pr { font-size: 12px; margin-left: 2px; } .dr-frame { width: 100%; height: calc(100vh - 90px); min-height: 640px; border: 1px solid var(--line); border-radius: 12px; background: #fff; margin-top: 14px; } .dr-pl { display: flex; flex-direction: column; gap: 4px; max-height: 240px; overflow: auto; margin: 4px 0 6px; } .dr-pl .chk { display: block; font-size: 13px; } .dr-pl small { display: block; margin-left: 22px; font-size: 11.5px; } .esc-rede { margin-top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .esc-rede .btn { padding: 5px 10px; font-size: 13px; } .esc-ta { text-align: right; white-space: nowrap; font-size: 13px; }
+  .esc-item small { display: block; color: var(--muted); font-size: 12px; } .esc-pr { font-size: 12px; margin-left: 2px; } .dr-frame { width: 100%; height: calc(100vh - 150px); min-height: 640px; border: 1px solid var(--line); border-radius: 12px; background: #fff; margin-top: 4px; } .dr-pl { display: flex; flex-direction: column; gap: 4px; max-height: 240px; overflow: auto; margin: 4px 0 6px; } .dr-pl .chk { display: block; font-size: 13px; } .dr-pl small { display: block; margin-left: 22px; font-size: 11.5px; } .esc-rede { margin-top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .esc-rede .btn { padding: 5px 10px; font-size: 13px; } .esc-ta { text-align: right; white-space: nowrap; font-size: 13px; }
   .rs-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
   .rs-tiles > div { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; } .rs-tiles small { display: block; color: var(--muted); font-size: 12px; } .rs-tiles b { font-size: 22px; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
   .rs-barra { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; } .rs-barra input { flex: 1; min-width: 260px; } .rs-barra select { margin-left: 6px; }
@@ -268,11 +268,6 @@
 
   <!-- diferença de repactuação: o Dif Repac dentro do sistema -->
   <section id="sD" class="hidden">
-    <div class="card">
-      <h2>2. Diferença de repactuação (Dif Repac)</h2>
-      <p class="muted small" style="margin-top:-6px">Escolha o contrato e as planilhas de custos do período: o sistema traz das pastas e entrega ao Dif Repac. Depois, envie lá os faturamentos (FATs), a Liquidação e, se houver, a Dif anterior. O cálculo, o demonstrativo, a CI e o Excel são os do Dif Repac.</p>
-      <div id="drEsc"></div>
-    </div>
     <iframe id="drFrame" title="Dif Repac" class="dr-frame"></iframe>
     <div class="bar"><button class="btn sec" data-volta="1">Voltar</button></div>
   </section>
@@ -6308,7 +6303,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.36';
+  const VERSAO = '0.9.37';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -8492,11 +8487,9 @@ ${FIM}`;
     for (let i = 1; i <= 4; i++) $('#s' + i).classList.add('hidden');
     $('#sN').classList.add('hidden'); $('#sP').classList.add('hidden'); $('#sD').classList.remove('hidden'); window.scrollTo(0, 0);
     DG.ev('passo dif repac');
+    // a tela é a do próprio Dif Repac, do jeito de sempre: a pessoa envia FATs, planilhas de custos e Liquidação lá
     const fr = $('#drFrame');
     if (!fr.src) fr.src = '../dif-repac/?embutido=1';
-    $('#drEsc').innerHTML = '<p class="muted small">Carregando a lista de contratos…</p>';
-    carregarBase().then(D => { if (D) desenharDrEscolha(); else $('#drEsc').innerHTML = '<div class="note warn small">A lista de contratos não está disponível. Envie as planilhas de custos direto no Dif Repac abaixo.</div>'; })
-      .catch(() => { $('#drEsc').innerHTML = '<div class="note warn small">Não consegui consultar a base (confira o login com o e-mail do TRT-3). Envie as planilhas de custos direto no Dif Repac abaixo.</div>'; });
   }
   // marcadas por padrão: as partes do TA de repactuação mais recente (o usuário ajusta conforme o período dos FATs)
   function drPadrao(c) {
