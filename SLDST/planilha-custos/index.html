@@ -6288,7 +6288,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.34';
+  const VERSAO = '0.9.35';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -8287,8 +8287,8 @@ ${FIM}`;
     if (!REDE.raiz && (!REDE.ok || REDE.recusou) && !PRE.rodando) setTimeout(preparar, 1500);
   }
   // planilhas já trazidas ficam guardadas neste navegador (como um arquivo baixado): se não mudaram nas pastas,
-  // abrem na hora. Guarda as 30 mais recentes.
-  const GUARDA = { db: 'rpc-planilhas', loja: 'arquivos', max: 30 };
+  // abrem na hora. Guarda as 20 mais recentes (até 300 MB).
+  const GUARDA = { db: 'rpc-planilhas', loja: 'arquivos', max: 20 };
   function abreGuarda() {
     return new Promise((ok, falha) => {
       try { const r = indexedDB.open(GUARDA.db, 2); r.onupgradeneeded = () => { const db = r.result; if (!db.objectStoreNames.contains(GUARDA.loja)) db.createObjectStore(GUARDA.loja); if (!db.objectStoreNames.contains('rede')) db.createObjectStore('rede'); }; r.onsuccess = () => ok(r.result); r.onerror = () => falha(r.error); }
@@ -8299,12 +8299,24 @@ ${FIM}`;
     try { const db = await abreGuarda(); return await new Promise(ok => { const t = db.transaction(GUARDA.loja).objectStore(GUARDA.loja).get(chave); t.onsuccess = () => ok(t.result || null); t.onerror = () => ok(null); }); }
     catch (e) { return null; }
   }
+  // índice leve (chave → data e tamanho) fora do banco: limpar as antigas não precisa ler os arquivos guardados
+  const GUARDA_IDX = 'rpc-guarda-idx', GUARDA_MAX_BYTES = 300 * 1048576;
+  const guardaIdx = () => { try { return JSON.parse(localStorage.getItem(GUARDA_IDX) || '{}'); } catch (e) { return {}; } };
   async function guardaGravar(chave, v) {
     try {
       const db = await abreGuarda(), st = db.transaction(GUARDA.loja, 'readwrite').objectStore(GUARDA.loja);
       st.put({ ...v, em: Date.now() }, chave);
-      const todos = await new Promise(ok => { const r = st.getAll(), k = st.getAllKeys(); let a, b; r.onsuccess = () => { a = r.result; if (b) ok(a.map((x, i) => [b[i], x.em])); }; k.onsuccess = () => { b = k.result; if (a) ok(a.map((x, i) => [b[i], x.em])); }; });
-      todos.sort((x, y) => y[1] - x[1]).slice(GUARDA.max).forEach(([k]) => { st.delete(k); PRE.prontas.delete(String(k)); });
+      const I = guardaIdx(); I[chave] = { em: Date.now(), tam: v.bytes ? v.bytes.length : 0 };
+      // chaves guardadas por versões antigas (sem índice): entram como as mais velhas
+      const chaves = await new Promise(ok => { const r = st.getAllKeys(); r.onsuccess = () => ok(r.result || []); r.onerror = () => ok([]); });
+      for (const k of chaves) if (!I[k]) I[k] = { em: 0, tam: 10 * 1048576 };
+      for (const k of Object.keys(I)) if (!chaves.includes(k) && k !== chave) delete I[k];
+      let n = 0, total = 0;
+      Object.entries(I).sort((a, b) => b[1].em - a[1].em).forEach(([k, x]) => {
+        n++; total += x.tam || 0;
+        if (k !== chave && (n > GUARDA.max || total > GUARDA_MAX_BYTES)) { st.delete(k); delete I[k]; PRE.prontas.delete(String(k)); }
+      });
+      try { localStorage.setItem(GUARDA_IDX, JSON.stringify(I)); } catch (e) { /* segue */ }
       PRE.prontas.add(String(chave));
     } catch (e) { /* sem espaço ou navegador sem IndexedDB: só não guarda */ }
   }
@@ -8342,11 +8354,12 @@ ${FIM}`;
     op = op || {};
     const pede = async parte => {
       if (op.pausa && parte) await new Promise(r => setTimeout(r, op.pausa));
-      if (op.pre) while (PRE.pausa > 0) await new Promise(r => setTimeout(r, 1000));   // o usuário está buscando outra planilha: espera
+      if (op.pre) while (PRE.pausa > 0 || ocupadoTela()) await new Promise(r => setTimeout(r, 1500));   // o usuário está buscando outra planilha ou trabalhando nos passos 3 e 4: espera
       const r = await consultaJsonp(PAINEL_API + '?acao=arquivo&id=' + encodeURIComponent(id) + '&parte=' + parte + (op.pre ? '&pre=1' : ''), 120000);
       if (!r || !r.ok) throw new Error(r && ((msgs || {})[r.motivo] || r.erro || r.motivo) || 'resposta inesperada');
-      const bin = atob(r.base64), u = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      let u;
+      if (typeof Uint8Array.fromBase64 === 'function') u = Uint8Array.fromBase64(r.base64);   // nativo, sem travar a tela
+      else { const bin = atob(r.base64); u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); }
       return { r, u };
     };
     const p0 = await pede(0), total = p0.r.partes || 1, pedacos = [p0.u];
@@ -8435,7 +8448,7 @@ ${FIM}`;
   }
 
   async function arquivoDaPlanilha(c, l, aviso) {
-    if (REDE.ok && !REDE.raiz && !REDE.recusou) { try { if (aviso) aviso('escolha a pasta da rede onde ficam os contratos (só na primeira vez)'); await redeConectar(); } catch (e) { REDE.recusou = true; } }
+    if (REDE.ok && !REDE.raiz && !REDE.recusou) { try { if (aviso) aviso('escolha a pasta da rede onde ficam os contratos (só na primeira vez)'); await redeConectar(); } catch (e) { REDE.recusou = true; DG.ev(`rede: escolha da pasta não concluída (${e && e.name || ''}: ${e && e.message || e})`); } }
     if (REDE.raiz && await redePermissao(true)) {
       try { const f = await redeArquivo(l); DG.ev(`dif repac: ${rotTA(l)} pela rede`); return f; }
       catch (e) { if (aviso) aviso(`pela rede não deu (${e.message}); buscando pelo Google…`); }
@@ -8526,7 +8539,7 @@ ${FIM}`;
       // primeira vez neste computador: pede a pasta da rede dos contratos (o navegador só lê pastas que a pessoa escolhe)
       st.textContent = 'Primeira vez neste computador: escolha a pasta da rede onde ficam os contratos (por exemplo, SLDST). Depois o sistema abre direto de lá.';
       try { await redeConectar(); mostrarEscolhaDepois = true; }
-      catch (e) { REDE.recusou = true; st.textContent = 'Pasta da rede não escolhida: buscando pelo Google…'; }
+      catch (e) { REDE.recusou = true; DG.ev(`rede: escolha da pasta não concluída (${e && e.name || ''}: ${e && e.message || e})`); st.textContent = 'Pasta da rede não escolhida: buscando pelo Google…'; }
     }
     if (REDE.raiz) {
       // pela rede: pede a permissão (só aparece na primeira vez da sessão, se não estiver como "sempre") e abre direto da pasta
@@ -8587,6 +8600,8 @@ ${FIM}`;
     catch (e) { return []; }
   }
   const chaveDe = l => l.id + '|' + (l.alterado || '');
+  // passos 3 e 4 (preencher, calcular e gerar) e o Dif Repac usam muito o computador: a preparação espera
+  const ocupadoTela = () => ['#s3', '#s4', '#sD'].some(k => { const e = $(k); return e && !e.classList.contains('hidden'); }) || document.hidden;
   const ordData = t => { const m = /(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\D+(\d{1,2}):(\d{2}))?/.exec(String(t || '')); return m ? m[3] + m[2].padStart(2, '0') + m[1].padStart(2, '0') + (m[4] || '0').padStart(2, '0') + (m[5] || '00') : ''; };
   async function preparar() {
     const D = S.pn && S.pn.dados;
@@ -8604,7 +8619,7 @@ ${FIM}`;
       for (const { c, l } of alvo) {
         const chave = chaveDe(l);
         if (PRE.prontas.has(chave) || PRE.falhas.has(chave)) continue;   // falhou nesta sessão: não insiste
-        while (PRE.pausa > 0) await new Promise(r => setTimeout(r, 1500));
+        while (PRE.pausa > 0 || ocupadoTela()) await new Promise(r => setTimeout(r, 1500));
         if (S.pn.dados !== D) break;                       // a base mudou: recomeça depois com a lista nova
         PRE.atual = chave;
         PRE.promessa = (async () => {
