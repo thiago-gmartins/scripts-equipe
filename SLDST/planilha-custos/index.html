@@ -888,11 +888,12 @@
       const n = num(conf.value('A' + r)), t = conf.value('B' + r);
       if (n !== null && t) m.conferencia.push({ n, item: String(t), resultado: conf.value('C' + r), situacao: String(conf.value('D' + r) || ''), oque: conf.value('E' + r) || '' });
     }
-    m.errosPorAba = {};
+    m.errosPorAba = {}; m.errosCelulas = {};
     for (const s of wb.sheets) {
       if (/^\s*\d+\s*$/.test(s.name)) continue;
-      let n = 0; for (const ref of s.refs()) { const c = s.get(ref); if (c && c.err) n++; }
-      if (n) m.errosPorAba[s.name] = n;
+      let n = 0; const cel = [];
+      for (const ref of s.refs()) { const c = s.get(ref); if (c && c.err) { n++; if (cel.length < 400) cel.push({ ref, v: String(c.v || '#ERRO') }); } }
+      if (n) { m.errosPorAba[s.name] = n; m.errosCelulas[s.name] = { oculta: s.state && s.state !== 'visible', cel }; }
     }
     return m;
   }
@@ -1933,7 +1934,26 @@
     for (const c of CORRECOES) if (c.precisa(wb)) d.correcoes.push({ id: c.id, titulo: c.titulo, explica: c.explica });
     d.conferencia = (m.conferencia || []).filter(x => /VERIFICAR/i.test(x.situacao));
     d.formulas = fórmulasForaDoPadrao(wb, mapaCodigos(wb, m));
-    d.erros = Object.entries(m.errosPorAba || {}).map(([aba, n]) => ({ aba, n }));
+    // células com erro: aba, endereços (juntando as vizinhas na mesma coluna, ex.: C5:C17) e o tipo do erro
+    const faixas = cel => {
+      const porTipo = new Map();
+      for (const x of cel) { const m2 = /^([A-Z]+)(\d+)$/.exec(x.ref); if (!m2) continue; const k = x.v; if (!porTipo.has(k)) porTipo.set(k, []); porTipo.get(k).push([m2[1], +m2[2]]); }
+      const out = [];
+      for (const [tipo, l] of porTipo) {
+        l.sort((a, b) => a[0].length - b[0].length || a[0].localeCompare(b[0]) || a[1] - b[1]);
+        const fx = []; let ini = null, ant = null;
+        for (const [c, r] of l) { if (ant && ant[0] === c && r === ant[1] + 1) { ant = [c, r]; continue; } if (ini) fx.push(ini[1] === ant[1] ? ini[0] + ini[1] : `${ini[0]}${ini[1]}:${ant[0]}${ant[1]}`); ini = [c, r]; ant = [c, r]; }
+        if (ini) fx.push(ini[1] === ant[1] ? ini[0] + ini[1] : `${ini[0]}${ini[1]}:${ant[0]}${ant[1]}`);
+        // células soltas vizinhas na mesma linha (ex.: S53, T53, U53 → S53:U53)
+        const cn = c => [...c].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0), soltas = [], fx2 = [];
+        for (const f of fx) { const m3 = /^([A-Z]+)(\d+)$/.exec(f); if (m3) soltas.push([m3[1], +m3[2]]); else fx2.push(f); }
+        soltas.sort((a, b) => a[1] - b[1] || cn(a[0]) - cn(b[0]));
+        for (let i = 0; i < soltas.length;) { let j = i; while (j + 1 < soltas.length && soltas[j + 1][1] === soltas[i][1] && cn(soltas[j + 1][0]) === cn(soltas[j][0]) + 1) j++; fx2.push(j > i ? `${soltas[i][0]}${soltas[i][1]}:${soltas[j][0]}${soltas[j][1]}` : soltas[i][0] + soltas[i][1]); i = j + 1; }
+        out.push({ tipo, faixas: fx2 });
+      }
+      return out;
+    };
+    d.erros = Object.entries(m.errosPorAba || {}).map(([aba, n]) => { const E = (m.errosCelulas || {})[aba] || { cel: [] }; return { aba, n, oculta: !!E.oculta, tipos: faixas(E.cel), cortado: E.cel.length < n }; });
     d.cruzadas = conferenciasCruzadas(wb, m);
     return d;
   }
@@ -6288,7 +6308,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.35';
+  const VERSAO = '0.9.36';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -6711,7 +6731,7 @@ ${FIM}`;
         const diagnostico = d ? {
           correcoes_conhecidas: d.correcoes.map(c => c.id + ' – ' + c.titulo), correcoes_marcadas: [...S.correcoes],
           conferencias: d.cruzadas.map(c => `${c.nivel}: ${c.titulo}`), conferencia_planilha: d.conferencia.map(c => `${c.item}: ${c.resultado}`),
-          celulas_com_erro: d.erros.map(e => `${e.aba} (${e.n})`),
+          celulas_com_erro: d.erros.map(e => `${e.aba} (${e.n})${(e.tipos || []).length ? ': ' + e.tipos.map(t => `${t.tipo} em ${t.faixas.slice(0, 20).join(', ')}`).join('; ') : ''}`),
           formulas: d.formulas.map(a => `${a.nivel} | ${a.aba} › ${a.coluna} | ${a.linhas.length} de ${a.total} | ${a.classe || ''}`),
           formulas_marcadas_para_corrigir: S.restaurar.size,
         } : null;
@@ -6876,7 +6896,7 @@ ${FIM}`;
     if (!cz.length) h += '<div class="note ok">Quantidades, totais e códigos batem entre as abas.</div>';
     for (const c of cz) h += `<div class="item"><header><span class="lv ${c.nivel === 'erro' ? 'erro' : 'atencao'}">${c.nivel === 'erro' ? 'erro' : 'atenção'}</span><span><b>${esc(c.titulo)}</b><br><span class="small">${esc(c.detalhe)}</span></span></header></div>`;
     for (const c of d.conferencia) h += `<div class="note warn"><b>Conferência ${c.n}:</b> ${esc(c.item)} — ${esc(c.resultado)}. <span class="small">${esc(c.oque)}</span></div>`;
-    if (d.erros.length) h += `<div class="note warn">Células com erro (#VALOR!, #N/D, #REF!) no último cálculo salvo: ${d.erros.map(e => `${esc(e.aba)} (${e.n})`).join(', ')}.</div>`;
+    if (d.erros.length) h += `<div class="note warn">Células com erro do Excel (#REF!, #VALOR!, #N/D, #DIV/0!…) no último cálculo salvo da planilha:<ul class="small" style="margin:6px 0 0;padding-left:18px">${d.erros.map(e => `<li><b>${esc(e.aba)}</b>${e.oculta ? ' (aba oculta)' : ''} — ${e.n} célula(s): ${(e.tipos || []).map(t => `${esc(t.tipo)} em ${t.faixas.slice(0, 30).map(esc).join(', ')}${t.faixas.length > 30 ? ` e mais ${t.faixas.length - 30} trecho(s)` : ''}`).join('; ')}${e.cortado ? ' (lista parcial)' : ''}</li>`).join('')}</ul></div>`;
     // fórmulas
     const graves = d.formulas.filter(a => a.nivel === 'erro'), aten = d.formulas.filter(a => a.nivel === 'atencao'), info = d.formulas.filter(a => a.nivel === 'info'), forma = d.formulas.filter(a => a.nivel === 'forma');
     h += '<h3>Fórmulas</h3>';
