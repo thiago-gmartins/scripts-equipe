@@ -13,7 +13,7 @@
   html, body, .scroll { overflow-anchor: none; }
   body { margin: 0; font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; background: var(--bg); color: var(--ink); font-size: 14px; line-height: 1.45; }
   header { background: #fff; border-bottom: 1px solid var(--line); padding: 14px 28px; display: flex; align-items: baseline; gap: 14px; }
-  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; } header h1 a { color: inherit; text-decoration: none; } header h1 a:hover { color: var(--blue); }
   header .sub { color: var(--muted); font-size: 13px; }
   header .ver { margin-left: auto; color: var(--muted); font-size: 12px; }
   header .ver a { color: var(--blue); }
@@ -210,7 +210,7 @@
 </head>
 <body>
 <header>
-  <h1>Sistema Planilha de Custos</h1>
+  <h1><a href="#" id="inicio" title="Voltar à tela inicial (escolha da operação)">Sistema Planilha de Custos</a></h1>
   <span class="sub">SELD · TRT-3</span>
   <span class="ver"><span id="ver"></span> · <a href="#" id="btnDiag" title="Baixa um arquivo com o que o sistema leu, o que fez, quanto tempo levou e os erros. Não leva a planilha.">Relatório de diagnóstico</a></span>
 </header>
@@ -6303,7 +6303,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.37';
+  const VERSAO = '0.9.38';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -6793,6 +6793,8 @@ ${FIM}`;
   }
   passo(1);
   setTimeout(() => montarOps(), 0);
+  // o nome do sistema, no alto, volta para a tela inicial (a planilha aberta continua carregada)
+  $('#inicio').addEventListener('click', e => { e.preventDefault(); passo(1); montarOps(); });
   document.addEventListener('click', e => { const v = e.target.closest('[data-volta]'); if (v) passo(+v.dataset.volta); });
 
   // ------------------------------------------------------------ 1. leitura
