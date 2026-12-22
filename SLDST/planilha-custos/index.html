@@ -6303,7 +6303,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.38';
+  const VERSAO = '0.9.39';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -6793,8 +6793,8 @@ ${FIM}`;
   }
   passo(1);
   setTimeout(() => montarOps(), 0);
-  // o nome do sistema, no alto, volta para a tela inicial (a planilha aberta continua carregada)
-  $('#inicio').addEventListener('click', e => { e.preventDefault(); passo(1); montarOps(); });
+  // o nome do sistema, no alto, volta para a tela inicial limpa: nenhuma operação marcada (a planilha aberta continua carregada)
+  $('#inicio').addEventListener('click', e => { e.preventDefault(); S.ops = []; S.op = null; passo(1); montarOps(); });
   document.addEventListener('click', e => { const v = e.target.closest('[data-volta]'); if (v) passo(+v.dataset.volta); });
 
   // ------------------------------------------------------------ 1. leitura
