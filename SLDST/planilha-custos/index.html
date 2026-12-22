@@ -149,7 +149,7 @@
   .esc-lista { max-height: 250px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin-top: 8px; }
   .esc-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; text-align: left; background: #fff; border: 0; border-bottom: 1px solid var(--line); padding: 8px 12px; font: inherit; cursor: pointer; }
   .esc-item:last-child { border-bottom: 0; } .esc-item:hover { background: #f5f8fc; } .esc-item.on { background: var(--blue-soft); box-shadow: inset 3px 0 0 var(--blue); }
-  .esc-item small { display: block; color: var(--muted); font-size: 12px; } .esc-ta { text-align: right; white-space: nowrap; font-size: 13px; }
+  .esc-item small { display: block; color: var(--muted); font-size: 12px; } .esc-pr { font-size: 12px; margin-left: 2px; } .dr-frame { width: 100%; height: calc(100vh - 90px); min-height: 640px; border: 1px solid var(--line); border-radius: 12px; background: #fff; margin-top: 14px; } .dr-pl { display: flex; flex-direction: column; gap: 4px; max-height: 240px; overflow: auto; margin: 4px 0 6px; } .dr-pl .chk { display: block; font-size: 13px; } .dr-pl small { display: block; margin-left: 22px; font-size: 11.5px; } .esc-rede { margin-top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .esc-rede .btn { padding: 5px 10px; font-size: 13px; } .esc-ta { text-align: right; white-space: nowrap; font-size: 13px; }
   .rs-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
   .rs-tiles > div { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; } .rs-tiles small { display: block; color: var(--muted); font-size: 12px; } .rs-tiles b { font-size: 22px; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
   .rs-barra { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; } .rs-barra input { flex: 1; min-width: 260px; } .rs-barra select { margin-left: 6px; }
@@ -263,6 +263,17 @@
     <div id="pnRes"></div>
     <div id="pnHist"></div>
     <p class="muted small" style="margin-top:18px"><b>Só consulta:</b> o sistema não abre nenhuma pasta nem arquivo, e nada é alterado. Para ver, é preciso estar logado no navegador com o e-mail do TRT-3.</p>
+    <div class="bar"><button class="btn sec" data-volta="1">Voltar</button></div>
+  </section>
+
+  <!-- diferença de repactuação: o Dif Repac dentro do sistema -->
+  <section id="sD" class="hidden">
+    <div class="card">
+      <h2>2. Diferença de repactuação (Dif Repac)</h2>
+      <p class="muted small" style="margin-top:-6px">Escolha o contrato e as planilhas de custos do período: o sistema traz das pastas e entrega ao Dif Repac. Depois, envie lá os faturamentos (FATs), a Liquidação e, se houver, a Dif anterior. O cálculo, o demonstrativo, a CI e o Excel são os do Dif Repac.</p>
+      <div id="drEsc"></div>
+    </div>
+    <iframe id="drFrame" title="Dif Repac" class="dr-frame"></iframe>
     <div class="bar"><button class="btn sec" data-volta="1">Voltar</button></div>
   </section>
 
@@ -6277,7 +6288,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.32';
+  const VERSAO = '0.9.33';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -6761,7 +6772,7 @@ ${FIM}`;
   function passo(n) {
     $('#steps').innerHTML = PASSOS.map((p, i) => `<span class="step ${i + 1 === n ? 'on' : i + 1 < n ? 'done' : ''}">${i + 1}. ${p}</span>`).join('');
     for (let i = 1; i <= 4; i++) $('#s' + i).classList.toggle('hidden', i !== n);
-    $('#sN').classList.add('hidden'); $('#sP').classList.add('hidden');
+    $('#sN').classList.add('hidden'); $('#sP').classList.add('hidden'); $('#sD').classList.add('hidden');
     DG.ev('passo ' + n + ' (' + PASSOS[n - 1] + ')');
     window.scrollTo(0, 0);
   }
@@ -6909,6 +6920,7 @@ ${FIM}`;
 
   // ------------------------------------------------------------ 2. operação
   const ICON = {
+    difrepac: '<svg viewBox="0 0 24 24"><path d="M4 19h16M6 16V9M11 16V5M16 16v-4M20 8l-3 3-3-2"/></svg>',
     acrescimo: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
     repac: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></svg>',
     prorrogacao: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>',
@@ -6930,6 +6942,7 @@ ${FIM}`;
     { id: 'insumos', nome: 'Reajuste de insumos', desc: 'Módulo 5 pelo IPCA acumulado', ativo: true },
     { id: 'creche', nome: 'Reembolso-creche', desc: 'Estimativa por posto (valor de referência × % de incidência)', ativo: true },
     { id: 'reeq', nome: 'Reequilíbrio', desc: 'Fato gerador e itens afetados' },
+    { id: 'difrepac', nome: 'Diferença de repactuação (Dif Repac)', desc: 'Diferença a faturar após a repactuação: FATs, planilhas de custos do contrato e Liquidação', ativo: true },
     { id: 'painel', nome: 'Painel de contratos', desc: 'Último TA, valores, CCTs e histórico de cada contrato, atualizados toda noite', ativo: !!PAINEL_API },
     { id: 'nova', nome: 'Nova contratação', desc: 'Análise da proposta: confere as planilhas de custos posto a posto', ativo: true },
   ];
@@ -6940,6 +6953,7 @@ ${FIM}`;
     $$('[data-op]').forEach(b => { b.addEventListener('click', () => {
       const id = b.dataset.op;
       if (id === 'painel') { S.ops = []; S.op = null; montarPainel(); return; }
+      if (id === 'difrepac') { S.ops = []; S.op = null; montarDifRepac(); return; }
       if (id === 'simul') { S.simul = !S.simul; S.pronto = null; montarOps(); return; }
       if (id === 'nova') S.ops = S.ops.includes(id) ? [] : [id];          // feitas sozinhas: não partem de uma planilha vigente
       else S.ops = S.ops.includes(id) ? S.ops.filter(x => x !== id) : O.ordenarOps([...S.ops.filter(x => x !== 'nova'), id]);
@@ -7500,7 +7514,7 @@ ${FIM}`;
     S.pn = S.pn || { filtro: '', dados: null };
     $('#steps').innerHTML = ['Operação', 'Painel de contratos'].map((p, i) => `<span class="step ${i === 1 ? 'on' : 'done'}">${i + 1}. ${p}</span>`).join('');
     for (let i = 1; i <= 4; i++) $('#s' + i).classList.add('hidden');
-    $('#sN').classList.add('hidden'); $('#sP').classList.remove('hidden'); window.scrollTo(0, 0);
+    $('#sN').classList.add('hidden'); $('#sD').classList.add('hidden'); $('#sP').classList.remove('hidden'); window.scrollTo(0, 0);
     DG.ev('passo painel de contratos');
     if (!S.pn.ligado) { S.pn.ligado = true; $('#pnAtual').addEventListener('click', () => consultarPainel()); }
     if (S.pn.dados) mostrarPainel(); else consultarPainel();
@@ -7531,6 +7545,7 @@ ${FIM}`;
       DG.ev(`painel: ${d.linhas.length} planilhas, ${S.pn.dados.contratos.length} contratos, ${S.pn.dados.alertas.length} alertas`);
       mostrarPainel();
       if (d.novidades && d.novidades.atualizando) vigiarNovidades();
+      setTimeout(preparar, 4000);
     } catch (e) {
       DG.ev('painel: consulta falhou (' + e.message + ')');
       st.innerHTML = `<div class="note bad"><b>Não consegui consultar a base de contratos.</b>${e.message === 'demorou' ? ' O Google demorou a responder; tente de novo em instantes.' : ''}
@@ -8241,15 +8256,17 @@ ${FIM}`;
     el.innerHTML = avNov + `<div class="esc">
         <div class="esc-cab"><b>Escolha o contrato</b><span class="muted small">o sistema traz a planilha mais recente direto das pastas</span></div>
         <input type="text" id="escFiltro" placeholder="Buscar por contrato, empresa, objeto ou CNPJ" value="${esc(E.filtro || '')}">
+        <div id="escProntas" class="muted small" style="margin:-2px 0 6px"></div>
         <div class="esc-lista" role="listbox">${cs.map(x => `<button type="button" class="esc-item ${x === c ? 'on' : ''}" data-esc="${esc(x.pasta)}" role="option" aria-selected="${x === c}">
             <span><b>${esc(x.numero)}</b> · ${esc(window.RPC_ANALISE.nomeCurto(x.empresa))}${x.ultimo.objeto ? `<small>${esc(x.ultimo.objeto)}</small>` : ''}</span>
-            <span class="esc-ta">${esc(rotTA(x.ultimo))}<small>R$ ${x.ultimo.valorMensal != null ? brl(x.ultimo.valorMensal) : '—'}</small></span></button>`).join('') || '<p class="muted small" style="padding:8px">Nenhum contrato encontrado.</p>'}</div>
+            <span class="esc-ta">${esc(rotTA(x.ultimo))} <span class="esc-pr" data-escpr="${esc(chaveDe(x.ultimo))}" title="Pronta: abre na hora" ${PRE.prontas.has(chaveDe(x.ultimo)) ? '' : 'hidden'}>⚡</span><small>R$ ${x.ultimo.valorMensal != null ? brl(x.ultimo.valorMensal) : '—'}</small></span></button>`).join('') || '<p class="muted small" style="padding:8px">Nenhum contrato encontrado.</p>'}</div>
         ${c ? `<div class="esc-det">
           <label class="f" for="escPlan">Planilha</label>
-          <select id="escPlan">${grupos.map(([n, ls]) => `<optgroup label="${esc(n)}">${ls.map(x => `<option value="${esc(x.id || '')}" ${x === l ? 'selected' : ''}>${esc(rotTA(x))} · ${esc(x.arquivo)}</option>`).join('')}</optgroup>`).join('')}</select>
+          <select id="escPlan">${grupos.map(([n, ls]) => `<optgroup label="${esc(n)}">${ls.map(x => `<option value="${esc(x.id || '')}" ${x === l ? 'selected' : ''}>${PRE.prontas.has(chaveDe(x)) ? '⚡ ' : ''}${esc(rotTA(x))} · ${esc(x.arquivo)}</option>`).join('')}</optgroup>`).join('')}</select>
           ${l ? `<div class="kv" style="margin-top:10px"><div><span>TA</span><b>${esc(rotTA(l))}${l.situacao === 'em elaboração' ? ' <span class="tag">em elaboração</span>' : ''}</b></div><div><span>Valor mensal</span><b>${l.valorMensal != null ? 'R$ ' + brl(l.valorMensal) : '—'}</b></div><div><span>Vigência</span><b>${esc(l.vigencia || '—')}</b></div><div><span>Postos / empregados</span><b>${l.postos ?? '—'} / ${l.empregados ?? '—'}</b></div></div>
             <p class="muted small" style="margin:8px 0 0">${esc(l.motivo ? String(l.motivo).replace(/\s+/g, ' ').slice(0, 160) : '')}${l.alterado ? ` · arquivo alterado em ${esc(l.alterado)}` : ''}</p>` : ''}
           ${D.podeAbrirPlanilhas ? '' : `<div class="note warn small" style="margin-top:10px">Seu e-mail${D.email ? ` (${esc(D.email)})` : ''} ainda não está autorizado a abrir as planilhas pelo sistema. Peça ao responsável pela base para incluí-lo, ou envie o arquivo abaixo.</div>`}
+          ${REDE.ok ? `<div class="esc-rede small">${REDE.raiz ? `📁 Abre pela rede: <b>${esc(REDE.nome)}</b> · <a href="#" id="escRedeTroca">trocar pasta</a> · <a href="#" id="escRedeSai">desligar</a>` : `<button type="button" class="btn sec" id="escRede">📁 Abrir pela rede</button> <span class="muted">Conecte uma vez a pasta da rede onde ficam os contratos (por exemplo, SLDST). Depois, ao confirmar, o sistema abre a planilha direto de lá, na hora.</span>`}</div>` : ''}
           <div class="bar" style="justify-content:flex-start;margin-top:12px"><button class="btn" id="escUsar" ${D.podeAbrirPlanilhas && l && l.id ? '' : 'disabled'}>Usar esta planilha</button><span id="escSt" class="muted small"></span></div>
           <div id="escProg" class="esc-prog hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="esc-prog-trilho"><div class="esc-prog-barra"></div></div><div class="esc-prog-txt"></div></div>
         </div>` : ''}
@@ -8260,13 +8277,21 @@ ${FIM}`;
     $$('[data-esc]').forEach(b => b.addEventListener('click', () => { E.pasta = b.dataset.esc; E.id = null; mostrarEscolha(); }));
     const sp = $('#escPlan'); if (sp) sp.addEventListener('change', e => { E.id = e.target.value; mostrarEscolha(); });
     const bu = $('#escUsar'); if (bu) bu.addEventListener('click', () => usarPlanilha(c, l));
+    const conecta = async ev => { if (ev) ev.preventDefault(); try { await redeConectar(); mostrarEscolha(); } catch (e) { if (e && e.name !== 'AbortError') alert('Não consegui conectar a pasta: ' + e.message); } };
+    const br = $('#escRede'); if (br) br.addEventListener('click', conecta);
+    const bt = $('#escRedeTroca'); if (bt) bt.addEventListener('click', conecta);
+    const bs = $('#escRedeSai'); if (bs) bs.addEventListener('click', async ev => { ev.preventDefault(); REDE.raiz = null; REDE.nome = ''; REDE.mapa.clear(); await redeGravar(null); mostrarEscolha(); });
+    if (REDE.ok && !REDE.carregada) { redeCarregar().then(() => mostrarEscolha()); return; }
+    avisoProntas();
+    // com a rede conectada não precisa preparar nada pelo Google
+    if (!REDE.raiz && !PRE.rodando) setTimeout(preparar, 1500);
   }
   // planilhas já trazidas ficam guardadas neste navegador (como um arquivo baixado): se não mudaram nas pastas,
-  // abrem na hora. Guarda as 8 mais recentes.
-  const GUARDA = { db: 'rpc-planilhas', loja: 'arquivos', max: 8 };
+  // abrem na hora. Guarda as 30 mais recentes.
+  const GUARDA = { db: 'rpc-planilhas', loja: 'arquivos', max: 30 };
   function abreGuarda() {
     return new Promise((ok, falha) => {
-      try { const r = indexedDB.open(GUARDA.db, 1); r.onupgradeneeded = () => r.result.createObjectStore(GUARDA.loja); r.onsuccess = () => ok(r.result); r.onerror = () => falha(r.error); }
+      try { const r = indexedDB.open(GUARDA.db, 2); r.onupgradeneeded = () => { const db = r.result; if (!db.objectStoreNames.contains(GUARDA.loja)) db.createObjectStore(GUARDA.loja); if (!db.objectStoreNames.contains('rede')) db.createObjectStore('rede'); }; r.onsuccess = () => ok(r.result); r.onerror = () => falha(r.error); }
       catch (e) { falha(e); }
     });
   }
@@ -8279,7 +8304,8 @@ ${FIM}`;
       const db = await abreGuarda(), st = db.transaction(GUARDA.loja, 'readwrite').objectStore(GUARDA.loja);
       st.put({ ...v, em: Date.now() }, chave);
       const todos = await new Promise(ok => { const r = st.getAll(), k = st.getAllKeys(); let a, b; r.onsuccess = () => { a = r.result; if (b) ok(a.map((x, i) => [b[i], x.em])); }; k.onsuccess = () => { b = k.result; if (a) ok(a.map((x, i) => [b[i], x.em])); }; });
-      todos.sort((x, y) => y[1] - x[1]).slice(GUARDA.max).forEach(([k]) => st.delete(k));
+      todos.sort((x, y) => y[1] - x[1]).slice(GUARDA.max).forEach(([k]) => { st.delete(k); PRE.prontas.delete(String(k)); });
+      PRE.prontas.add(String(chave));
     } catch (e) { /* sem espaço ou navegador sem IndexedDB: só não guarda */ }
   }
   // barra de progresso da busca: avança a cada parte que chega e, entre uma e outra, anda devagar pela estimativa
@@ -8312,9 +8338,12 @@ ${FIM}`;
     };
   }
   // traz um arquivo da base (planilha de TA ou de controle), em partes de 4 MB, até 4 ao mesmo tempo
-  async function baixarDaBase(id, msgs, pr) {
+  async function baixarDaBase(id, msgs, pr, op) {
+    op = op || {};
     const pede = async parte => {
-      const r = await consultaJsonp(PAINEL_API + '?acao=arquivo&id=' + encodeURIComponent(id) + '&parte=' + parte, 120000);
+      if (op.pausa && parte) await new Promise(r => setTimeout(r, op.pausa));
+      if (op.pre) while (PRE.pausa > 0) await new Promise(r => setTimeout(r, 1000));   // o usuário está buscando outra planilha: espera
+      const r = await consultaJsonp(PAINEL_API + '?acao=arquivo&id=' + encodeURIComponent(id) + '&parte=' + parte + (op.pre ? '&pre=1' : ''), 120000);
       if (!r || !r.ok) throw new Error(r && ((msgs || {})[r.motivo] || r.erro || r.motivo) || 'resposta inesperada');
       const bin = atob(r.base64), u = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
@@ -8325,7 +8354,7 @@ ${FIM}`;
     if (total > 1) {
       const fila = Array.from({ length: total - 1 }, (_, i) => i + 1);
       const trabalhador = async () => { while (fila.length) { const k = fila.shift(); pedacos[k] = (await pede(k)).u; if (pr) pr.parte(); } };
-      await Promise.all(Array.from({ length: Math.min(4, total - 1) }, trabalhador));
+      await Promise.all(Array.from({ length: Math.min(op.paralelo || 4, total - 1) }, trabalhador));
     }
     if (pr) pr.concluir();
     const u8 = new Uint8Array(pedacos.reduce((a, x) => a + x.length, 0));
@@ -8333,12 +8362,190 @@ ${FIM}`;
     if (p0.r.tamanho && u8.length !== p0.r.tamanho) throw new Error('o arquivo chegou incompleto; tente de novo');
     return { nome: p0.r.nome, bytes: u8, partes: total };
   }
+  // ---- abrir pela rede: o navegador lê a planilha direto da pasta da rede (como abrir pelo Explorer), sem passar
+  // pelo Google. A pasta é escolhida uma vez (só leitura); o sistema acha a pasta do contrato e a do TA pelo nome.
+  const REDE = { raiz: null, nome: '', mapa: new Map(), ok: typeof window.showDirectoryPicker === 'function' };
+  const CAMINHOS_KEY = 'rpc-rede-caminhos';
+  const caminhos = () => { try { return JSON.parse(localStorage.getItem(CAMINHOS_KEY) || '{}'); } catch (e) { return {}; } };
+  const guardaCaminho = (k, v) => { try { const c = caminhos(); c[k] = v; localStorage.setItem(CAMINHOS_KEY, JSON.stringify(c)); } catch (e) { /* sem espaço: só não lembra */ } };
+  async function redeCarregar() {
+    if (!REDE.ok || REDE.carregada) return; REDE.carregada = true;
+    try { const db = await abreGuarda(); REDE.raiz = await new Promise(ok => { const r = db.transaction('rede').objectStore('rede').get('raiz'); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); REDE.nome = REDE.raiz ? REDE.raiz.name : ''; }
+    catch (e) { REDE.raiz = null; }
+  }
+  async function redeGravar(h) {
+    try { const db = await abreGuarda(); await new Promise(ok => { const t = db.transaction('rede', 'readwrite'); h ? t.objectStore('rede').put(h, 'raiz') : t.objectStore('rede').delete('raiz'); t.oncomplete = ok; t.onerror = ok; }); } catch (e) { /* segue */ }
+  }
+  async function redeConectar() {
+    const h = await window.showDirectoryPicker({ id: 'rpc-rede', mode: 'read' });
+    REDE.raiz = h; REDE.nome = h.name; REDE.mapa.clear(); try { localStorage.removeItem(CAMINHOS_KEY); } catch (e) { /* segue */ }
+    await redeGravar(h); DG.ev(`rede: pasta conectada (${h.name})`);
+  }
+  async function redePermissao(pedir) {
+    if (!REDE.raiz) return false;
+    try { const op = { mode: 'read' }; if (await REDE.raiz.queryPermission(op) === 'granted') return true; return pedir ? (await REDE.raiz.requestPermission(op)) === 'granted' : false; }
+    catch (e) { return false; }
+  }
+  const tokensContrato = t => (String(t || '').match(/\d{2}SR\d{3}|\b\d{5}\b/gi) || []).map(x => x.toLowerCase());
+  // procura a pasta pelo nome até alguns níveis abaixo (pula pastas de backup); devolve a pasta e o caminho
+  async function acharPasta(base, nome, niveis, tokens) {
+    const alvo = norm(nome).trim(), fila = [[base, []]]; let parecida = null;
+    while (fila.length) {
+      const [d, cam] = fila.shift();
+      for await (const [k, h] of d.entries()) {
+        if (h.kind !== 'directory') continue;
+        const nk = norm(k).trim();
+        if (nk === alvo) return { h, cam: [...cam, k] };
+        if (!parecida && tokens && tokens.length && tokens.some(t => nk.includes(t))) parecida = { h, cam: [...cam, k] };
+        if (cam.length + 1 < niveis && !/^(bkp|backup|old|antig|lixeira)/i.test(nk)) fila.push([h, [...cam, k]]);
+      }
+    }
+    return parecida;
+  }
+  async function porCaminho(base, cam) { let d = base; for (const k of cam) d = await d.getDirectoryHandle(k); return d; }
+  async function redeArquivo(l) {
+    const memo = caminhos();
+    // 1) pasta do contrato (lembra o caminho para as próximas vezes)
+    let dc = REDE.mapa.get(l.pasta);
+    if (!dc && memo['c|' + l.pasta]) { try { dc = await porCaminho(REDE.raiz, memo['c|' + l.pasta]); } catch (e) { dc = null; } }
+    if (!dc) { const a = await acharPasta(REDE.raiz, l.pasta, 3, tokensContrato(l.pasta)); if (!a) throw new Error(`não achei a pasta "${l.pasta}" dentro de "${REDE.nome}"`); dc = a.h; guardaCaminho('c|' + l.pasta, a.cam); }
+    REDE.mapa.set(l.pasta, dc);
+    // 2) pasta do TA
+    let dt = null;
+    if (l.pastaTA && norm(l.pastaTA) !== norm(l.pasta)) {
+      const kT = 't|' + l.pasta + '|' + l.pastaTA;
+      if (memo[kT]) { try { dt = await porCaminho(dc, memo[kT]); } catch (e) { dt = null; } }
+      if (!dt) { const a = await acharPasta(dc, l.pastaTA, 3); if (a) { dt = a.h; guardaCaminho(kT, a.cam); } }
+    } else dt = dc;
+    // 3) o arquivo (nome exato; senão, o mesmo nome sem acentos/maiúsculas)
+    const pega = async d => {
+      try { return await (await d.getFileHandle(l.arquivo)).getFile(); } catch (e) { /* tenta pelo nome normalizado */ }
+      for await (const [k, h] of d.entries()) if (h.kind === 'file' && norm(k).trim() === norm(l.arquivo).trim()) return await h.getFile();
+      return null;
+    };
+    let f = dt ? await pega(dt) : null;
+    if (!f) {   // a pasta do TA mudou de nome: procura o arquivo dentro da pasta do contrato
+      const fila = [[dc, 0]];
+      while (fila.length && !f) { const [d, n] = fila.shift(); f = await pega(d); if (!f && n < 3) for await (const [k, h] of d.entries()) if (h.kind === 'directory' && !/^(bkp|backup|old|antig)/i.test(norm(k))) fila.push([h, n + 1]); }
+    }
+    if (!f) throw new Error(`não achei o arquivo "${l.arquivo}" na pasta da rede`);
+    return f;
+  }
+
+  async function arquivoDaPlanilha(c, l, aviso) {
+    if (REDE.raiz && await redePermissao(true)) {
+      try { const f = await redeArquivo(l); DG.ev(`dif repac: ${rotTA(l)} pela rede`); return f; }
+      catch (e) { if (aviso) aviso(`pela rede não deu (${e.message}); buscando pelo Google…`); }
+    }
+    const chave = chaveDe(l); let arq = await guardaLer(chave);
+    if (!arq) {
+      PRE.pausa++;
+      try { const b = await baixarDaBase(l.id, { 'sem-permissao': 'seu e-mail não está autorizado a abrir as planilhas pelo sistema', 'nao-encontrado': 'a planilha não está mais na base' }); arq = { nome: b.nome, bytes: b.bytes }; guardaGravar(chave, arq); }
+      finally { PRE.pausa = Math.max(0, PRE.pausa - 1); }
+    }
+    return new File([arq.bytes], arq.nome, { type: 'application/vnd.ms-excel.sheet.macroEnabled.12' });
+  }
+
+  // ======================================================================= diferença de repactuação (Dif Repac)
+  // O Dif Repac roda dentro do sistema (mesma página do robô Dif Repac, sem a faixa de cima). O sistema escolhe o
+  // contrato, traz as planilhas de custos das pastas e entrega ao Dif Repac; FATs e Liquidação são enviados lá.
+  function montarDifRepac(pasta) {
+    S.dr = S.dr || { pasta: null, marcadas: null, filtro: '' };
+    if (pasta) { S.dr.pasta = pasta; S.dr.marcadas = null; }
+    $('#steps').innerHTML = ['Operação', 'Diferença de repactuação'].map((p, i) => `<span class="step ${i === 1 ? 'on' : 'done'}">${i + 1}. ${p}</span>`).join('');
+    for (let i = 1; i <= 4; i++) $('#s' + i).classList.add('hidden');
+    $('#sN').classList.add('hidden'); $('#sP').classList.add('hidden'); $('#sD').classList.remove('hidden'); window.scrollTo(0, 0);
+    DG.ev('passo dif repac');
+    const fr = $('#drFrame');
+    if (!fr.src) fr.src = '../dif-repac/?embutido=1';
+    $('#drEsc').innerHTML = '<p class="muted small">Carregando a lista de contratos…</p>';
+    carregarBase().then(D => { if (D) desenharDrEscolha(); else $('#drEsc').innerHTML = '<div class="note warn small">A lista de contratos não está disponível. Envie as planilhas de custos direto no Dif Repac abaixo.</div>'; })
+      .catch(() => { $('#drEsc').innerHTML = '<div class="note warn small">Não consegui consultar a base (confira o login com o e-mail do TRT-3). Envie as planilhas de custos direto no Dif Repac abaixo.</div>'; });
+  }
+  // marcadas por padrão: as partes do TA de repactuação mais recente (o usuário ajusta conforme o período dos FATs)
+  function drPadrao(c) {
+    const hs = c.hist.filter(h => h.id), rep = hs.filter(h => h.cat === 'repac');
+    if (!rep.length) return new Set();
+    const n = Math.max(...rep.map(h => h.taN));
+    return new Set(rep.filter(h => h.taN === n).map(h => h.id));
+  }
+  function desenharDrEscolha() {
+    const D = S.pn.dados, R = S.dr, el = $('#drEsc'), f = norm(R.filtro || '');
+    const cs = D.contratos.filter(c => c.ultimo && (!f || norm([c.pasta, c.numero, c.empresa, c.ultimo.objeto].join(' ')).includes(f)));
+    const c = D.contratos.find(x => x.pasta === R.pasta) || null;
+    if (c && !R.marcadas) R.marcadas = drPadrao(c);
+    const hs = c ? c.hist.filter(h => h.id).slice().reverse() : [];
+    const foco = document.activeElement && document.activeElement.id === 'drFiltro';
+    el.innerHTML = `<div class="esc">
+        <div class="esc-cab"><b>Contrato</b><span class="muted small">o sistema traz as planilhas de custos das pastas e entrega ao Dif Repac</span></div>
+        <input type="text" id="drFiltro" placeholder="Buscar por contrato, empresa ou objeto" value="${esc(R.filtro || '')}">
+        <div class="esc-lista" role="listbox" style="max-height:220px">${cs.map(x => `<button type="button" class="esc-item ${x === c ? 'on' : ''}" data-drc="${esc(x.pasta)}"><span><b>${esc(x.numero)}</b> · ${esc(window.RPC_ANALISE.nomeCurto(x.empresa))}${x.ultimo.objeto ? `<small>${esc(x.ultimo.objeto)}</small>` : ''}</span><span class="esc-ta">${esc(rotTA(x.ultimo))}</span></button>`).join('') || '<p class="muted small" style="padding:8px">Nenhum contrato encontrado.</p>'}</div>
+        ${c ? `<div class="esc-det">
+          <label class="f">Planilhas de custos do período dos FATs (uma por TA). Já vêm marcadas as do TA de repactuação mais recente; ajuste se o cálculo envolver outros TAs.</label>
+          <div class="dr-pl">${hs.map(h => `<label class="chk"><input type="checkbox" data-drl="${esc(h.id)}" ${R.marcadas.has(h.id) ? 'checked' : ''}> <b>${esc(rotTA(h))}</b> <span class="tag" style="background:${COR_CAT[h.cat] || COR_CAT.outros}1f;color:${COR_CAT[h.cat] || COR_CAT.outros}">${esc((D.NOME_CAT || {})[h.cat] || 'Outros')}</span> <span class="muted">${esc(h.vigencia || '')}${h.valorMensal != null ? ' · R$ ' + brl(h.valorMensal) : ''}</span><small class="muted">${esc(h.arquivo)}</small></label>`).join('')}</div>
+          ${REDE.ok ? `<div class="esc-rede small">${REDE.raiz ? `📁 Abre pela rede: <b>${esc(REDE.nome)}</b>` : `<button type="button" class="btn sec" id="drRede">📁 Abrir pela rede</button> <span class="muted">Conecte a pasta da rede dos contratos para trazer as planilhas na hora.</span>`}</div>` : ''}
+          <div class="bar" style="justify-content:flex-start;margin-top:12px"><button class="btn" id="drLevar" ${D.podeAbrirPlanilhas || REDE.raiz ? '' : 'disabled'}>Levar ${R.marcadas.size} planilha(s) para o Dif Repac</button><span id="drSt" class="muted small"></span></div>
+          ${D.podeAbrirPlanilhas || REDE.raiz ? '' : `<div class="note warn small">Seu e-mail ainda não está autorizado a abrir as planilhas pelo sistema: conecte a pasta da rede ou envie as planilhas direto no Dif Repac.</div>`}
+        </div>` : ''}
+      </div>`;
+    const fi = $('#drFiltro'); fi.addEventListener('input', e => { R.filtro = e.target.value; desenharDrEscolha(); }); if (foco) { fi.focus(); fi.setSelectionRange(fi.value.length, fi.value.length); }
+    $$('[data-drc]').forEach(b => b.addEventListener('click', () => { R.pasta = b.dataset.drc; R.marcadas = null; desenharDrEscolha(); }));
+    $$('[data-drl]').forEach(i => i.addEventListener('change', () => { i.checked ? R.marcadas.add(i.dataset.drl) : R.marcadas.delete(i.dataset.drl); const b = $('#drLevar'); if (b) b.textContent = `Levar ${R.marcadas.size} planilha(s) para o Dif Repac`; }));
+    const br = $('#drRede'); if (br) br.addEventListener('click', async () => { try { await redeConectar(); desenharDrEscolha(); } catch (e) { if (e && e.name !== 'AbortError') alert('Não consegui conectar a pasta: ' + e.message); } });
+    if (REDE.ok && !REDE.carregada) redeCarregar().then(() => { if (REDE.raiz) desenharDrEscolha(); });
+    const bl = $('#drLevar'); if (bl) bl.addEventListener('click', () => drLevar(c, hs.filter(h => R.marcadas.has(h.id))));
+  }
+  async function drLevar(c, ls) {
+    const st = $('#drSt'), bl = $('#drLevar'); if (!ls.length) { st.textContent = 'Marque ao menos uma planilha.'; return; }
+    ls = ls.slice().sort((a, b) => a.taN - b.taN || (+a.sub || 0) - (+b.sub || 0));   // na ordem dos TAs, como na pasta
+    bl.disabled = true; const t0 = Date.now(), arqs = [];
+    try {
+      for (const [i, l] of ls.entries()) {
+        st.textContent = `Trazendo ${i + 1} de ${ls.length}: ${rotTA(l)}…`;
+        arqs.push(await arquivoDaPlanilha(c, l, m => { st.textContent = `${rotTA(l)}: ${m}`; }));
+      }
+      const fr = $('#drFrame'), w = fr.contentWindow;
+      for (let k = 0; k < 60 && !(w && w.DR_RECEBER); k++) await new Promise(r => setTimeout(r, 250));
+      if (!w || !w.DR_RECEBER) throw new Error('o Dif Repac ainda não carregou; tente de novo em instantes');
+      await w.DR_RECEBER(arqs, 'custos');
+      st.textContent = `${arqs.length} planilha(s) entregue(s) ao Dif Repac em ${Math.round((Date.now() - t0) / 100) / 10} s. Agora envie os FATs e a Liquidação abaixo.`;
+      DG.ev(`dif repac: ${c.numero} · ${arqs.length} planilha(s) entregue(s)`);
+      fr.scrollIntoView({ behavior: 'smooth' });
+    } catch (e) { st.innerHTML = `<span style="color:#b3261e">Não consegui trazer as planilhas: ${esc(e.message)}. Você pode enviá-las direto no Dif Repac abaixo.</span>`; DG.ev('dif repac: falhou (' + e.message + ')'); }
+    finally { bl.disabled = false; }
+  }
+
   async function usarPlanilha(c, l) {
     const st = $('#escSt'), bu = $('#escUsar'); if (!l || !l.id) return;
     bu.disabled = true;
     const chave = l.id + '|' + (l.alterado || ''); let pr = null;
+    if (REDE.raiz) {
+      // pela rede: pede a permissão (só aparece na primeira vez da sessão, se não estiver como "sempre") e abre direto da pasta
+      const t0 = Date.now();
+      try {
+        if (!(await redePermissao(true))) throw new Error('o navegador não deu permissão para ler a pasta da rede');
+        st.textContent = 'Abrindo pela rede…';
+        const f = await redeArquivo(l);
+        DG.ev(`planilha aberta pela rede: ${c.numero} · ${rotTA(l)} (${f.size} bytes, ${Math.round((Date.now() - t0) / 100) / 10} s)`);
+        S.origemPend = { pasta: c.pasta, numero: c.numero };
+        await abrir(f);
+        st.textContent = `📁 Aberta pela rede em ${(Math.max(0.1, (Date.now() - t0) / 1000)).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s.`;
+        const id = $('#ident'); if (id && !id.classList.contains('hidden')) id.scrollIntoView({ behavior: 'smooth' });
+        bu.disabled = false; return;
+      } catch (e) {
+        DG.ev('planilha pela rede: falhou (' + e.message + ')');
+        st.innerHTML = `<span style="color:#b26a00">Pela rede não deu (${esc(e.message)}). Buscando pelo Google…</span>`;
+      }
+    }
     try {
       let arq = await guardaLer(chave), deGuarda = !!arq;
+      if (!arq && PRE.atual === chave && PRE.promessa) {
+        // já estava sendo preparada em segundo plano: espera terminar em vez de pedir de novo
+        st.textContent = 'Terminando de preparar esta planilha…';
+        try { await PRE.promessa; } catch (e) { /* segue pelo caminho normal */ }
+        arq = await guardaLer(chave); deGuarda = !!arq;
+      }
+      PRE.pausa++;
       if (!arq) {
         // planilhas grandes vêm em partes de 4 MB: a primeira diz quantas são, as demais vêm juntas (até 4 ao mesmo tempo)
         const m = { 'sem-permissao': 'seu e-mail não está autorizado a abrir as planilhas pelo sistema', 'nao-encontrado': 'a planilha não está mais na base (a pasta pode ter mudado); clique em Atualizar no painel ou envie o arquivo', grande: 'a planilha é grande demais para vir pelo sistema; envie o arquivo abaixo' };
@@ -8348,7 +8555,7 @@ ${FIM}`;
         DG.ev(`planilha vinda da base: ${c.numero} · ${rotTA(l)} (${u8.length} bytes, ${total} parte(s), ${Math.round((Date.now() - t0) / 100) / 10} s)`);
         guardaGravar(chave, arq);
       } else DG.ev(`planilha aberta do que estava guardado: ${c.numero} · ${rotTA(l)}`);
-      st.textContent = deGuarda ? 'Aberta na hora: já estava guardada neste computador e não mudou nas pastas.' : '';
+      st.textContent = deGuarda ? '⚡ Aberta na hora: já estava pronta neste computador e não mudou nas pastas.' : '';
       S.origemPend = { pasta: c.pasta, numero: c.numero };
       await abrir(new File([arq.bytes], arq.nome, { type: 'application/vnd.ms-excel.sheet.macroEnabled.12' }));
       if (pr) pr.pronta();
@@ -8357,7 +8564,59 @@ ${FIM}`;
       if (pr) pr.parar();
       DG.ev('planilha vinda da base: falhou (' + e.message + ')');
       st.innerHTML = `<span style="color:#b3261e">Não consegui trazer a planilha: ${esc(e.message === 'sem acesso' || e.message === 'rede' ? 'confira se está logado com o e-mail do TRT-3' : e.message === 'demorou' ? 'o Google demorou a responder; tente de novo' : e.message)}.</span>`;
-    } finally { bu.disabled = !(S.pn.dados && S.pn.dados.podeAbrirPlanilhas); }
+    } finally { PRE.pausa = Math.max(0, PRE.pausa - 1); bu.disabled = !(S.pn.dados && S.pn.dados.podeAbrirPlanilhas); }
+  }
+
+  // ---- planilhas prontas para abrir na hora
+  // Em segundo plano, o sistema traz a planilha mais recente de cada contrato e guarda neste computador.
+  // Com cuidado para não sobrecarregar: uma planilha por vez, uma parte por vez, com pausas; só traz o que
+  // mudou nas pastas desde a última vez; para enquanto o usuário busca outra planilha.
+  const PRE = { rodando: false, atual: null, promessa: null, pausa: 0, prontas: new Set(), falhas: new Set(), total: 0, alvo: [] };
+  async function guardaChaves() {
+    try { const db = await abreGuarda(); return await new Promise(ok => { const r = db.transaction(GUARDA.loja).objectStore(GUARDA.loja).getAllKeys(); r.onsuccess = () => ok(r.result || []); r.onerror = () => ok([]); }); }
+    catch (e) { return []; }
+  }
+  const chaveDe = l => l.id + '|' + (l.alterado || '');
+  const ordData = t => { const m = /(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\D+(\d{1,2}):(\d{2}))?/.exec(String(t || '')); return m ? m[3] + m[2].padStart(2, '0') + m[1].padStart(2, '0') + (m[4] || '0').padStart(2, '0') + (m[5] || '00') : ''; };
+  async function preparar() {
+    const D = S.pn && S.pn.dados;
+    if (PRE.rodando || !D || !D.podeAbrirPlanilhas || !PAINEL_API) return;
+    await redeCarregar(); if (REDE.raiz) return;   // abre pela rede: não precisa preparar pelo Google
+    if (navigator.connection && navigator.connection.saveData) return;
+    try { const e = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null; if (e && e.quota && e.quota - e.usage < 600 * 1048576) return; } catch (e) { /* segue */ }
+    PRE.rodando = true;
+    try {
+      (await guardaChaves()).forEach(k => PRE.prontas.add(String(k)));
+      const alvo = D.contratos.filter(c => c.ultimo && c.ultimo.id)
+        .map(c => ({ c, l: c.ultimo }))
+        .sort((a, b) => ordData(b.l.alterado).localeCompare(ordData(a.l.alterado)));
+      PRE.alvo = alvo.map(x => chaveDe(x.l)); PRE.total = alvo.length; avisoProntas();
+      for (const { c, l } of alvo) {
+        const chave = chaveDe(l);
+        if (PRE.prontas.has(chave) || PRE.falhas.has(chave)) continue;   // falhou nesta sessão: não insiste
+        while (PRE.pausa > 0) await new Promise(r => setTimeout(r, 1500));
+        if (S.pn.dados !== D) break;                       // a base mudou: recomeça depois com a lista nova
+        PRE.atual = chave;
+        PRE.promessa = (async () => {
+          const b = await baixarDaBase(l.id, {}, null, { paralelo: 1, pausa: 400, pre: true });
+          await guardaGravar(chave, { nome: b.nome, bytes: b.bytes });
+          PRE.prontas.add(chave);
+          DG.ev(`planilha preparada em segundo plano: ${c.numero} · ${rotTA(l)} (${b.bytes.length} bytes)`);
+        })();
+        try { await PRE.promessa; } catch (e) { PRE.falhas.add(chave); DG.ev(`preparar planilha: ${c.numero} falhou (${e.message})`); if (/sem-permissao|autorizado|sem acesso|rede/.test(e.message)) break; }
+        PRE.atual = null; PRE.promessa = null; avisoProntas();
+        await new Promise(r => setTimeout(r, 2500));
+      }
+    } finally { PRE.rodando = false; PRE.atual = null; PRE.promessa = null; avisoProntas(); }
+    if (S.pn.dados && S.pn.dados !== D) setTimeout(preparar, 5000);
+  }
+  function avisoProntas() {
+    const el = $('#escProntas'); if (!el) return;
+    if (!PRE.total || REDE.raiz) { el.textContent = ''; $$('[data-escpr]').forEach(x => { x.hidden = true; }); return; }
+    const feitas = PRE.alvo.filter(k => PRE.prontas.has(k)).length;
+    el.textContent = feitas >= PRE.total ? `⚡ As ${PRE.total} planilhas mais recentes já estão prontas neste computador: abrem na hora.`
+      : `⚡ ${feitas} de ${PRE.total} planilhas mais recentes prontas para abrir na hora${PRE.rodando ? ' · preparando as demais em segundo plano' : ''}.`;
+    $$('[data-escpr]').forEach(x => { x.hidden = !PRE.prontas.has(x.dataset.escpr); });
   }
 
   // ======================================================================= nova contratação
@@ -8366,7 +8625,7 @@ ${FIM}`;
     S.nv = S.nv || { prop: [], est: [], cct: null };
     $('#steps').innerHTML = ['Operação', 'Análise da proposta'].map((p, i) => `<span class="step ${i === 1 ? 'on' : 'done'}">${i + 1}. ${p}</span>`).join('');
     for (let i = 1; i <= 4; i++) $('#s' + i).classList.add('hidden');
-    $('#sN').classList.remove('hidden'); window.scrollTo(0, 0);
+    $('#sD').classList.add('hidden'); $('#sN').classList.remove('hidden'); window.scrollTo(0, 0);
     DG.ev('passo nova contratação');
     const st = (lista, el) => { $(el).innerHTML = lista.map((x, i) => `<div class="note ${x.erro ? 'bad' : x.postos ? 'ok' : 'warn'} small">${esc(x.nome)}: ${x.erro ? esc(x.erro) : x.postos ? `${x.postos} posto(s) lido(s)${x.ocr ? ` · ${x.ocr} página(s) por reconhecimento de texto` : ''}${x.faltam ? ` · ${esc(x.faltam)}` : ''}` : 'nenhuma planilha de custos encontrada'} <a href="#" data-nvtira="${el}|${i}">tirar</a></div>`).join(''); };
     const pronto = () => { $('#nvIr').disabled = !S.nv.prop.some(x => x.postos); };
@@ -9035,7 +9294,9 @@ ${FIM}`;
         h += `<div class="note ok"><b>Planilha de controle:</b> ${esc(nc)}. <a href="${u2}" download="${esc(nc)}">baixar de novo</a>.</div>`;
       }
       h += `<details open><summary>O que foi alterado (${r.log.length})</summary><ol class="log small">${r.log.map(l => `<li>${esc(l)}</li>`).join('')}</ol></details>`;
+      if (S.ops.includes('repac')) h += `<div class="note info">Depois do TA de repactuação, a diferença a faturar sai no Dif Repac. <button class="btn sec" id="irDr" style="margin-left:8px">Calcular a diferença (Dif Repac)</button></div>`;
       $('#resultado').innerHTML = h;
+      const bd = $('#irDr'); if (bd) bd.addEventListener('click', () => montarDifRepac(S.origem && S.origem.pasta));
       DG.ev('planilha baixada: ' + nome + (r.controle ? ' (e planilha de controle)' : ''));
     } catch (err) {
       console.error(err); DG.erro(err, 'gerar a planilha');
