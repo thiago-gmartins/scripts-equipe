@@ -289,7 +289,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   else root.DR = factory(root.XLSX, null);
 })(typeof self !== 'undefined' ? self : this, function (XLSX, nodeCrypto) {
   'use strict';
-  const VERSAO_ROBO = '1.7.5';
+  const VERSAO_ROBO = '1.7.6';
   const VERSAO_FORMATO = '1.0';
 
   // ------------------------------------------------------------------ utilidades
@@ -3053,17 +3053,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         const base = r, R = sr => base + sr - f.r1, q = qAba(f.aba);
         for (let sr = f.r1; sr <= f.r2; sr++) {
           ws.getRow(R(sr)).height = Math.round((src.getRow(sr).height || 15) * k * 100) / 100;
-          // formatação: cada célula de origem pinta o seu grupo de colunas
-          for (let c = f.c1; c <= f.c2; c++) {
-            const sc = src.getCell(sr, c), i = c - f.c1;
-            for (let j = ini[i]; j <= fim[i]; j++) {
-              const d = ws.getCell(R(sr), j);
-              const fo = clone(sc.font) || {}; fo.size = Math.round((fo.size || 11) * k * 10) / 10; d.font = fo;
-              if (sc.fill) d.fill = clone(sc.fill); if (sc.numFmt) d.numFmt = sc.numFmt;
-              if (sc.alignment) d.alignment = clone(sc.alignment);
-              if (sc.border) { const b = clone(sc.border); if (j > ini[i]) delete b.left; if (j < fim[i]) delete b.right; d.border = b; }
-            }
-          }
           // valores (ligados à aba de origem) e mesclas
           for (let c = f.c1; c <= f.c2; c++) {
             if (escrava.has(sr + ',' + c)) continue;
@@ -3078,6 +3067,18 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             const t0 = R(sr), t1 = R(rFim), j0 = ini[i], j1 = fim[cFim - f.c1];
             if (!vazia) { const ref = `${q}${num2col(c)}${sr}`; ws.getCell(t0, j0).value = { formula: `IF(${ref}="","",${ref})`, result: v == null || typeof v === 'object' ? '' : v }; }
             if ((t1 > t0 || j1 > j0) && (!vazia || md)) ws.mergeCells(t0, j0, t1, j1);
+          }
+          // formatação depois das mesclas (a mescla copia o estilo da 1ª célula para as outras e apagaria a borda da direita)
+          for (let c = f.c1; c <= f.c2; c++) {
+            const sc = src.getCell(sr, c), i = c - f.c1;
+            for (let j = ini[i]; j <= fim[i]; j++) {
+              // estilo novo para cada célula: nas mescladas o ExcelJS compartilha o mesmo objeto de estilo entre as células
+              const st = {}, fo = clone(sc.font) || {}; fo.size = Math.round((fo.size || 11) * k * 10) / 10; st.font = fo;
+              if (sc.fill) st.fill = clone(sc.fill); if (sc.numFmt) st.numFmt = sc.numFmt;
+              if (sc.alignment) st.alignment = clone(sc.alignment);
+              if (sc.border) { const b = clone(sc.border); if (j > ini[i]) delete b.left; if (j < fim[i]) delete b.right; st.border = b; }
+              ws.getCell(R(sr), j).style = st;
+            }
           }
         }
         r = R(f.r2) + 1;
