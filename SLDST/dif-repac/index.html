@@ -289,7 +289,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   else root.DR = factory(root.XLSX, null);
 })(typeof self !== 'undefined' ? self : this, function (XLSX, nodeCrypto) {
   'use strict';
-  const VERSAO_ROBO = '1.7.4';
+  const VERSAO_ROBO = '1.7.5';
   const VERSAO_FORMATO = '1.0';
 
   // ------------------------------------------------------------------ utilidades
@@ -2572,6 +2572,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
     // ---------------- 5. abas dos TAs
     prog('Montando as abas dos TAs');
+    const TA_IMP = [];   // faixa de cada aba de TA (cabeçalho + tabela de postos) para a Impressão Analítica
     for (const t of R.tas) {
       const ws = dest.addWorksheet(t.aba, { properties: { tabColor: { argb: 'FF5B9BD5' } } });
       const tab = R.tabelaTA.get(t);
@@ -2604,6 +2605,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         }
       };
       escreve(lp, tab.postos, 0, null, ['valorTotal', 'qtdPostos', 'qtdEmp', 'totalSemHE']);
+      TA_IMP.push({ aba: t.aba, r1: 1, r2: tab.postos.length ? hl + 2 + tab.postos.length : hl, c1: 1, c2: lp ? Math.max(...lp.colunas.map(k => col2num(k.col))) : 10 });
       escreve(lb, tab.benef, desloc, `Benefícios – planilha de custos "${t.arquivo}"`);
       escreve(lh, tab.he, deslocH, `Hora extra – planilha de custos "${t.arquivo}"`);
       ws.getRow(hl).height = 45;
@@ -2614,6 +2616,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       ws.views = [{ state: 'frozen', ySplit: hl, showGridLines: false }];
       L('Abas dos TAs', `${t.aba}: ${tab.postos.length} postos, ${tab.benef.length} linhas de benefícios${tab.he.length ? ', ' + tab.he.length + ' de hora extra' : ''}`);
     }
+
+    // ---------------- 5a. Impressão Analítica: abaixo dos meses, as abas dos TAs e o Centro de Custo, cada uma em página nova
+    try { anexarImpressao(IA, [...TA_IMP, { aba: 'Centro de Custo', r1: 1, r2: CC.ultLinha, c1: 1, c2: 4 }]); }
+    catch (e) { L('Impressão analítica', 'não consegui incluir as abas dos TAs e o Centro de Custo: ' + e.message); }
 
     // ---------------- 6. abas auxiliares (IMR, CRPA…)
     for (const x of (R.auxCopias || [])) {
@@ -2762,7 +2768,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       if (notas.length) notas.forEach((t, i) => { const c = ws.getCell(ult + 2 + i, 1); c.alignment = { wrapText: true, vertical: 'top' }; ws.mergeCells(ult + 2 + i, 1, ult + 2 + i, 4); ws.getRow(ult + 2 + i).height = 34; });
       ws.views = [{ state: 'normal', style: 'pageBreakPreview', zoomScale: 100, zoomScaleNormal: 100, showGridLines: false }];
       L('Centro de Custo', `1ª Inst. Interior ${cats.int1.v} · Capital ${cats.cap1.v} · 2ª Inst. ${cats.ins2.v} · Área Adm. ${cats.adm.v}${cats.outro.p.length ? ' · não identificado ' + cats.outro.v : ''}${semColuna.length ? ' · sem coluna no FAT: ' + semColuna.join(', ') : ''}`);
-      return { refTotal: `'Centro de Custo'!$B$${ult}`, valores: cats };
+      return { refTotal: `'Centro de Custo'!$B$${ult}`, valores: cats, ultLinha: ult + (notas.length ? 1 + notas.length : 0) };
     }
     function demonstrativo(dest, V, { locsCap, locsInt }) {
       const ws = dest.addWorksheet('Demonstrativo de Cálculo', { properties: { tabColor: { argb: 'FF1F3864' } } });
@@ -2967,7 +2973,120 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       ws.headerFooter = { oddFooter: '&LImpressão analítica · Dif Repac&RPágina &P de &N' };
       ws.views = [{ showGridLines: false }];
       L('Impressão analítica', `${nPag} aba(s) de mês, cada uma começando em página nova`);
-      return { refs, areas };
+      return { refs, areas, ws, rFim: r, Nmax };
+    }
+    // Copia uma faixa de outra aba para o fim da Impressão Analítica, ligada por fórmula, com a mesma formatação.
+    // As colunas da Impressão Analítica são as do FAT (estreitas): cada coluna da aba de origem ocupa um grupo de colunas
+    // mescladas com largura proporcional à original, e o texto que "transbordava" para as células vazias ao lado continua visível.
+    function anexarImpressao(IA, faixas) {
+      const ws = IA.ws; if (!ws) return;
+      let r = IA.rFim, Nmax = IA.Nmax || 1;
+      const valor = v => v && typeof v === 'object' ? (v.richText ? v.richText.map(x => x.text).join('') : v.result !== undefined ? v.result : v.formula !== undefined ? undefined : v.text) : v;
+      const clone = o => o ? JSON.parse(JSON.stringify(o)) : undefined;
+      const feitas = [];
+      for (const f of faixas) {
+        const src = dest.getWorksheet(f.aba); if (!src || !(f.r2 >= f.r1)) continue;
+        const nC = f.c2 - f.c1 + 1;
+        for (let j = Nmax + 1; j <= nC; j++) ws.getColumn(j).width = 9;
+        Nmax = Math.max(Nmax, nC);
+        const Wt = []; for (let j = 1; j <= Nmax; j++) Wt.push(ws.getColumn(j).width || 8.43);
+        const cumT = [0]; Wt.forEach((w, i) => cumT.push(cumT[i] + w));
+        const ws_ = []; for (let c = f.c1; c <= f.c2; c++) ws_.push(src.getColumn(c).width || 8.43);
+        // a Impressão Analítica é reduzida para caber a tabela mais larga dos meses; para o quadro sair do tamanho que sairia
+        // impresso sozinho, letras e alturas crescem (fator k). As colunas de origem são distribuídas pelos grupos de colunas
+        // da Impressão Analítica de forma que nenhuma fique proporcionalmente mais estreita que as outras (sem "###").
+        const P = 155, T = cumT[Nmax];
+        // largura que cada coluna realmente precisa (pelo conteúdo): número formatado, texto (ou a maior palavra, se quebra linha)
+        const mergeada = new Set(); for (const m of Object.values(src._merges || {})) { const md = m.model || m; if (md) for (let rr = md.top; rr <= md.bottom; rr++) for (let cc = md.left; cc <= md.right; cc++) mergeada.add(rr + ',' + cc); }
+        const precisa = c => { let mx = 0;
+          for (let rr = f.r1; rr <= f.r2; rr++) {
+            if (mergeada.has(rr + ',' + c)) continue;
+            const sc = src.getCell(rr, c), v = valor(sc.value); if (v == null || v === '') continue;
+            const fs = ((sc.font && sc.font.size) || 11) / 11, al = sc.alignment || {};
+            let n;
+            if (typeof v === 'number') { const t = Math.abs(v).toFixed(/0\.0|#,##0\.00|R\$/.test(sc.numFmt || '') ? 2 : 0); n = t.length + Math.floor((t.split('.')[0].length - 1) / 3) + 2; }
+            else { const t = String(v); n = al.wrapText ? Math.max(...t.split(/\s+/).map(x => x.length)) : t.length; }
+            mx = Math.max(mx, n * fs * 1.05 + 1.5);
+          }
+          return mx; };
+        const req = ws_.map((w, i) => { const n = precisa(f.c1 + i); return n ? Math.min(w, Math.max(4, n)) : Math.min(w, 2); });
+        // células mescladas com texto: a largura que pedem é repartida entre as suas colunas
+        for (const m of Object.values(src._merges || {})) {
+          const md = m.model || m; if (!md || md.top < f.r1 || md.bottom > f.r2 || md.left < f.c1 || md.right > f.c2) continue;
+          const sc = src.getCell(md.top, md.left), v = valor(sc.value); if (v == null || v === '') continue;
+          const fs = ((sc.font && sc.font.size) || 11) / 11, n = Math.min(String(typeof v === 'number' ? v.toFixed(2) : v).length * fs * 1.05 + 1.5, ws_.slice(md.left - f.c1, md.right - f.c1 + 1).reduce((a, b) => a + b, 0));
+          const Wm = ws_.slice(md.left - f.c1, md.right - f.c1 + 1).reduce((a, b) => a + b, 0), tem = req.slice(md.left - f.c1, md.right - f.c1 + 1).reduce((a, b) => a + b, 0);
+          if (tem < n) for (let c = md.left; c <= md.right; c++) req[c - f.c1] = Math.max(req[c - f.c1], n * ws_[c - f.c1] / Wm);
+        }
+        const W = ws_.reduce((a, b) => a + b, 0);
+        const kAlvo = Math.max(1, Math.min(T / W, Math.min(1, P / W) / Math.min(1, P / T)));
+        // programação dinâmica: grupos contíguos que maximizam a menor razão (largura do grupo ÷ largura pedida)
+        const melhor = [new Array(Nmax + 1).fill(-1)], de = [[]]; melhor[0][0] = Infinity;
+        for (let i = 1; i <= nC; i++) {
+          melhor.push(new Array(Nmax + 1).fill(-1)); de.push(new Array(Nmax + 1).fill(-1));
+          for (let j = i; j <= Nmax - (nC - i); j++) for (let pp = i - 1; pp < j; pp++) {
+            if (melhor[i - 1][pp] < 0) continue;
+            const v = Math.min(melhor[i - 1][pp], (cumT[j] - cumT[pp]) / req[i - 1]);
+            if (v > melhor[i][j] + 1e-9) { melhor[i][j] = v; de[i][j] = pp; }
+          }
+        }
+        const best = Math.max(...melhor[nC].filter(x => x >= 0));
+        // e o quadro tem de caber na altura de uma folha deitada (≈ 430 pt, com folga), já com a redução da aba
+        let Hs = 0; for (let rr = f.r1; rr <= f.r2; rr++) Hs += src.getRow(rr).height || 15;
+        const kAlt = 430 / (Hs * Math.min(1, P / T));
+        const k = Math.max(0.8, Math.min(kAlvo, kAlt, best * 0.95));
+        // com o fator escolhido, cada coluna pega o menor grupo que lhe basta (da esquerda para a direita); sobra à direita
+        const ini = new Array(nC), fim = new Array(nC); let prev = 0;
+        for (let i = 0; i < nC; i++) {
+          let e = prev + 1; const resta = nC - i - 1;
+          while (e < Nmax - resta && cumT[e] - cumT[prev] < k * req[i] - 1e-9) e++;
+          ini[i] = prev + 1; fim[i] = e; prev = e;
+        }
+        // mesclas da origem dentro da faixa
+        const mescla = new Map(), escrava = new Set();
+        for (const m of Object.values(src._merges || {})) {
+          const md = m.model || m; if (!md || md.top < f.r1 || md.bottom > f.r2 || md.left < f.c1 || md.right > f.c2) continue;
+          mescla.set(md.top + ',' + md.left, md);
+          for (let rr = md.top; rr <= md.bottom; rr++) for (let cc = md.left; cc <= md.right; cc++) if (rr !== md.top || cc !== md.left) escrava.add(rr + ',' + cc);
+        }
+        ws.getRow(r - 1).addPageBreak(); r += 1;
+        const base = r, R = sr => base + sr - f.r1, q = qAba(f.aba);
+        for (let sr = f.r1; sr <= f.r2; sr++) {
+          ws.getRow(R(sr)).height = Math.round((src.getRow(sr).height || 15) * k * 100) / 100;
+          // formatação: cada célula de origem pinta o seu grupo de colunas
+          for (let c = f.c1; c <= f.c2; c++) {
+            const sc = src.getCell(sr, c), i = c - f.c1;
+            for (let j = ini[i]; j <= fim[i]; j++) {
+              const d = ws.getCell(R(sr), j);
+              const fo = clone(sc.font) || {}; fo.size = Math.round((fo.size || 11) * k * 10) / 10; d.font = fo;
+              if (sc.fill) d.fill = clone(sc.fill); if (sc.numFmt) d.numFmt = sc.numFmt;
+              if (sc.alignment) d.alignment = clone(sc.alignment);
+              if (sc.border) { const b = clone(sc.border); if (j > ini[i]) delete b.left; if (j < fim[i]) delete b.right; d.border = b; }
+            }
+          }
+          // valores (ligados à aba de origem) e mesclas
+          for (let c = f.c1; c <= f.c2; c++) {
+            if (escrava.has(sr + ',' + c)) continue;
+            const sc = src.getCell(sr, c), i = c - f.c1, v = valor(sc.value), md = mescla.get(sr + ',' + c);
+            const vazia = sc.value == null || sc.value === '';
+            let cFim = c, rFim = sr;
+            if (md) { cFim = md.right; rFim = md.bottom; }
+            else if (!vazia && typeof v === 'string' && !(sc.alignment && /center|right/.test(sc.alignment.horizontal || ''))) {
+              // texto que transbordava para as células vazias à direita
+              while (cFim < f.c2) { const n = src.getCell(sr, cFim + 1); if ((n.value != null && n.value !== '') || escrava.has(sr + ',' + (cFim + 1)) || mescla.has(sr + ',' + (cFim + 1)) || n.fill) break; cFim++; }
+            }
+            const t0 = R(sr), t1 = R(rFim), j0 = ini[i], j1 = fim[cFim - f.c1];
+            if (!vazia) { const ref = `${q}${num2col(c)}${sr}`; ws.getCell(t0, j0).value = { formula: `IF(${ref}="","",${ref})`, result: v == null || typeof v === 'object' ? '' : v }; }
+            if ((t1 > t0 || j1 > j0) && (!vazia || md)) ws.mergeCells(t0, j0, t1, j1);
+          }
+        }
+        r = R(f.r2) + 1;
+        IA.areas.push(`A${base}:${num2col(Math.max(...fim))}${r - 1}`);
+        feitas.push(f.aba);
+      }
+      ws.pageSetup.printArea = `A1:${num2col(Nmax)}${Math.max(1, r - 1)}`;
+      IA.rFim = r; IA.Nmax = Nmax;
+      if (feitas.length) L('Impressão analítica', `depois dos meses, cada uma em página nova: ${feitas.join(', ')}`);
     }
     function cabecalho(ws, titulo) {
       ws.getCell('A1').value = C.empresa; ws.getCell('A1').font = { bold: true };
