@@ -289,7 +289,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   else root.DR = factory(root.XLSX, null);
 })(typeof self !== 'undefined' ? self : this, function (XLSX, nodeCrypto) {
   'use strict';
-  const VERSAO_ROBO = '1.7.3';
+  const VERSAO_ROBO = '1.7.4';
   const VERSAO_FORMATO = '1.0';
 
   // ------------------------------------------------------------------ utilidades
@@ -897,7 +897,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const idx = (t, from = 0) => { for (let i = from; i < h.length; i++) if (t(h[i])) return i + 1; return 0; };
     const allIdx = t => h.map((x, i) => t(x) ? i + 1 : 0).filter(Boolean);
     const cCPF = idx(x => x === 'cpf'), cNome = idx(x => x.startsWith('terceirizado') || x === 'nome'), cPosto = idx(x => x.startsWith('posto de trabalho'));
-    const cLoc = idx(x => x.startsWith('localidade')), cTipo = idx(x => x.startsWith('tipo de servico'));
+    const cLoc = idx(x => x.startsWith('localidade')), cTipo = idx(x => x.startsWith('tipo de servico')), cCC = idx(x => x.startsWith('centro de custo'));
     const vts = allIdx(x => x === 'valor total' || x.startsWith('valor total a faturar') || (x.startsWith('valor total') && !x.includes('faturamento')));
     const cVT = vts.length ? vts[vts.length - 1] : 0;
     const topo = {};
@@ -922,7 +922,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         if (!primeira) primeira = r;
         ultima = r;
         const vt = val(ws, r, cVT);
-        linhas.push({ r, cpf: cpfDigitos(val(ws, r, cCPF)), nome, posto, localidade: txt(ws, r, cLoc), postoBruto: bruto(ws, r, cPosto), locBruto: bruto(ws, r, cLoc), tipo: cTipo ? txt(ws, r, cTipo) : '', faturado: isNum(vt) ? vt : null });
+        linhas.push({ r, cpf: cpfDigitos(val(ws, r, cCPF)), nome, posto, localidade: txt(ws, r, cLoc), postoBruto: bruto(ws, r, cPosto), locBruto: bruto(ws, r, cLoc), tipo: cTipo ? txt(ws, r, cTipo) : '', centro: cCC ? txt(ws, r, cCC) : '', faturado: isNum(vt) ? vt : null });
       }
     }
     if (!linhaTotal) {               // sem rótulo: primeira linha abaixo dos dados com SOMA na coluna do Valor Total
@@ -997,7 +997,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const abrang = /interior|int\b|int\.?$/.test(nAba) ? 'Interior' : /capital|cap\b/.test(nAba) ? 'Capital' : (linhas.every(x => normMun(x.localidade) === 'belo horizonte') ? 'Capital' : 'Interior');
     return {
       aba, linhaCab: L, primeira, ultima, linhaTotal, colValorTotal: num2col(cVT), colCPF: num2col(cCPF), colNome: num2col(cNome),
-      colPosto: num2col(cPosto), colLocalidade: num2col(cLoc), colTipo: cTipo ? num2col(cTipo) : '', topo, periodo: per, abrangencia: abrang,
+      colPosto: num2col(cPosto), colLocalidade: num2col(cLoc), colTipo: cTipo ? num2col(cTipo) : '', colCentro: cCC ? num2col(cCC) : '', topo, periodo: per, abrangencia: abrang,
       blocos, refs: refsObj, refsDados: [...refsDados], refsCelula, linhas, correcoes, somaFaturado: r2(soma), ehRAP: /\brap\b|restos a pagar/.test(nAba),
     };
   }
@@ -2518,6 +2518,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     vnf.views = [{ state: 'frozen', xSplit: 1, ySplit: rH2, showGridLines: false }];
     L('Valor Notas Fiscais', `${locs.length} localidades × ${comps.length} períodos × ${nTp} tipos de serviço (${usaColTipo ? 'coluna "Tipo de Serviço" do FAT' : 'cadastro posto × tipo'})`);
 
+    // ---------------- 2a. Centro de Custo (modelo da equipe): diferença por centro de custo do FAT
+    prog('Montando o centro de custo');
+    const CC = centroDeCusto(dest, faturadas);
+
     // ---------------- 2b. Demonstrativo de cálculo (modelo SELD/SRCT juntado ao PROAD)
     prog('Montando o demonstrativo de cálculo');
     const DEM = demonstrativo(dest, VNF_LOC, { locsCap, locsInt });
@@ -2548,6 +2552,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     chk('Soma do faturado das abas = soma lida pelo robô nos FATs', REF_TOT.fat, R.totalFaturado);
     chk('Diferença por localidade = diferença por aba (Valor Notas Fiscais)', REF_LOC, REF_TOT.dif);
     chk('Demonstrativo de cálculo: total do período = diferença por aba (Valor Notas Fiscais)', DEM.refTotal, REF_TOT.dif);
+    chk('Centro de Custo: total = diferença por aba (Valor Notas Fiscais)', CC.refTotal, REF_TOT.dif);
     chk('Demonstrativo de cálculo: total do período = soma dos períodos', DEM.refTotal, DEM.refSomaMeses);
     if (IA.refs.length) chk('Impressão analítica: soma dos períodos = diferença por aba (Valor Notas Fiscais)', IA.refs.join('+'), REF_TOT.dif);
     if (P.completo) chk('Diferença total = prevista pelo robô', REF_TOT.dif, P.dif);
@@ -2673,6 +2678,92 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       return it.length > 1 ? it.slice(0, -1).join(', ') + ' e ' + it[it.length - 1] : it[0];
     }
     function rotuloAba(a) { return rotuloPer(periodoEf(a)); }
+    // Aba "Centro de Custo", no formato da equipe: 1ª Instância Interior e Capital, 2ª Instância e Área Administrativa
+    // (rateada entre 1ª e 2ª instância pelos percentuais das células C14 e C15, que podem ser alterados no Excel).
+    // Cada valor soma a coluna "Diferença a Faturar" das abas mensais pela coluna "Centro de Custo" do FAT.
+    function centroDeCusto(dest, fats) {
+      const ws = dest.addWorksheet('Centro de Custo', { properties: { tabColor: { argb: 'FFFFD965' } } });
+      const nCC = x => String(x || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+      const catDe = (l, a) => { const t = nCC(l.centro);
+        if (!a.colCentro) return a.abrangencia === 'Capital' ? 'cap1' : 'int1';
+        if (/administr/.test(t)) return 'adm';
+        if (/^2\s*a?\b|2a inst|segunda/.test(t)) return 'ins2';
+        if (/^1\s*a?\b|1a inst|primeira/.test(t)) return a.abrangencia === 'Capital' ? 'cap1' : 'int1';
+        return 'outro'; };
+      const difDe = l => (l.faturado == null || l.previsto == null || l.retirada) ? 0 : r2(l.previsto - r2(l.faturado));
+      // fórmula de cada categoria: SOMASES da coluna da diferença pelo texto do centro de custo, aba por aba
+      const cats = { int1: { v: 0, p: [] }, cap1: { v: 0, p: [] }, ins2: { v: 0, p: [] }, adm: { v: 0, p: [] }, outro: { v: 0, p: [] } };
+      const semColuna = fats.filter(a => !a.colCentro).map(a => a.destino);
+      for (const a of fats) {
+        const q = qAba(a.destino), gg = a._gera; if (!gg) continue;
+        const faixaD = `${q}$${gg.LD}$${a.primeira}:$${gg.LD}$${a.ultima}`;
+        const porCat = {};
+        for (const l of a.linhas) { const k = catDe(l, a); cats[k].v = r2(cats[k].v + difDe(l)); (porCat[k] = porCat[k] || new Set()).add(a.colCentro ? String(l.centro || '') : ''); }
+        for (const [k, textos] of Object.entries(porCat)) {
+          if (!a.colCentro) { cats[k].p.push(`SUM(${faixaD})`); continue; }
+          const faixaC = `${q}$${a.colCentro}$${a.primeira}:$${a.colCentro}$${a.ultima}`;
+          for (const t of textos) cats[k].p.push(`SUMIFS(${faixaD},${faixaC},"${t === '' ? '=' : t.replace(/"/g, '""')}")`);
+        }
+      }
+      const fx = k => cats[k].p.length ? { formula: cats[k].p.join('+'), result: cats[k].v } : 0;
+      // estilos do modelo
+      const fino = { style: 'thin', color: { argb: 'FF000000' } }, borda = { top: fino, bottom: fino, left: fino, right: fino };
+      const AM = 'FFFFD965', AM_CL = 'FFFEF2CB';
+      const FMT_CONT = '_-"R$"\\ * #,##0.00_-;\\-"R$"\\ * #,##0.00_-;_-"R$"\\ * "-"??_-;_-@_-';
+      const f8 = (b, cor) => ({ name: 'Arial', size: 8, bold: !!b, color: { argb: cor || 'FF000000' } });
+      const pinta = (c, cor) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: cor } }; };
+      const cel = (ref, v, o = {}) => { const c = ws.getCell(ref); c.value = v; c.font = f8(o.b, o.cor); c.alignment = { vertical: 'middle', horizontal: o.h }; if (o.fundo) pinta(c, o.fundo); if (o.borda) c.border = borda; if (o.fmt) c.numFmt = o.fmt; return c; };
+      const cnpjFmt = String(C.cnpj || '').replace(/\D/g, '').padStart(14, '0').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+      // cabeçalho (linhas 1 a 5)
+      [['Empresa:', C.empresa], ['CNPJ:', cnpjFmt], ['Contratação:', C.contratacao], ['Contrato:', C.contrato]].forEach(([rot, v], i) => {
+        const r = i + 1, fundo = i === 0 ? AM : AM_CL;
+        cel('A' + r, rot, { b: i === 0, fundo }); cel('B' + r, v || '', { b: i === 0, fundo, h: 'left' });
+        for (const k of ['C', 'D']) pinta(ws.getCell(k + r), fundo);
+        ws.mergeCells(`B${r}:D${r}`);
+      });
+      cel('A5', 'Período Referência:', { fundo: AM_CL });
+      cel('B5', rotuloPer(PER), { b: true, cor: 'FFFFFFFF', fundo: 'FF000000', h: 'center' }); for (const k of ['C', 'D']) pinta(ws.getCell(k + 5), 'FF000000');
+      ws.mergeCells('B5:D5');
+      cel('A7', 'Centro de Custo', { b: true, fundo: AM, h: 'center' }); pinta(ws.getCell('B7'), AM); ws.mergeCells('A7:B7');
+      // valores por centro de custo
+      const linha = (r, rot, v) => { cel('A' + r, rot, { borda: true }); cel('B' + r, v, { borda: true, fmt: FMT_CONT }); };
+      linha(9, '1ª Instância Interior', fx('int1'));
+      linha(10, '1ª Instância Capital', fx('cap1'));
+      linha(11, '2ª Instância', fx('ins2'));
+      linha(12, 'Área Administrativa', fx('adm'));
+      const pct1 = 0.8152, pct2 = 0.1848;
+      linha(14, 'Área Adm. - 1ª Instância', { formula: 'ROUND(B12*C14,2)', result: r2(cats.adm.v * pct1) });
+      linha(15, 'Área Adm. - 2ª Instância', { formula: 'ROUND(B12*C15,2)', result: r2(cats.adm.v * pct2) });
+      cel('C14', pct1, { borda: true, fmt: '0.00%', h: 'center' }); cel('C15', pct2, { borda: true, fmt: '0.00%', h: 'center' });
+      const ref = cel('D14', 'OF.DOF.TRT.04/26', { borda: true, h: 'center' }); ref.font = { name: 'Calibri', size: 9, bold: true, underline: true, color: { argb: 'FF0563C1' } };
+      ws.getCell('D15').border = borda; ws.mergeCells('D14:D15');
+      const t1 = r2(cats.int1.v + cats.cap1.v + r2(cats.adm.v * pct1)), t2 = r2(cats.ins2.v + r2(cats.adm.v * pct2));
+      const tot = (r, rot, f, v) => { cel('A' + r, rot, { b: true, fundo: AM, borda: true }); cel('B' + r, { formula: f, result: v }, { fundo: AM_CL, borda: true, fmt: FMT_CONT }); };
+      tot(17, 'Total 1ª Instância', 'B9+B10+B14', t1);
+      tot(18, 'Total 2ª Instância', 'B11+B15', t2);
+      // centro de custo que o robô não reconheceu: fica à parte e entra no total, para a soma bater com a diferença
+      let fimTot = 'SUM(B17:B18)', vTot = r2(t1 + t2), ult = 19;
+      if (cats.outro.p.length) {
+        cel('A19', 'Centro de custo não identificado (conferir)', { b: true, fundo: 'FFFCE4D6', borda: true }); cel('B19', fx('outro'), { fundo: 'FFFCE4D6', borda: true, fmt: FMT_CONT });
+        fimTot = 'SUM(B17:B19)'; vTot = r2(vTot + cats.outro.v); ult = 20;
+      }
+      cel('B' + ult, { formula: fimTot, result: vTot }, { b: true, fundo: AM, fmt: FMT_CONT });
+      const notas = [];
+      if (semColuna.length) notas.push(`O FAT não traz a coluna "Centro de Custo" em ${semColuna.join(', ')}: os valores dessas abas foram lançados em 1ª Instância (${semColuna.length > 1 ? 'Interior ou Capital, pela aba' : 'pela abrangência da aba'}). Confira.`);
+      if (cats.outro.p.length) notas.push('Há linhas com centro de custo vazio ou diferente de 1ª Instância, 2ª Instância e Área Administrativa: o valor delas está na linha "não identificado".');
+      notas.forEach((t, i) => { const c = ws.getCell(ult + 2 + i, 1); c.value = t; c.font = { name: 'Arial', size: 8, italic: true, color: { argb: 'FFC00000' } }; });
+      // larguras, alturas e impressão como no modelo
+      [18.14, 18.71, 9.14, 17].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+      ws.getRow(1).height = 23.25; for (const r of [2, 3, 4, 5]) ws.getRow(r).height = 15;
+      for (const r of [6, 7, 9, 10, 11, 12, 14, 15, 17, 18, 19, 20]) ws.getRow(r).height = 18;
+      ws.getRow(8).height = 4.5; ws.getRow(13).height = 8.25; ws.getRow(16).height = 7.5;
+      // área de impressão A1:D (até o total, ou até os avisos) e abre em Visualização de Quebra de Página, como o modelo
+      ws.pageSetup = { paperSize: 9, orientation: 'portrait', horizontalCentered: true, printArea: `A1:D${ult + (notas.length ? 1 + notas.length : 0)}`, fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.51, right: 0.51, top: 0.79, bottom: 0.79, header: 0.31, footer: 0.31 } };
+      if (notas.length) notas.forEach((t, i) => { const c = ws.getCell(ult + 2 + i, 1); c.alignment = { wrapText: true, vertical: 'top' }; ws.mergeCells(ult + 2 + i, 1, ult + 2 + i, 4); ws.getRow(ult + 2 + i).height = 34; });
+      ws.views = [{ state: 'normal', style: 'pageBreakPreview', zoomScale: 100, zoomScaleNormal: 100, showGridLines: false }];
+      L('Centro de Custo', `1ª Inst. Interior ${cats.int1.v} · Capital ${cats.cap1.v} · 2ª Inst. ${cats.ins2.v} · Área Adm. ${cats.adm.v}${cats.outro.p.length ? ' · não identificado ' + cats.outro.v : ''}${semColuna.length ? ' · sem coluna no FAT: ' + semColuna.join(', ') : ''}`);
+      return { refTotal: `'Centro de Custo'!$B$${ult}`, valores: cats };
+    }
     function demonstrativo(dest, V, { locsCap, locsInt }) {
       const ws = dest.addWorksheet('Demonstrativo de Cálculo', { properties: { tabColor: { argb: 'FF1F3864' } } });
       const D = docOpc, tipos = V.tipos, nT = tipos.length;
