@@ -289,7 +289,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   else root.DR = factory(root.XLSX, null);
 })(typeof self !== 'undefined' ? self : this, function (XLSX, nodeCrypto) {
   'use strict';
-  const VERSAO_ROBO = '1.7.6';
+  const VERSAO_ROBO = '1.7.7';
   const VERSAO_FORMATO = '1.0';
 
   // ------------------------------------------------------------------ utilidades
@@ -2608,7 +2608,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       TA_IMP.push({ aba: t.aba, r1: 1, r2: tab.postos.length ? hl + 2 + tab.postos.length : hl, c1: 1, c2: lp ? Math.max(...lp.colunas.map(k => col2num(k.col))) : 10 });
       escreve(lb, tab.benef, desloc, `Benefícios – planilha de custos "${t.arquivo}"`);
       escreve(lh, tab.he, deslocH, `Hora extra – planilha de custos "${t.arquivo}"`);
-      ws.getRow(hl).height = 45;
+      // na Impressão Analítica, depois da tabela de postos: benefícios e hora extra, cada um em página nova
+      for (const [lay, lins, des] of [[lb, tab.benef, desloc], [lh, tab.he, deslocH]]) {
+        if (!lay || !lins || !lins.length) continue;
+        const cs = lay.colunas.filter(x => x.papel !== 'lote' || des === 0).map(x => col2num(x.col) + des);
+        TA_IMP.push({ aba: t.aba, rotulo: t.aba + (lay === lb ? ' – benefícios' : ' – hora extra'), r1: hl - 2, r2: hl + 1 + lins.length, c1: Math.min(...cs), c2: Math.max(...cs) });
+      }
+      ws.getRow(hl).height = 62;   // títulos longos dos benefícios (ex.: "Vale-transporte – Valor unitário/dia") cabem sem cortar
       for (let c = 1; c <= Math.max(ultB, 20); c++) ws.getColumn(c).width = 13;
       for (const [lay, des] of [[lp, 0], [lb, desloc]]) if (lay) for (const k of lay.colunas) if (k.papel === 'tipo' || k.papel === 'localidade') ws.getColumn(col2num(k.col) + des).width = 22;
       const cp = lp && lp.colunas.find(x => x.papel === 'posto'); if (cp) ws.getColumn(cp.col).width = 44;
@@ -3034,7 +3040,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         // e o quadro tem de caber na altura de uma folha deitada (≈ 430 pt, com folga), já com a redução da aba
         let Hs = 0; for (let rr = f.r1; rr <= f.r2; rr++) Hs += src.getRow(rr).height || 15;
         const kAlt = 430 / (Hs * Math.min(1, P / T));
-        const k = Math.max(0.8, Math.min(kAlvo, kAlt, best * 0.95));
+        let k = Math.max(0.8, Math.min(kAlvo, kAlt, best * 0.95));
         // com o fator escolhido, cada coluna pega o menor grupo que lhe basta (da esquerda para a direita); sobra à direita
         const ini = new Array(nC), fim = new Array(nC); let prev = 0;
         for (let i = 0; i < nC; i++) {
@@ -3042,6 +3048,21 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           while (e < Nmax - resta && cumT[e] - cumT[prev] < k * req[i] - 1e-9) e++;
           ini[i] = prev + 1; fim[i] = e; prev = e;
         }
+        // altura de cada linha: a da origem ou a que o texto que quebra linha precisa no grupo de colunas
+        const hb = [];
+        for (let sr = f.r1; sr <= f.r2; sr++) {
+          let hMax = src.getRow(sr).height || 15;
+          for (let c = f.c1; c <= f.c2; c++) {
+            const sc = src.getCell(sr, c), v = valor(sc.value); if (typeof v !== 'string' || !(sc.alignment && sc.alignment.wrapText)) continue;
+            const i = c - f.c1, larg = (cumT[fim[i]] - cumT[ini[i] - 1]) / k, fs = ((sc.font && sc.font.size) || 11) / 11;
+            let lin = 0, atual = 0; for (const p of v.split(/\s+/)) { const n = (p.length + 1) * fs * 1.1; if (atual && atual + n > larg - 1) { lin++; atual = 0; } atual += n; } lin++;
+            hMax = Math.max(hMax, lin * 15 * fs + 4);
+          }
+          hb.push(hMax);
+        }
+        // se ainda passar da altura de uma folha, reduz o fator (as colunas ficam com folga)
+        const hTot = hb.reduce((a, b) => a + b, 0), esc = Math.min(1, P / T);
+        if (hTot * k * esc > 400) k = Math.max(0.7, 400 / (hTot * esc));
         // mesclas da origem dentro da faixa
         const mescla = new Map(), escrava = new Set();
         for (const m of Object.values(src._merges || {})) {
@@ -3052,7 +3073,6 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         ws.getRow(r - 1).addPageBreak(); r += 1;
         const base = r, R = sr => base + sr - f.r1, q = qAba(f.aba);
         for (let sr = f.r1; sr <= f.r2; sr++) {
-          ws.getRow(R(sr)).height = Math.round((src.getRow(sr).height || 15) * k * 100) / 100;
           // valores (ligados à aba de origem) e mesclas
           for (let c = f.c1; c <= f.c2; c++) {
             if (escrava.has(sr + ',' + c)) continue;
@@ -3068,6 +3088,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             if (!vazia) { const ref = `${q}${num2col(c)}${sr}`; ws.getCell(t0, j0).value = { formula: `IF(${ref}="","",${ref})`, result: v == null || typeof v === 'object' ? '' : v }; }
             if ((t1 > t0 || j1 > j0) && (!vazia || md)) ws.mergeCells(t0, j0, t1, j1);
           }
+          ws.getRow(R(sr)).height = Math.round(hb[sr - f.r1] * k * 100) / 100;
           // formatação depois das mesclas (a mescla copia o estilo da 1ª célula para as outras e apagaria a borda da direita)
           for (let c = f.c1; c <= f.c2; c++) {
             const sc = src.getCell(sr, c), i = c - f.c1;
@@ -3083,7 +3104,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         }
         r = R(f.r2) + 1;
         IA.areas.push(`A${base}:${num2col(Math.max(...fim))}${r - 1}`);
-        feitas.push(f.aba);
+        feitas.push(f.rotulo || f.aba);
       }
       ws.pageSetup.printArea = `A1:${num2col(Nmax)}${Math.max(1, r - 1)}`;
       IA.rFim = r; IA.Nmax = Nmax;
