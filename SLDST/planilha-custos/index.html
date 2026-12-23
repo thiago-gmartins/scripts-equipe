@@ -6303,7 +6303,7 @@ ${FIM}`;
   const CR = isNode ? require('./creche.js') : root.RPC_CRECHE;
   const IN = isNode ? require('./insumos.js') : root.RPC_INSUMOS;
   const PR = isNode ? require('./prorrogacao.js') : root.RPC_PRORROGACAO;
-  const VERSAO = '0.9.40';
+  const VERSAO = '0.9.41';
 
   const brl = v => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
@@ -8510,8 +8510,13 @@ ${FIM}`;
     $('#sN').classList.add('hidden'); $('#sP').classList.add('hidden'); $('#sD').classList.remove('hidden'); window.scrollTo(0, 0);
     DG.ev('passo dif repac');
     // a tela é a do próprio Dif Repac, do jeito de sempre: a pessoa envia FATs, planilhas de custos e Liquidação lá
+    // o endereço leva o número da versão publicada: quando sai versão nova, o navegador não reaproveita a cópia antiga guardada
     const fr = $('#drFrame');
-    if (!fr.src) fr.src = '../dif-repac/?embutido=1';
+    if (!fr.src) {
+      const abrir = v => { if (!fr.src) fr.src = '../dif-repac/?embutido=1' + (v ? '&v=' + encodeURIComponent(v) : '&t=' + Date.now()); };
+      fetch('../dif-repac/versao.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => abrir(j && j.robo)).catch(() => abrir(null));
+      setTimeout(() => abrir(null), 4000);   // sem resposta em 4 s: abre assim mesmo, sem cópia guardada
+    }
   }
   // marcadas por padrão: as partes do TA de repactuação mais recente (o usuário ajusta conforme o período dos FATs)
   function drPadrao(c) {
