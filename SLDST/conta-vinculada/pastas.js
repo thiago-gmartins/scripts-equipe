@@ -14,7 +14,7 @@ const Freio = (() => {
   return F;
 })();
 const Pastas = (() => {
-  const X = { contratos: null, lendo: null, proc: new Map(), subs: null, onde: '', enc: null, encLido: false }, MAXI = 800, MAXT = 25 * 1048576;
+  const X = { contratos: null, lendo: null, proc: new Map(), subs: null, tipos: new Map(), onde: '', enc: null, encLido: false }, MAXI = 800, MAXT = 25 * 1048576;
   const nk = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[°º]/g, 'o').replace(/\s+/g, ' ').trim().toUpperCase();
   const PULA = /^(BKP|BACKUP|OLD|ANTIG|LIXEIRA|SISTEMA CONTA VINCULADA|\.|\$)/, RESG = /RESGATE/, RET = /RETEN[CÇ]/;
   const nomeCt = n => { const m = /(\d{2}SR\d{3})(?!\d)/i.exec(n) || /(?:^|[^\d])(\d{2})[ _-]+(\d{5})(?!\d)/.exec(n); if (!m) return null; return { ct: m[2] ? `${m[1]}-${m[2]}` : m[1].toUpperCase(), emp: n.slice(m.index + m[0].length).replace(/^[\s._-]+/, '').trim() }; };
@@ -33,7 +33,7 @@ const Pastas = (() => {
   // contrato > RETENÇÃO ou contrato > RESGATE > tipo: duas ou três listagens
   X.processos = async (ct, op) => { const c = X.contratos?.get(ct); if (!c) return []; const o = [];
     const le = async (d, cam) => { for (const [k, h] of await dirs(d)) { const m = /(20\d\d)[-_. ]?(\d\d)(?!\d)/.exec(k), p = /PROAD\D*(\d{2,6})\s*[-_/ ]+\s*(20\d\d)/i.exec(k); if (!m && !p) continue; o.push({ nome: k, cam: cam + '/' + k, h, mes: m ? `${m[1]}-${m[2]}` : p[2], n: p ? `${p[1]}/${p[2]}` : '' }); } };
-    for (const raiz of c.h) for (const [k, h] of await dirs(raiz)) { if (op === 'retencao') { if (RET.test(nk(k))) await le(h, k); } else if (RESG.test(nk(k))) for (const [t, g] of await dirs(h)) if (TIPO[op].test(nk(t))) await le(g, k + '/' + t); }
+    for (const raiz of c.h) for (const [k, h] of await dirs(raiz)) { if (op === 'retencao') { if (RET.test(nk(k))) await le(h, k); } else if (RESG.test(nk(k))) { const T = await dirs(h); X.tipos.set(ct, T.map(([t]) => ({ nome: t, op: Object.keys(TIPO).find(q => TIPO[q].test(nk(t))) || null }))); for (const [t, g] of T) if (TIPO[op].test(nk(t))) await le(g, k + '/' + t); } }
     return o.sort((a, b) => b.mes.localeCompare(a.mes) || b.nome.localeCompare(a.nome)); };
   const xls = (l, cam) => l.filter(([k, h]) => h.kind === 'file' && /\.xls[mx]$/i.test(k) && !/^~\$/.test(k)).map(([k, h]) => ({ nome: cam + k, h }));
   const planilhas = async d => { const l = await lista(d), o = xls(l, ''); for (const [k, h] of l.filter(([k, h]) => h.kind === 'directory' && /ANALISE/.test(nk(k)) && !PULA.test(nk(k))).slice(0, 3)) o.push(...xls(await lista(h), k + '/')); return o; };
