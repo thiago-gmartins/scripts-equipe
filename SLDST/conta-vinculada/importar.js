@@ -11,11 +11,11 @@ const Importar = (() => {
     let p = v.getUint32(e + 16, true); const n = v.getUint16(e + 10, true), td = new TextDecoder();
     for (let i = 0; i < n; i++) {
       const nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true);
-      dir[td.decode(b.subarray(p + 46, p + 46 + nl))] = { m: v.getUint16(p + 10, true), t: v.getUint32(p + 20, true), o: v.getUint32(p + 42, true) };
+      dir[td.decode(b.subarray(p + 46, p + 46 + nl))] = { m: v.getUint16(p + 10, true), t: v.getUint32(p + 20, true), u: v.getUint32(p + 24, true), o: v.getUint32(p + 42, true) };
       p += 46 + nl + xl + cl;
     }
     return async nome => {
-      const d = dir[nome]; if (!d) return null;
+      const d = dir[nome]; if (!d) return null; if (d.u > 150 * 1048576) throw new Error('planilha grande demais para abrir com segurança');
       const i = d.o + 30 + v.getUint16(d.o + 26, true) + v.getUint16(d.o + 28, true), z = b.subarray(i, i + d.t);
       return d.m ? new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text() : td.decode(z);
     };
@@ -124,7 +124,7 @@ const Importar = (() => {
     if (!L.length) throw new Error('não encontrei trabalhadores na aba Análise Retenção');
     return { real: true, ret: true, ct: acha('contrato'), emp: acha('empresa'), comp, tx: pct.enc, pct, sis, arq: arq.name, w: L };
   }
-  async function planilha(arq) {
+  async function direta(arq) {
     const w = await abrir(arq), sol = w.nomes.filter(x => /^solicita..o de resgate$/.test(nz(x).replace(/ç|ã/g, '.')) || /^solicitacao de resgate/.test(nz(x)) && !/antiga/.test(nz(x)));
     if (w.nomes.includes('Saldos por rubrica')) return extrato(w, arq);
     if (w.nomes.includes('Análise Resgate')) { const x = await resgate(w, arq); if (x) return x; }
@@ -133,5 +133,12 @@ const Importar = (() => {
     if (sol.length || w.nomes.includes('Análise Resgate')) throw new Error('não há trabalhadores preenchidos');
     throw new Error('não reconheci como pedido, análise de resgate, retenção ou extrato');
   }
-  return { planilha, DOCS };
+  // no navegador, a leitura roda em segundo plano: a tela não trava, e um arquivo problemático é interrompido
+  let W = null, fila = Promise.resolve();
+  const fundo = arq => new Promise((ok, no) => { if (W === false) return direta(arq).then(ok, no); try { W ??= new Worker('importar.js'); } catch { W = false; return direta(arq).then(ok, no); }
+    const fim = f => { clearTimeout(tm); W.onmessage = W.onerror = null; f(); }, tm = setTimeout(() => { W.terminate(); W = null; no(new Error('a planilha demorou demais para abrir')); }, 60000);
+    W.onmessage = e => fim(() => e.data.erro ? no(new Error(e.data.erro)) : ok(e.data.x)); W.onerror = e => { e.preventDefault?.(); fim(() => { W.terminate(); W = false; direta(arq).then(ok, no); }); }; W.postMessage(arq); });
+  const planilha = arq => { const p = fila.then(() => fundo(arq)); fila = p.catch(() => {}); return p; };
+  return { planilha, direta, DOCS };
 })();
+if (typeof document === 'undefined' && typeof self !== 'undefined' && self.postMessage) self.onmessage = e => Importar.direta(e.data).then(x => self.postMessage({ x }), q => self.postMessage({ erro: q.message || 'erro ao ler' }));
