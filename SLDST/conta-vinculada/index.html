@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <title>Sistema Conta Vinculada</title>
-<meta name="claude:search" content="Protótipo de sistema para gerir a conta vinculada de terceirizados, com dados fictícios. Cobre resgate de férias, rescisão, 13º e saldo remanescente, retenção mensal, saldo e conciliação, abertura da conta e ordens judiciais, com certidão, demonstrativo, painel e histórico. Visual claro, azul e cinza, com cartões e passos numerados.">
+<meta name="claude:search" content="Sistema para gerir a conta vinculada de terceirizados. Lê pedidos, análises, retenções e extratos em Excel no próprio navegador, calcula resgates de férias, rescisão e 13º, retenção mensal e saldo, e salva cada pedido na pasta escolhida. Traz também exemplos fictícios. Visual claro, azul e cinza, com cartões e passos numerados.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{color-scheme:light;--bg:#f5f6f8;--card:#fff;--line:#e3e6eb;--ink:#1f2933;--muted:#5c6773;--blue:#2f6fb5;--blue-soft:#eaf1fa;--ok:#2e7d4f;--ok-soft:#e8f4ec;--warn:#8a5200;--warn-soft:#fdf3e3;--bad:#b3261e;--bad-soft:#fbeaea}
@@ -46,14 +46,18 @@ details summary{cursor:pointer;color:var(--blue);font-size:13px;padding:6px 0}.a
 .pg{height:8px;border-radius:4px;background:#e9ecf0;overflow:hidden;margin:10px 0}.pg i{display:block;height:100%;background:var(--blue)}
 .cta{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.cta.t{font-weight:600;border-top:2px solid var(--line);border-bottom:0}
 .dem{background:#fff;border:1px solid var(--line);padding:28px;border-radius:6px}.dem h2{font-size:17px;text-align:center}.dem p{margin-top:6px}
+.drop{display:block;border:2px dashed #aeb8c4;border-radius:10px;padding:24px;text-align:center;background:#fafbfc;cursor:pointer;margin:12px 0 8px}.drop:hover,.drop:focus-within{border-color:var(--blue);background:#f5f8fc}.drop input,.esc{position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0}
+#nm[hidden]+.pt{display:none}.lk{border:0;background:none;color:var(--blue);font:inherit;font-size:12.5px;padding:4px 0;cursor:pointer;text-decoration:underline}.tg{border:1px solid #c9d0d9;cursor:pointer;margin:0;min-height:30px;min-width:74px}.tg:disabled{cursor:default}label.btn{display:inline-flex;align-items:center;position:relative}.faixa.ruim{background:var(--bad-soft);color:#7d1a14}
+details>form.row{margin:4px 0 10px}
 @media print{header.t,.faixa,.steps,.bar,.np,#st{display:none!important}body{background:#fff}main{padding:0;max-width:none}.dem{border:0;padding:0}.scroll{overflow:visible;border:0}}
 :focus-visible{outline:2px solid #1b4f8a;outline-offset:2px}
 @media(max-width:600px){header.t,main,.faixa{padding-left:16px;padding-right:16px}header.t .ver{margin-left:0;width:100%}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
-<header class="t"><h1><a href="#inicio">Sistema Conta Vinculada</a></h1><span class="sub">SELD · TRT-3</span><span class="ver">versão <span id="ver"></span> · <a href="#regras">Regras do cálculo</a> · <a href="#" id="dg">Relatório de diagnóstico</a><span id="und" hidden> · <a href="#" id="un">Desfazer</a></span></span></header>
-<div class="faixa">Protótipo com dados fictícios. Para testar casos reais, use <a href="#reais">Testar com casos reais</a>: as planilhas são lidas só no seu computador. Não use o resultado para decidir processos.</div>
+<header class="t"><h1><a href="#inicio">Sistema Conta Vinculada</a></h1><span class="sub">SELD · TRT-3</span><span id="sv" role="status"></span><span class="ver">versão <span id="ver"></span> · <a href="#" id="nm">Ocultar nomes</a><span class="pt"> · </span><a href="#regras">Regras</a> · <a href="#" id="ex">Ver exemplos</a> · <a href="#" id="dg">Diagnóstico</a><span id="und" hidden> · <a href="#" id="un">Desfazer</a></span></span></header>
+<div class="faixa" id="fx"></div>
+<div class="faixa ruim" id="cf" hidden></div>
 <div class="faixa" id="nv" hidden></div>
 <main><div class="steps" id="steps"></div><div id="v"></div><p id="st" class="muted small" role="status"></p></main>
-<script src="motor.js"></script><script src="certidao.js"></script><script src="importar.js"></script><script src="dados-exemplo.js"></script><script src="app.js"></script>
+<script src="motor.js"></script><script src="certidao.js"></script><script src="importar.js"></script><script src="guarda.js"></script><script src="dados-exemplo.js"></script><script src="app.js"></script>
 </body></html>
