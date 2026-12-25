@@ -1,4 +1,4 @@
-// Motor de cálculo da conta vinculada (férias, rescisão e 13º). Funções puras: recebem dados, devolvem valores e motivos.
+// Motor de cálculo da conta vinculada (férias, rescisão, 13º e retenção mensal). Funções puras: recebem dados, devolvem valores e motivos.
 const Motor = (() => {
   const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100;
   const dt = s => { const [a, m, d] = s.split('-').map(Number); return Date.UTC(a, m - 1, d); };
@@ -39,12 +39,31 @@ const Motor = (() => {
   function devidoRescisao(t) {
     const af = avosTRT(t.aqIni, t.saida, t.trtIni, t.trtFim), a13 = avos13(t.trtIni, t.trtFim ? mind(t.saida, t.trtFim) : t.saida);
     const fp = r2(t.remun / 12 * af);
-    return { af, a13, fp, terco: r2(fp / 3), d13: r2(t.remun / 12 * a13) };
+    // Férias vencidas: período completo não gozado, também pela fração que correu no Tribunal.
+    const avv = t.vencIni ? avosTRT(t.vencIni, t.vencFim, t.trtIni, t.trtFim) : 0, fv = r2(t.remun / 12 * avv / 30 * (t.vencDias || 0));
+    return { af, a13, avv, fp, fv, terco: r2((fv + fp) / 3), d13: r2(t.remun / 12 * a13) };
   }
-  // Devido de 13º integral num ano, só com os meses que correram no Tribunal.
-  function devido13(t) {
+  // Devido de 13º num ano, só com os meses que correram no Tribunal. Parcela: 'integral', '1' ou '2'.
+  function devido13(t, parcela = 'integral') {
     const fim = t.trtFim && t.trtFim < t.ano + '-12-31' ? t.trtFim : t.ano + '-12-31', a13 = avos13(t.trtIni, fim);
-    return { a13, d13: r2(t.remun / 12 * a13) };
+    const cheio = r2(t.remun / 12 * a13);
+    return { a13, cheio, d13: parcela === 'integral' ? cheio : r2(cheio / 2) };
+  }
+  // Dias a reter na competência (mês de 30 dias). Quem saiu só conta nos contratos lançados no SIGEC.
+  function diasReter(t, comp, sistema) {
+    const c = dt(comp) / 864e5, d = x => dt(x) / 864e5;
+    const n = t.fim ? (sistema === 'SIGEC' && d(t.fim) > c ? d(t.fim) - c + 1 : 0) : t.ini && d(t.ini) > c ? c + 30 - d(t.ini) : 30;
+    return Math.min(30, Math.max(0, n));
+  }
+  const PCT = { d13: .0909, fer: .0909, terco: .0303, multa: .0401 };
+  // Retenção mensal: percentuais sobre a remuneração; encargos sobre 13º, férias e 1/3; proporcional aos dias.
+  function retencao(remun, taxa, dias, pct = PCT) {
+    const m = {}; for (const k in PCT) m[k] = r2(remun * (pct[k] ?? PCT[k]));
+    m.enc = r2(r2(m.d13 + m.fer + m.terco) * taxa);
+    const unit = r2(m.d13 + m.fer + m.terco + m.enc + m.multa), total = r2(unit / 30 * dias), rub = {};
+    for (const k in m) rub[k] = r2(m[k] / 30 * dias);
+    rub.enc = r2(rub.enc + total - (rub.d13 + rub.fer + rub.terco + rub.enc + rub.multa)); // centavos do arredondamento
+    return { unit, total, rub };
   }
   // Menor valor entre os limites conhecidos. Limite ausente (null) nunca é ignorado: deixa a rubrica pendente.
   function limitar(l) {
@@ -52,6 +71,6 @@ const Motor = (() => {
     const base = k.reduce((a, b) => l[b] < l[a] - 0.004 ? b : a, k[0]);
     return { valor: l[base], base, falta };
   }
-  return { r2, avos, avosTRT, devidoFerias, avos13, devidoRescisao, devido13, limitar, iso };
+  return { r2, avos, avosTRT, devidoFerias, avos13, devidoRescisao, devido13, diasReter, retencao, PCT, limitar, iso };
 })();
 if (typeof module !== 'undefined') module.exports = Motor;
