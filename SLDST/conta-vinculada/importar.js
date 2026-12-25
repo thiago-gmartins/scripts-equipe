@@ -50,21 +50,59 @@ const Importar = (() => {
     const L = m === 'decimo' ? 4 : 5, tx = n(C, 'I' + (L + 2)) || 0, base = { real: true, m, ct: t(C, 'E' + L), emp: t(C, 'E' + (L + 1)), n: t(C, 'I' + L) || 'Sem PROAD', data: data(C, 'I' + (L + 1)), num: t(C, 'J3'), arq: arq.name, tx, docs: { ferias: ['Aviso de férias', 'Recibo de férias assinado', 'Comprovante bancário', 'Guia e comprovante dos encargos'], rescisao: ['TRCT assinado', 'Comprovante bancário', 'Detalhe da guia do FGTS', 'Comprovante dos encargos'], decimo: ['Folha do 13º', 'Comprovante bancário', 'Guia e comprovante do FGTS', 'DCTFWeb e DARF'] }[m], w: [] };
     if (m === 'decimo') { const p = nz(t(C, 'O9')); base.parc = p.startsWith('1') ? '1' : p.startsWith('2') ? '2' : 'integral'; }
     base.t = { ferias: 'Férias', rescisao: 'Rescisão', decimo: '13º salário, ' + { integral: 'integral', 1: '1ª parcela', 2: '2ª parcela' }[base.parc] }[m];
+    base.numD = base.num; delete base.num;
     const nf = a => C[a] && !C[a].f && C[a].v != null;
     for (let k = 12; k <= 700; k++) {
       const c = cpf(C, 'B' + k); if (!c) continue; const N = x => n(C, x + k), Dt = x => data(C, x + k);
-      const w = { real: true, cpf: c, nome: t(C, 'C' + k), posto: t(C, 'D' + k) || 'Posto não informado', trtIni: Dt('F'), trtFim: Dt('G'), falta: [], sr: {} };
-      if (m === 'ferias') { Object.assign(w, { aqIni: Dt('J'), aqFim: Dt('K'), gozoIni: Dt('L'), gozo: N('N') || 0, abonoDias: N('O') || 0, remun: N('T'), sol: N('AC') || 0, pago: N('AD') || 0, abonoPago: N('AA') || 0, encS: N('AI') || 0, sgcv: N('AO') || 0, man: ['AH', 'AJ', 'AL'].some(x => nf(x + k)) || /[-+]\s*\d/.test(String(C['AJ' + k]?.f || '').split('),')[1] || ''), fenc: String(C['AJ' + k]?.f || '') }); w.sr.fer = N('AE'); w.encTudo = !/-\s*\$?(AA|Z)\d/.test(w.fenc) && w.abonoPago > 0; w.encSg = N('AL') || 0; }
-      else if (m === 'decimo') { Object.assign(w, { ano: +String(C['J' + k]?.v ?? '').slice(0, 4) || null, remun: N('M'), rub: { d13: [N('P') || 0, N('Q') || 0] }, sgcv: N('AC') || 0, man: nf('U' + k) || !C['U' + k] || nf('V' + k), encSg: N('Z') || 0 }); w.sr = { d13: N('R'), enc: N('X') }; if (base.parc !== '1') w.rub.enc = [N('W') || 0]; }
+      const w = { real: true, cpf: c, nome: t(C, 'C' + k), posto: t(C, 'D' + k) || 'Posto não informado', local: t(C, 'E' + k), trtIni: Dt('F'), trtFim: Dt('G'), falta: [], sr: {} };
+      if (m === 'ferias') { Object.assign(w, { aqIni: Dt('J'), aqFim: Dt('K'), gozoIni: Dt('L'), gozo: N('N') || 0, abonoDias: N('O') || 0, remun: N('T'), sol: N('AC') || 0, pago: N('AD') || 0, abonoPago: N('AA') || 0, encS: N('AI') || 0, sgcv: N('AO') || 0, man: ['AH', 'AJ', 'AL'].some(x => nf(x + k)) || /[-+]\s*\d/.test(String(C['AJ' + k]?.f || '').split('),')[1] || ''), fenc: String(C['AJ' + k]?.f || '') }); w.sr.fer = N('AE'); w.encTudo = !/-\s*\$?(AA|Z)\d/.test(w.fenc) && w.abonoPago > 0; w.encSg = N('AL') || 0; w.sgr = { fer: N('AH') || 0, enc: w.encSg }; }
+      else if (m === 'decimo') { Object.assign(w, { ano: +String(C['J' + k]?.v ?? '').slice(0, 4) || null, remun: N('M'), rub: { d13: [N('P') || 0, N('Q') || 0] }, sgcv: N('AC') || 0, man: nf('U' + k) || !C['U' + k] || nf('V' + k), encSg: N('Z') || 0 }); w.sr = { d13: N('R'), enc: N('X') }; if (base.parc !== '1') w.rub.enc = [N('W') || 0]; w.sgr = { d13: N('U') || 0, enc: w.encSg }; }
       else {
         Object.assign(w, { saida: Dt('I') || Dt('G'), aqIni: Dt('Y'), vencIni: Dt('N'), vencFim: Dt('O'), vencDias: N('P') || 0, remun: N('M'), rub: {}, sgcv: N('BL') || 0, encSg: N('BD') || 0, fenc: String(C['AZ' + k]?.f || ''), just: t(C, 'BO' + k), man: ['X', 'AG', 'AN', 'AY', 'BI', 'BD', 'BL'].some(x => nf(x + k)) || /\)\s*[-+]\s*\d/.test(String(C['AZ' + k]?.f || '')) });
         for (const [q, a, b, r] of [['fv', 'T', 'U', 'V'], ['fp', 'AC', 'AD', 'AE'], ['terco', 'AJ', 'AK', 'AL'], ['d13', 'AU', 'AV', 'AW'], ['multa', 'BE', 'BF', 'BG']]) { if (N(a)) w.rub[q] = [N(a), N(b) || 0]; w.sr[q] = N(r); }
-        w.rub.enc = [N('BA') || 0]; w.sr.enc = N('BB'); w.enc13 = /ROUND\(\$?AY\d+\*/.test(w.fenc);
+        w.rub.enc = [N('BA') || 0]; w.sr.enc = N('BB'); w.sgr = { fv: N('X') || 0, fp: N('AG') || 0, terco: N('AN') || 0, d13: N('AY') || 0, multa: N('BI') || 0, enc: w.encSg }; w.enc13 = /ROUND\(\$?AY\d+\*/.test(w.fenc);
       }
       base.w.push(w);
     }
-    if (!base.w.length) throw new Error('não encontrei trabalhadores na aba Análise Resgate');
+    if (!base.w.length) return null;
     return base;
+  }
+  /* ---- pedido enviado pela empresa: aba Solicitação de Resgate ---- */
+  const DOCS = { ferias: ['Aviso de férias', 'Recibo de férias assinado', 'Comprovante bancário', 'Guia e comprovante dos encargos'], rescisao: ['TRCT assinado', 'Comprovante bancário', 'Detalhe da guia do FGTS', 'Comprovante dos encargos'], decimo: ['Folha do 13º', 'Comprovante bancário', 'Guia e comprovante do FGTS', 'DCTFWeb e DARF'] };
+  const SEQ = { ferias: 'cpf nome posto local trtIni trtFim adm saida aqIni aqFim gozoIni gozoFim gozo abonoDias dias solF solA encS total', rescisao: 'cpf nome posto local trtIni trtFim adm saida vencIni vencFim vencDias fv aqIni avos fp terco d13 multa encS total', decimo: 'cpf nome posto local trtIni trtFim adm saida ano remun p1 p2 int tot13 encS total' };
+  async function pedido(w, arq, aba) {
+    const C = await w.aba(aba, 700); let L = 0, c0 = 0;
+    for (const a in C) { const m = /^([A-Z]+)(\d+)$/.exec(a); if (+m[2] < 16 && /^cpf/.test(nz(C[a].v)) && !/informar/.test(nz(C[a].v))) { L = +m[2]; c0 = colN(m[1]); break; } }
+    if (!L) return null;
+    const cl = n => { let s = ''; while (n) { s = String.fromCharCode(65 + (n - 1) % 26) + s; n = Math.floor((n - 1) / 26); } return s; }, cab = []; for (let i = 0; i < 24; i++) cab.push(nz(t(C, cl(c0 + i) + L)));
+    const jt = cab.join('|'), m = /multa fgts/.test(jt) ? 'rescisao' : /ano de refer/.test(jt) ? 'decimo' : /abono/.test(jt) ? 'ferias' : null; if (!m) return null;
+    const q = SEQ[m].split(' '), ver = { ferias: [['gozo', /gozo/], ['abonoDias', /abono/], ['solF', /ferias/], ['solA', /abono/], ['encS', /encargos/]], rescisao: [['vencDias', /vencidas/], ['fv', /vencidas/], ['fp', /proporcionais/], ['terco', /terco/], ['d13', /13/], ['multa', /multa/], ['encS', /encargos/]], decimo: [['ano', /ano/], ['remun', /remun/], ['p1', /1/], ['p2', /2/], ['int', /integral/], ['encS', /encargos/]] }[m];
+    for (const [k, r] of ver) if (!r.test(cab[q.indexOf(k)])) throw new Error('o pedido da empresa tem colunas fora do modelo (' + k + ')');
+    const mt = {}; for (const a in C) { const x = /^([A-Z]+)(\d+)$/.exec(a); if (+x[2] >= L - 1 || typeof C[a].v !== 'string') continue; const s = nz(C[a].v), k = /^contrato/.test(s) ? 'ct' : /^(empresa|contratada)/.test(s) ? 'emp' : /proad/.test(s) ? 'n' : /^data/.test(s) ? 'data' : /encargos/.test(s) ? 'tx' : null; if (!k || mt[k] != null) continue;
+      for (let i = 1; i < (k === 'tx' ? 11 : 4); i++) { const b = cl(colN(x[1]) + i) + x[2], v = k === 'data' ? data(C, b) : k === 'tx' ? n(C, b) : t(C, b); if (v || v === 0) { if (/:$|^n\S* do requer|^requer/i.test(String(v))) break; mt[k] = v; break; } } }
+    if (mt.tx > 1) mt.tx /= 100;
+    const o = { m, ct: mt.ct || '', emp: mt.emp || '', n: (/\d{2,6}\s*\/\s*20\d\d/.exec(mt.n || '') || [''])[0].replace(/\s/g, ''), data: mt.data || null, tx: mt.tx ?? null, arq: arq.name, docs: DOCS[m], origem: 'empresa', w: [] };
+    for (let k = L + 1; k <= 700; k++) { const at = x => cl(c0 + q.indexOf(x)) + k, N = x => n(C, at(x)), Dt = x => data(C, at(x)), nome = t(C, at('nome')), c = cpf(C, at('cpf')); if (!nome || !(N('total') || N('encS') || N('solF') || N('d13') || N('tot13'))) continue;
+      const w = { cpf: c, nome, posto: t(C, at('posto')) || 'Posto não informado', local: t(C, at('local')), trtIni: Dt('trtIni'), trtFim: Dt('trtFim'), saida: Dt('saida') || Dt('trtFim'), falta: [], sr: {}, remun: null };
+      if (m === 'ferias') Object.assign(w, { aqIni: Dt('aqIni'), aqFim: Dt('aqFim'), gozoIni: Dt('gozoIni'), gozo: N('gozo') || 0, abonoDias: N('abonoDias') || 0, sol: Math.round(((N('solF') || 0) + (N('solA') || 0)) * 100) / 100, pago: null, abonoPago: N('abonoDias') ? null : 0, encS: N('encS') || 0 });
+      else if (m === 'rescisao') { Object.assign(w, { aqIni: Dt('aqIni'), vencIni: Dt('vencIni'), vencFim: Dt('vencFim'), vencDias: N('vencDias') || 0, rub: {} }); for (const x of ['fv', 'fp', 'terco', 'd13', 'multa']) if (N(x)) w.rub[x] = [N(x), null]; w.rub.enc = [N('encS') || 0]; }
+      else { const a = N('p1'), b = N('p2'), i = N('int'); w.p = [!!a, !!b, !!i]; Object.assign(w, { ano: N('ano'), remun: N('remun') || null, rub: { d13: [N('tot13') || (a || 0) + (b || 0) + (i || 0), null] } }); w.encS = N('encS') || 0; }
+      o.w.push(w); }
+    if (!o.w.length) return null;
+    if (m === 'decimo') { const e = i => o.w.some(w => w.p[i]); o.parc = e(2) || e(0) && e(1) ? 'integral' : e(1) ? '2' : '1'; for (const w of o.w) { delete w.p; if (o.parc !== '1') w.rub.enc = [w.encS]; delete w.encS; } }
+    o.t = { ferias: 'Férias', rescisao: 'Rescisão', decimo: '13º salário, ' + { integral: 'integral', 1: '1ª parcela', 2: '2ª parcela' }[o.parc] }[m]; return o;
+  }
+  /* ---- extrato por trabalhador e rubrica (SIGEC e Contratos.gov) ---- */
+  async function extrato(w, arq) {
+    const C = await w.aba('Saldos por rubrica', 60000), L = w.nomes.includes('Lançamentos') ? await w.aba('Lançamentos', 200000) : {}, P = {}, meses = new Set(), tipos = {}, mt = { ct: '', emp: '' }; let ruins = 0;
+    for (const X of [C, L]) for (let k = 1; k < 9; k++) for (const c of 'ABCD') { const s = t(X, c + k), pr = c < 'D' ? t(X, String.fromCharCode(c.charCodeAt(0) + 1) + k) : ''; let g; if (!mt.ct && (g = /^contrato:\s*(.*)$/i.exec(s))) mt.ct = g[1] || (/:$/.test(pr) ? '' : pr); if (!mt.emp && (g = /^empresa:\s*(.*)$/i.exec(s))) mt.emp = g[1] || pr; }
+    const val = a => { const v = C[a]?.v; return typeof v === 'number' ? v : typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : null; };
+    for (const a in C) { const m = /^A(\d+)$/.exec(a); if (!m || +m[1] < 7) continue; const nome = t(C, a).toUpperCase().replace(/\s+/g, ' '), s = nz(t(C, 'B' + m[1])), v = val('C' + m[1]); if (v == null || !s || s === 'total' || nome === 'TOTAL') continue;
+      const k = /^13/.test(s) ? 'd13' : /^incidencia/.test(s) ? 'enc' : /^multa/.test(s) ? 'multa' : /^(ferias|abono)/.test(s) ? 'fer' : null; if (!k) { ruins++; continue; } (P[nome] ??= { fer: 0, d13: 0, multa: 0, enc: 0 })[k] += v; }
+    if (!Object.keys(P).length) throw new Error('não encontrei saldos no extrato');
+    const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100, o = {}; for (const n in P) { const f = r2(P[n].fer), tc = r2(P[n].fer / 4); o[n] = { fer: r2(f - tc), terco: tc, d13: r2(P[n].d13), multa: r2(P[n].multa), enc: r2(P[n].enc) }; }
+    for (const a in L) { const m = /^C(\d+)$/.exec(a); if (!m || +m[1] < 8) continue; const me = t(L, a).padStart(2, '0'), an = t(L, 'D' + m[1]); if (/^\d\d$/.test(me) && /^20\d\d$/.test(an)) meses.add(an + '-' + me); const tp = t(L, 'B' + m[1]); if (tp) tipos[tp] = (tipos[tp] || 0) + 1; }
+    const g = /(20\d\d)(\d\d)(\d\d)T\d{6}/.exec(arq.name); return { ext: true, ct: mt.ct, emp: mt.emp, data: g ? `${g[1]}-${g[2]}-${g[3]}` : null, meses: [...meses].sort(), tipos, ruins, s: o, arq: arq.name };
   }
   /* ---- análise de retenção mensal ---- */
   async function retencao(w, arq) {
@@ -87,10 +125,13 @@ const Importar = (() => {
     return { real: true, ret: true, ct: acha('contrato'), emp: acha('empresa'), comp, tx: pct.enc, pct, sis, arq: arq.name, w: L };
   }
   async function planilha(arq) {
-    const w = await abrir(arq);
-    if (w.nomes.includes('Análise Resgate')) return resgate(w, arq);
+    const w = await abrir(arq), sol = w.nomes.filter(x => /^solicita..o de resgate$/.test(nz(x).replace(/ç|ã/g, '.')) || /^solicitacao de resgate/.test(nz(x)) && !/antiga/.test(nz(x)));
+    if (w.nomes.includes('Saldos por rubrica')) return extrato(w, arq);
+    if (w.nomes.includes('Análise Resgate')) { const x = await resgate(w, arq); if (x) return x; }
     if (w.nomes.includes('Análise Retenção')) return retencao(w, arq);
-    throw new Error('não tem a aba Análise Resgate nem Análise Retenção');
+    for (const a of [...sol, ...(w.nomes.length <= 2 ? w.nomes : [])]) { const x = await pedido(w, arq, a); if (x) return x; }
+    if (sol.length || w.nomes.includes('Análise Resgate')) throw new Error('não há trabalhadores preenchidos');
+    throw new Error('não reconheci como pedido, análise de resgate, retenção ou extrato');
   }
-  return { planilha };
+  return { planilha, DOCS };
 })();
