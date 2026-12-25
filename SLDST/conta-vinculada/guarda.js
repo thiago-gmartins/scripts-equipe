@@ -3,9 +3,10 @@ const Guarda = (() => {
   const SUB = 'Sistema Conta Vinculada', G = { sub: SUB, trab: null, antiga: null, dir: null, nome: '', pend: null, lidos: new Map(), erro: '', quando: null, conflitos: [] }, RX = /^cv-[\w.-]+\.json$/;
   const idb = f => new Promise((ok, no) => { const r = indexedDB.open('conta-vinculada', 1); r.onupgradeneeded = () => r.result.createObjectStore('pasta'); r.onerror = () => no(r.error); r.onsuccess = () => { try { const t = r.result.transaction('pasta', 'readwrite'), q = f(t.objectStore('pasta')); t.oncomplete = () => { r.result.close(); ok(q.result); }; t.onerror = t.onabort = () => no(t.error); } catch (e) { r.result.close(); no(e); } }; });
   G.raiz = () => G.dir;
-  G.pode = () => typeof window.showDirectoryPicker === 'function';
+  G.pode = () => false; // desligado: a busca nas pastas sobrecarregava o computador
   // Só a referência da pasta fica no navegador; nenhum dado de trabalhador.
-  G.lembra = async () => { try { const v = await idb(s => s.get('h')); if (v) G.antiga = v; const h = await idb(s => s.get('raiz')); if (!h) return null; if (await h.queryPermission({ mode: 'readwrite' }) === 'granted') { G.dir = h; G.nome = h.name; return 'ok'; } G.pend = h; return 'pedir'; } catch { return null; } };
+  G.lembra = async () => null;
+  G.lembraAntes = async () => { try { const v = await idb(s => s.get('h')); if (v) G.antiga = v; const h = await idb(s => s.get('raiz')); if (!h) return null; if (await h.queryPermission({ mode: 'readwrite' }) === 'granted') { G.dir = h; G.nome = h.name; return 'ok'; } G.pend = h; return 'pedir'; } catch { return null; } };
   G.conecta = async nova => { const h = !nova && G.pend || await window.showDirectoryPicker({ id: 'conta-vinculada', mode: 'readwrite' }); if (await h.requestPermission({ mode: 'readwrite' }) !== 'granted') throw new Error('permissão negada'); G.dir = h; G.nome = h.name; G.pend = null; G.trab = null; G.erro = ''; G.lidos.clear(); G.conflitos = []; try { await idb(s => s.put(h, 'raiz')); } catch {} };
   const trab = async criar => { if (!G.trab) try { G.trab = await G.dir.getDirectoryHandle(SUB, { create: criar }); } catch (e) { if (criar || e.name !== 'NotFoundError') throw e; } return G.trab; };
   // versão 1.0.0 gravava direto na pasta escolhida: traz esses arquivos
