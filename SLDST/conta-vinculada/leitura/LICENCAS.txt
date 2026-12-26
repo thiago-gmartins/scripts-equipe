@@ -1,0 +1,10 @@
+Componentes de terceiros usados na leitura de documentos
+
+pdf.js 3.11.174 (Mozilla), Apache 2.0: pdf3.min.js, pdf3.worker.min.js
+tesseract.js 5.1.1 e tesseract.js-core 5.1.1, Apache 2.0: tesseract.min.js, tesseract.worker.min.js, tesseract-core-simd-lstm.wasm.js
+Dados de idioma do Tesseract (português), Apache 2.0: por.traineddata.gz
+SheetJS CE 0.18.5, Apache 2.0: xlsx.full.min.js
+PaddleOCR PP-OCRv4 e PP-OCRv6 (PaddlePaddle, conversão RapidOCR), Apache 2.0: ocr2-*.bin, ocr3-det.onnx, ocr3-rec.onnx, ocr3-letras.txt
+ONNX Runtime Web (Microsoft), MIT: ort.wasm.min.js, ort-wasm-simd-threaded.mjs, ort-wasm-simd-threaded.wasm
+
+O OCRAD.js (GPL) não faz parte deste pacote. Ele é buscado do repositório do autor durante o uso, como já fazia o robô.

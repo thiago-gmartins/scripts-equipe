@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Conta Vinculada - Conector (teste)
 // @namespace    https://github.com/thiago-gmartins/scripts-equipe
-// @version      0.1.0
-// @description  Liga o Sistema Conta Vinculada ao PROAD: mostra o botão "CV teste" na ficha e busca a lista e os arquivos com o login de quem está usando. Só lê: não altera, assina nem junta nada no PROAD. Não substitui o robô da equipe.
+// @version      0.2.0
+// @description  Liga o Sistema Conta Vinculada ao PROAD: mostra o botão CV no PROAD e busca a lista e os arquivos com o login de quem está usando. Só lê: não altera, assina nem junta nada no PROAD. No navegador de quem o instala, o botão do robô antigo fica escondido.
 // @updateURL    https://raw.githubusercontent.com/thiago-gmartins/scripts-equipe/main/SLDST/CV-Conector-Teste.user.js
 // @downloadURL  https://raw.githubusercontent.com/thiago-gmartins/scripts-equipe/main/SLDST/CV-Conector-Teste.user.js
 // @match        https://proad.trt3.jus.br/*
@@ -18,7 +18,7 @@
  * Um pedido por vez, com pausa entre eles. Nada é gravado aqui. */
 (() => {
   'use strict';
-  const VERSAO = '0.1.0', PROAD = 'https://proad.trt3.jus.br', SITE = 'https://thiago-gmartins.github.io', SISTEMA = SITE + '/scripts-equipe/SLDST/conta-vinculada/';
+  const VERSAO = '0.2.0', PROAD = 'https://proad.trt3.jus.br', SITE = 'https://thiago-gmartins.github.io', SISTEMA = SITE + '/scripts-equipe/SLDST/conta-vinculada/';
   const noProad = location.origin === PROAD, PAUSA = 150, T_FICHA = 60000, T_ARQ = 180000, MAX = 80 * 1048576;
   const espera = ms => new Promise(r => setTimeout(r, ms)), limpa = s => String(s ?? '').replace(/[\s\u00a0]+/g, ' ').trim();
   const norm = s => limpa(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -173,11 +173,13 @@
     if (!document.body) return;
     if (!h) {
       h = document.createElement('div'); h.id = 'cv-conector-host'; const r = h.attachShadow({ mode: 'open' }), f = new CSSStyleSheet();
-      f.replaceSync(':host{all:initial}div{position:fixed;right:68px;bottom:18px;z-index:2147482998;display:flex;gap:8px;align-items:center;font:600 13px/1.3 "Segoe UI",system-ui,sans-serif}button{height:40px;padding:0 14px;border-radius:20px;border:2px solid #9cc0ea;background:#2b6cb5;color:#fff;font:inherit;cursor:pointer}button:hover{background:#1b4f8a}button:focus-visible{outline:3px solid #f2b705;outline-offset:2px}span{background:#fff;color:#1c2733;border:1px solid #c9d0d9;border-radius:8px;padding:8px 10px;max-width:280px}');
+      f.replaceSync(':host{all:initial}div{position:fixed;right:18px;bottom:18px;z-index:2147482998;display:flex;gap:8px;align-items:center;font:600 13px/1.3 "Segoe UI",system-ui,sans-serif}button{width:44px;height:44px;padding:0;border-radius:50%;border:2px solid #9cc0ea;background:#2b6cb5;color:#fff;font:inherit;cursor:pointer}button:hover{background:#1b4f8a}button:focus-visible{outline:3px solid #f2b705;outline-offset:2px}span{background:#fff;color:#1c2733;border:1px solid #c9d0d9;border-radius:8px;padding:8px 10px;max-width:280px}');
       r.adoptedStyleSheets = [f]; const d = document.createElement('div'), b = document.createElement('button'); av = document.createElement('span'); av.hidden = true; av.setAttribute('role', 'status');
-      b.type = 'button'; b.textContent = 'CV teste'; b.title = 'Abrir este PROAD no Sistema Conta Vinculada'; b.addEventListener('click', abre); d.append(av, b); r.append(d);
+      b.type = 'button'; b.textContent = 'CV'; b.title = 'Abrir este PROAD no Sistema Conta Vinculada'; b.addEventListener('click', abre); d.append(av, b); r.append(d);
     }
     if (!h.isConnected) document.body.append(h);
+    // Um botão CV só: esconde o do robô antigo, sem desligá-lo (ele continua no menu do Tampermonkey).
+    const v = document.getElementById('cv-icone-host'); if (v && v.style.visibility !== 'hidden') v.style.visibility = 'hidden';
   }
   botao(); setInterval(botao, 2000);
 })();
