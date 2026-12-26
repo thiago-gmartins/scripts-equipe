@@ -17,7 +17,7 @@ const Conector = (() => {
   // Primeiro direto; se o PROAD não aceitar por esse caminho e a tela veio do botão CV, pede à aba do PROAD.
   let caminho = null;
   async function pede(op, extra = {}, ms = 400000) {
-    const V = caminho ? [caminho] : [...(versao ? ['direto'] : []), ...(window.opener ? ['proad'] : [])]; let erro = Object.assign(new Error('O conector não está instalado neste navegador.'), { tipo: 'sem' });
+    const V = caminho ? [caminho] : [...(versao ? ['direto'] : []), ...(window.opener ? ['proad'] : [])]; let erro = Object.assign(new Error('O robô CV deste navegador ainda não é a versão 0.9.0.'), { tipo: 'sem' });
     for (const via of V) try { const r = await manda(op, extra, via, ms); caminho = via; return r; } catch (e) { erro = e; if (!['sessao', 'rede', 'tempo', 'mudo', 'http', 'ficha'].includes(e.tipo)) throw e; }
     caminho = null; throw erro;
   }
