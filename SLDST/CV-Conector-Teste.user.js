@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Conta Vinculada - Conector (teste)
 // @namespace    https://github.com/thiago-gmartins/scripts-equipe
-// @version      0.2.0
+// @version      0.2.1
 // @description  Liga o Sistema Conta Vinculada ao PROAD: mostra o botão CV no PROAD e busca a lista e os arquivos com o login de quem está usando. Só lê: não altera, assina nem junta nada no PROAD. No navegador de quem o instala, o botão do robô antigo fica escondido.
 // @updateURL    https://raw.githubusercontent.com/thiago-gmartins/scripts-equipe/main/SLDST/CV-Conector-Teste.user.js
 // @downloadURL  https://raw.githubusercontent.com/thiago-gmartins/scripts-equipe/main/SLDST/CV-Conector-Teste.user.js
@@ -18,7 +18,9 @@
  * Um pedido por vez, com pausa entre eles. Nada é gravado aqui. */
 (() => {
   'use strict';
-  const VERSAO = '0.2.0', PROAD = 'https://proad.trt3.jus.br', SITE = 'https://thiago-gmartins.github.io', SISTEMA = SITE + '/scripts-equipe/SLDST/conta-vinculada/';
+  if (window !== window.top || document.documentElement.hasAttribute('data-cv-conector')) return;
+  document.documentElement.setAttribute('data-cv-conector', '');
+  const VERSAO = '0.2.1', PROAD = 'https://proad.trt3.jus.br', SITE = 'https://thiago-gmartins.github.io', SISTEMA = SITE + '/scripts-equipe/SLDST/conta-vinculada/';
   const noProad = location.origin === PROAD, PAUSA = 150, T_FICHA = 60000, T_ARQ = 180000, MAX = 80 * 1048576;
   const espera = ms => new Promise(r => setTimeout(r, ms)), limpa = s => String(s ?? '').replace(/[\s\u00a0]+/g, ' ').trim();
   const norm = s => limpa(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
