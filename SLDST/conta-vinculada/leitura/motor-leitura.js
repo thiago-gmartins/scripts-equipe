@@ -4500,7 +4500,7 @@ SOFTWARE.
         return !g || g.versao!==3 || (g.paddle?.erro&&(CV.repetirOcr||!cvPDFalha)) ||
             (CV.repetirOcr&&!cvRGradeCompleta(cvRResultadoGrade(g)));
     }
-    function cvPrecisaSegundaLeitura(p) {
+    function cvPrecisaSegundaLeitura(p) { if (AMB.guiado) return false;
         return CV.eventoAtivo==='rescisao' && !CV.parar && !p.paginaVazia && ((!p.segundaLeitura?.motor && (p.confianca < 75 || cvRAlvoTRCT(p.texto || ''))) || (cvRAlvoTRCT(p.texto||'') && (cvRReverGrade(p) || (!cvRGradeCompleta(cvRResultadoGrade(p.gradeTRCT)) && (p.revisaoTrctV088?.leituras?.length||0)<2))));
     }
     async function cvRReverImagem(page,p) {
@@ -5144,6 +5144,7 @@ SOFTWARE.
                 d.paginas.push(p); progresso?.(`${d.doc.descricao}: texto ${n}/${pdf.numPages}`,{fracao:0.2*n/pdf.numPages,etapa:'texto',feitas:n,total:pdf.numPages});
                 if (n % 6 === 0) await ceder();
             }
+            if (AMB.guiado) { for (const p of fila) { p.metodo = 'ocr_pendente'; p.pendente = true; } return; }
             let proxima = 0, feitas = 0;
             const leitores = CV.eventoAtivo === 'rescisao' ? Math.min(fila.length, cvCapacidadeOcr(fila.length)) : Math.min(CV.limiteLeitores, fila.length);
             await Promise.all(Array.from({ length: leitores }, async (_, i) => {
@@ -11713,7 +11714,7 @@ ${usadas.length?`<p class="cv-ajuda">Transcrições em uso: ${usadas.map(t=>esc(
      * ===================================================================================== */
     {
         return {
-            montarPainel, cvGarantirBytes, cvWorker, cvCarregarProad, cvRExecutar, cvLerSelecaoDocumental, cvDefinirEvento, cvRAtivarSelecao, cvDAtivarSelecao, cvClasse, cvFonte, cvFonteTxt, cvLerPendentes, cvDocsAtivos: () => CV.documentos, raiz: () => raiz,
+            montarPainel, cvRSepararIdent, cvPapel, cvMarcarMisto, cvRPedidoPdf, cvRPedidoExcel, cvRNomePedido, cvGarantirBytes, cvWorker, cvCarregarProad, cvRExecutar, cvLerSelecaoDocumental, cvDefinirEvento, cvRAtivarSelecao, cvDAtivarSelecao, cvClasse, cvFonte, cvFonteTxt, cvLerPendentes, cvDocsAtivos: () => CV.documentos, raiz: () => raiz,
             cvRLerGrade,cvRCelulas,cvRContraste,cvRRotulosGrade,cvRResultadoGrade,cvRGradeCompleta,cvRIntegrarGrade,cvRRender,cvPrecisaSegundaLeitura,cvRPedidoPdf,
             lerNumeroProad, extrairListaProads, nomeSeguro, paraCsv, lerDataBr,
             htmlParaTexto, dadosDaFicha, localizarTabelaDocumentos, mapearColunas, lerLinhaDocumento, infoPaginacao,
