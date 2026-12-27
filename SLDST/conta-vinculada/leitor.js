@@ -29,11 +29,34 @@ const Leitor = (() => {
     // Nunca ocupar a máquina toda: no máximo dois leitores ao mesmo tempo.
     M.CV.limiteLeitores = Math.min(M.CV.limiteLeitores || 1, 2); atual = o; return M;
   }
-  function fecha() { fechaForte(); if (M) { try { M.CV.parar = true; for (const w of M.CV.workers || []) w?.terminate?.(); M.cvZerarConferencia(); } catch { /* já encerrado */ } document.getElementById('cv-host')?.remove(); M = null; } }
+  function fecha() { fechaForte(); fechaPdfs(); if (M) { try { M.CV.parar = true; for (const w of M.CV.workers || []) w?.terminate?.(); M.cvZerarConferencia(); } catch { /* já encerrado */ } document.getElementById('cv-host')?.remove(); M = null; } }
   const para = () => { fechaForte(); if (M) { M.CV.parar = true; M.CV.cancelarPlanilha?.(); } };
   async function rescisao(o, avisa = {}) {
-    const m = await abre(o, avisa); await m.cvCarregarProad(); m.cvRAtivarSelecao(); m.CV.parar = false;
-    await m.cvRExecutar(false); const r = m.CV.rescisao, uq = String(m.AMB.ultima || '').replace(/^Rescisão:\s*/, ''); if (!r) throw Object.assign(new Error(/solicitação/i.test(uq) ? 'Não consegui ler a planilha de solicitação da empresa neste PROAD. Confira se ela está anexada e legível.' : uq || 'A leitura não terminou.'), { tipo: m.CV.parar ? 'parado' : 'leitura' }); await trctsQueFaltam(m, r, avisa); return r;
+    const m = await abre(o, avisa); await m.cvCarregarProad(); m.cvRAtivarSelecao(); m.CV.parar = false; m.AMB.guiado = true;
+    const seg = vigia(m), docs = m.CV.documentos.filter(d => d.incluir && m.cvClasse(d) !== 'ignorar'); await soTexto(m, docs, avisa, seg);
+    // 1. o pedido diz quem procurar
+    const pedDe = d => { try { return m.cvRPedidoExcel(d) || m.cvRPedidoPdf(d); } catch { return null; } }, nomP = docs.filter(d => m.cvRNomePedido(d)).sort((a, b) => Number(b.doc.numero) - Number(a.doc.numero));
+    if (nomP.length && !pedDe(nomP[0])) for (const p of nomP[0].paginas || []) if (p.pendente) { seg(); avisa.progresso?.(`Lendo o pedido da empresa, página ${p.numero}`); await le1(m, nomP[0], p, 0); refaz(m, nomP[0]); }
+    const ped = docs.map(d => [d, pedDe(d)]).filter(x => x[1]?.linhas?.length).sort((a, b) => Number(b[0].doc.numero) - Number(a[0].doc.numero))[0], extra = {}, comp = {}, BC = bancoComp(); let fo = 0;
+    if (ped) {
+      const W = ped[1].linhas.filter(l => l.cpf).map(l => ({ cpf: dig(l.cpf), chave: l.cpf, nome: m.cvRSepararIdent(l).nome || (String(l.identificacao || '').match(/^(?:[A-ZÀ-Ú][A-ZÀ-Ú'´`.-]*(?:\s+|$))+/) || [''])[0].trim() || String(l.identificacao || '') })), fecha = w => (extra[w.chave] || []).some(x => x.fecha);
+      const acha = (t, d, p, ocr) => { const x = trct(t); if (!x) return null; const Q = W.filter(w => x.cpfs.includes(w.cpf)), q = Q.length ? Q : exatas(W, t).length === 1 ? exatas(W, t) : ocr ? W.filter(w => parecido(w, nk(t).split(' '))) : []; if (q.length !== 1) return { x }; const L = extra[q[0].chave] ??= []; if (!L.some(y => y.doc === d.doc.numero && y.pag === p.numero && y.fecha === x.fecha)) L.push({ ...x, doc: d.doc.numero, pag: p.numero, ocr, porCpf: !!Q.length }); return { x, w: q[0] }; };
+      const provas = (t, d, p, ocr) => BC.poe(t, d, p, ocr);
+      const pago = w => { const x = (extra[w.chave] || []).find(x => x.fecha); return x && (x.liq === 0 || !!BC.acha(w, x.liq, x.doc, umSo(x.liq))); }, umSo = v => W.filter(w => (extra[w.chave] || []).some(x => x.fecha && x.liq === v)).length === 1;
+      const usa = async (d, p, ocr) => {
+        let t = p.texto || '', n = nk(t), Q = ocr ? pessoas(W, t) : exatas(W, t), a = acha(t, d, p, ocr); p.interesse = !!Q.length && /RESCIS|TRCT|COMPROVANTE|HOMOLOG|QUITACAO|AVISO PREVIO/.test(n);
+        if (ocr && !a?.x?.fecha && [/VERBAS RESC/, /TOTAL BRUTO/, /TERMO D. (?:RESC|QUIT|HOMOL)/, /CAUSA DO AFAST/, /DEDUCOES/, /AVISO PREVIO INDEN/, /SALDO DE \d+ ?DIAS/].filter(q => q.test(n)).length > 1 && fo < 60 && !(Q.length && Q.every(fecha))) { fo++; avisa.progresso?.(`Segundo leitor no documento ${d.doc.numero}, página ${p.numero}`); const t2 = await forte(m, d, p).catch(e => { if (e.tipo === 'parado') throw e; return ''; }); seg(); const b = acha(t2, d, p, true); if (t2) { if (b?.x?.fecha) p.texto = t = t2; Q = [...new Set([...Q, ...pessoas(W, t2)])]; p.interesse ||= !!Q.length; } }
+        provas(t, d, p, ocr, Q);
+      };
+      await percorre(m, docs, { W, avisa, seg, usa, pronto: () => W.every(w => fecha(w) && pago(w)), basta: () => W.every(fecha), bom: /TRCT|RESCIS|HOMOLOG|VERBAS|FALTANTE|DEMISS|AVISO/, ruim: /FGTS|DARF|INSS|DCTF|PONTO/, resto: 150, feitos: () => `${W.filter(fecha).length} de ${W.length} TRCT` });
+      // páginas de leitura fraca, só para quem ainda ficou sem TRCT
+      for (const [d, p] of fracas(docs)) { if (W.every(fecha) || fo >= 60) break; seg(); fo++; avisa.progresso?.(`Segundo leitor no documento ${d.doc.numero}, página ${p.numero}`, { percentual: 96 }); const t = await forte(m, d, p).catch(e => { if (e.tipo === 'parado') throw e; return ''; }); if (t) { p.texto = t; acha(t, d, p, true); provas(t, d, p, true, pessoas(W, t)); } }
+    }
+    if (ped) for (const l of ped[1].linhas) for (const x of extra[l.cpf] || []) { const w = { cpf: dig(l.cpf), nome: m.cvRSepararIdent(l).nome || String(l.identificacao || '') }, c = x.fecha && BC.acha(w, x.liq, x.doc, Object.values(extra).filter(L => L.some(y => y.fecha && y.liq === x.liq)).length === 1); if (c) (comp[l.cpf] ??= []).push({ doc: c.doc, pag: c.pag, ocr: c.ocr, vals: [x.liq] }); }
+    for (const d of docs) refaz(m, d);
+    avisa.progresso?.('Cruzando os documentos…', { percentual: 98 }); seg();
+    await m.cvRExecutar(false); const r = m.CV.rescisao, uq = String(m.AMB.ultima || '').replace(/^Rescisão:\s*/, ''); if (!r) throw Object.assign(new Error(/solicitação/i.test(uq) ? 'Não consegui ler a planilha de solicitação da empresa neste PROAD. Confira se ela está anexada e legível.' : uq || 'A leitura não terminou.'), { tipo: m.CV.parar ? 'parado' : 'leitura' });
+    r.extra = extra; r.comp = comp; r.stat = conta(docs, fo); return r;
   }
   // TRCT pelo número de cada campo (63 = 13º, 65 = férias proporcionais, 66 = vencidas, 68 = terço). Só vale se as verbas somam o bruto e o bruto menos as deduções dá o líquido.
   function trct(t) {
@@ -42,20 +65,50 @@ const Leitor = (() => {
       if (/VERBAS\s+RESCIS/i.test(l)) { fase = 1; continue; } if (/^\W*DEDU[CÇ][OÕ]ES/i.test(l)) { fase = 2; continue; } if (/^\s*Rubrica|^\s*Desconto\s/i.test(l)) continue;
       const pega = re => { const m = l.match(new RegExp(re + '[^\\d]{0,14}(\\d{1,3}(?:\\.\\d{3})*,\\d{2})', 'i')); if (m) l = l.replace(m[0], ' '); return m ? V(m[1]) : null; };
       bruto ??= pega('TOTAL\\s+BRUTO'); ded ??= pega('TOTAL\\s+(?:DAS\\s+)?DEDU[CÇ][OÕ]ES'); liq ??= pega('L[IÍ]QUIDO'); if (fase !== 1) continue; let ult = null;
-      for (const x of l.matchAll(/(?<![\d.,])(\d{1,3}(?:\.\d{3})*,\d{2})(?!\d)|(?<![\d.,\/])(5\d|6\d|7[01]|99)(?:\.(\d{1,2}))?\s+(?=[A-ZÀ-Ú1]\S*\s*[A-Za-zÀ-ú(])/g)) if (x[1]) { const k = ult ?? ab.shift(); if (k != null) { S[k] = r2((S[k] || 0) + V(x[1])); const i = ab.indexOf(k); if (i >= 0) ab.splice(i, 1); } ult = null; } else { ult = x[2]; ab.push(ult); }
+      for (const x of l.matchAll(/(?<![\d.,])(\d{1,3}(?:\.\d{3})*,\d{2})(?!\d)|(?<![\d.,\/])([5-9]\d)(?:\.(\d{1,2}))?\s+(?=[A-ZÀ-Ú1]\S*\s*[A-Za-zÀ-ú(])/g)) if (x[1]) { const k = ult ?? ab.shift() ?? 'x'; { S[k] = r2((S[k] || 0) + V(x[1])); const i = ab.indexOf(k); if (i >= 0) ab.splice(i, 1); } ult = null; } else { ult = x[2]; ab.push(ult); }
       if (ult && !ab.includes(ult)) ab.push(ult);
     }
     if (bruto == null) return null; const soma = r2(Object.values(S).reduce((a, b) => a + b, 0)), v = { fv: S[66] || 0, fp: S[65] || 0, terco: S[68] || 0, d13: S[63] || 0 }, cpfs = [...t.matchAll(/\d{3}\.?\d{3}\.?\d{3}-\d{2}/g)].map(x => dig(x[0])).filter(cpfOk);
     return { v, bruto, ded, liq, cpfs, fecha: Math.abs(soma - bruto) < .02 && liq != null && Math.abs(bruto - (ded || 0) - liq) < .02, terco: Math.abs(v.terco - (v.fv + v.fp + (S[71] || 0)) / 3) < .04, aviso: r2((S[70] || 0) + (S[71] || 0) + (S[64] || 0)) };
   }
-  async function trctsQueFaltam(m, r, avisa) {
-    const semV = k => ['fp', 'fv', 'terco', 'decimo'].every(q => k.rubricas[q]?.pago == null), W = r.calculo.filter(semV).map(k => ({ cpf: k.cpf, nome: k.nome || '', k })); r.extra = {}; if (!W.length) return; let fo = 0; const P = [];
-    for (const d of m.CV.documentos) if (d.incluir && d.paginas) for (const p of d.paginas) P.push([d, p]);
-    const acha = (t, d, p, ocr) => { const x = trct(t); if (!x) return false; const Q = W.filter(w => x.cpfs.includes(w.cpf)), q = Q.length ? Q : W.filter(w => parecido(w, nk(t).split(' '))); if (q.length !== 1) return false; (r.extra[q[0].cpf] ??= []).push({ ...x, doc: d.doc.numero, pag: p.numero, ocr, porCpf: !!Q.length }); return x.fecha; };
-    for (const [d, p] of P) if (p.metodo !== 'ocr') acha(p.texto || '', d, p, false);
-    const falta = () => W.some(w => !(r.extra[w.cpf] || []).some(x => x.fecha)), pes2 = ([d, p]) => (W.some(w => nk(w.nome).split(' ').filter(x => x.length > 3 && nk(d.doc.descricao).includes(x)).length) ? 0 : 2) + (/VERBAS|TOTAL BRUTO|TERMO D. RESCIS/.test(nk(p.texto)) ? 0 : 1);
-    for (const [d, p] of P.filter(([, p]) => p.metodo === 'ocr' && (p.erro || /RESCIS|VERBAS|BRUTO|AFASTAMENTO|TRCT/.test(nk(p.texto)))).sort((a, b) => pes2(a) - pes2(b))) { if (!falta() || fo >= 30) break; if (m.CV.parar || M !== m) throw Object.assign(new Error('Leitura interrompida.'), { tipo: 'parado' }); fo++; avisa.progresso?.(`Segundo leitor no documento ${d.doc.numero}, página ${p.numero}`, { percentual: 96 }); const t = await forte(m, d, p).catch(e => { if (e.tipo === 'parado') throw e; return ''; }); acha(t, d, p, true); }
-    r.forte = fo;
+  /* ---------- leitura guiada: primeiro todo o texto pronto, depois só as páginas digitalizadas que interessam ---------- */
+  const vigia = m => () => { if (m.CV.parar || M !== m) throw Object.assign(new Error('Leitura interrompida.'), { tipo: 'parado' }); }, pausa = () => new Promise(r => setTimeout(r));
+  const refaz = (m, d) => { if (!d.paginas?.some(p => p.lidaAqui) || d.refeito === d.paginas.filter(p => p.lidaAqui).length) return; d.refeito = d.paginas.filter(p => p.lidaAqui).length; d.texto = d.paginas.map(p => p.texto).join('\n'); d.papel = m.cvPapel(d); m.cvMarcarMisto(d); };
+  const conta = (docs, fo) => { const P = docs.flatMap(d => d.paginas || []); return { paginas: P.length, ocr: P.filter(p => p.lidaAqui).length, poupadas: P.filter(p => p.pendente).length, reler: 0, forte: fo }; };
+  async function soTexto(m, docs, avisa, seg) { let i = 0; for (const d of docs) { seg(); i++; await m.cvLerDoc(d, t => avisa.progresso?.(`Lendo o texto do documento ${i} de ${docs.length} (nº ${d.doc.numero})`, { percentual: Math.round(35 * i / docs.length) })); await pausa(); } }
+  // PDFs abertos: no máximo dois por vez, para não ocupar memória.
+  const abertos = new Map(); const fechaPdfs = () => { for (const a of abertos.values()) a.t.destroy().catch(() => {}); abertos.clear(); };
+  async function pdfDe(m, d) {
+    let a = abertos.get(d.id ?? d.doc.numero); const k = d.id ?? d.doc.numero; if (a) { abertos.delete(k); abertos.set(k, a); return a.t.promise; }
+    await m.cvGarantirBytes(d); if ((a = abertos.get(k))) return a.t.promise; a = { t: pdfjsLib.getDocument({ data: d.bytes.slice(0), isEvalSupported: false, disableFontFace: true, verbosity: 0 }), uso: 0 }; abertos.set(k, a);
+    for (const [q, v] of abertos) { if (abertos.size <= 3) break; if (!v.uso && q !== k) { abertos.delete(q); v.t.destroy().catch(() => {}); } } return a.t.promise;
+  }
+  async function pinta(m, d, p, dpi, mxL, mnL, rot) {
+    const k = d.id ?? d.doc.numero, pdf = await pdfDe(m, d), a = abertos.get(k), cv = document.createElement('canvas'); if (a) a.uso++;
+    try { const pg = await pdf.getPage(p.numero), R = ((pg.rotate || 0) + (rot ?? p.rotacaoOcr ?? 0)) % 360, b = pg.getViewport({ scale: 1, rotation: R }), L = Math.max(b.width, b.height), e = Math.max(mnL / L, Math.min(mxL / L, dpi / 72)), vp = pg.getViewport({ scale: e, rotation: R }); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height); await pg.render({ canvasContext: cv.getContext('2d', { willReadFrequently: true }), viewport: vp, intent: 'print' }).promise; pg.cleanup(); return cv; }
+    catch (e) { cv.width = cv.height = 0; throw e; } finally { if (a) a.uso--; }
+  }
+  // Primeira leitura de uma página digitalizada: ampliada, sem as linhas da tabela e, se vier ilegível, girada.
+  async function le1(m, d, p, i) {
+    const ini = performance.now(), rec = async (cv, psm) => { const w = await m.cvWorker(i); await w.setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces: '1' }); const r = (await w.recognize(cv)).data; return { t: r.text || '', c: Number(r.confidence) || 0 }; }, vale = r => r.c * Math.min(1, (r.t.match(/[A-Za-zÀ-ú]{4,}/g) || []).length / 12); let cv = null;
+    try {
+      cv = await pinta(m, d, p, 300, 3600, 2000); const tinta = semLinhas(cv); p.metodo = 'ocr'; p.lidaAqui = true; delete p.pendente; if (tinta < .0006) { p.paginaVazia = true; p.metodo = 'pagina_em_branco'; p.texto = ''; p.confianca = 100; return; }
+      let r = await rec(cv, '6');
+      if (vale(r) < 45) { let bom = null; for (const g of [90, 270, 180]) { const c2 = await pinta(m, d, p, 130, 1700, 1100, g); try { const q = await rec(c2, '6'); if (vale(q) > vale(r) + 15 && (!bom || vale(q) > bom.v)) bom = { g, v: vale(q) }; if (vale(q) > 70) break; } finally { c2.width = c2.height = 0; } } if (bom) { p.rotacaoOcr = bom.g; cv.width = cv.height = 0; cv = await pinta(m, d, p, 300, 3600, 2000); semLinhas(cv); r = await rec(cv, '6'); } }
+      p.texto = r.t; p.confianca = Math.round(r.c); p.fraca = vale(r) < 58;
+    } catch (e) { p.erro = e.message; p.metodo = 'falha_ocr'; p.lidaAqui = true; delete p.pendente; p.fraca = true; } finally { if (cv) cv.width = cv.height = 0; p.duracaoOcrMs = Math.round(performance.now() - ini); }
+  }
+  // Comprovante: página de banco com o valor exato do líquido e pelo menos dois nomes da pessoa (o banco costuma cortar o nome).
+  const PGTO = /COMPROVANTE|TRANSFERENCIA|TRANSFERIDO|AUTOATENDIMENTO|\bPIX\b|CREDITO EM CONTA|CREDITO SALARIO|FAVORECIDO|LIBERADO|AUTENTICACAO|PAGAMENTOS? (EFETUAD|REALIZAD|DE SALARIO)|CONTA (DE )?(CREDITO|DEBITO)|RELACAO DE (PAGAMENTOS|CREDITOS)|BENEFICIARIO/, NPG = /RECIBO D[EO] (?:PAGAMENTO D[EO] )?FERIAS|TERMO D. (?:RESC|QUIT|HOMOL)|VERBAS RESC|DEMONSTRATIVO DE PAGAMENTO|RECIBO DE PAGAMENTO/;
+  const bancoComp = () => { const L = []; return { poe(t, d, p, ocr) { const n = nk(t); if (!PGTO.test(n) || NPG.test(n)) return; L.push({ doc: d.doc.numero, pag: p.numero, ocr, vals: new Set([...t.matchAll(DIN)].map(z => V(z[0]))), T: new Set(n.split(' ')) }); }, acha(w, v, doc, so) { if (!(v > 0)) return null; const N = nk(w.nome).split(' ').filter(x => x.length > 2), C = L.filter(c => c.vals.has(v)), b = C.find(c => N.filter(x => c.T.has(x) || [...c.T].some(y => perto(x, y))).length >= Math.min(2, N.length) || c.T.has(w.cpf)); if (b) return b; /* o banco nem sempre mostra o nome: vale se o valor é de uma pessoa só e está no mesmo documento do recibo */ const q = so && C.find(c => c.doc === doc); return q ? { ...q, soValor: true } : null; } }; };
+  const fracas = docs => docs.flatMap(d => (d.paginas || []).filter(p => p.fraca && !p.paginaVazia).map(p => [d, p])).sort((a, b) => (a[1].nota ?? 0) - (b[1].nota ?? 0));
+  // Escolhe sempre a página mais promissora: nome da pessoa no documento, tipo do documento e páginas vizinhas que já interessaram.
+  async function percorre(m, docs, z) {
+    let k = 0; for (const d of docs) { const n = nk(d.doc.descricao); d.base = (z.W.some(w => nk(w.nome).split(' ').filter(x => x.length > 3 && n.includes(x)).length > 1) ? -30 : 0) + (z.bom.test(n) ? -15 : 0) + (z.ruim.test(n) ? 15 : 0) + (/CONDICIONANTE/.test(n) ? 8 : 0); for (const p of d.paginas || []) if (!p.pendente) { await z.usa(d, p, p.lidaAqui || false); if (++k % 25 === 0) { z.seg(); await pausa(); } } }
+    const F = docs.flatMap(d => (d.paginas || []).map((p, i) => ({ d, p, i })).filter(x => x.p.pendente)), nota = x => { const P = x.d.paginas, v = q => P[x.i + q]?.interesse; return x.d.base + (v(-1) || v(1) ? -22 : v(-2) || v(2) ? -10 : 0) + x.i / 1000; }; let feitas = 0, fracosSeg = 0;
+    const tudo = !!z.avisa.tudo, tira = () => { if (!F.length || !tudo && z.pronto()) return null; let j = 0, b = 1e9; F.forEach((x, i) => { const v = nota(x); if (v < b) { b = v; j = i; } }); if (!tudo && b >= 0 && (z.basta() || fracosSeg >= z.resto)) return null; if (b >= 0) fracosSeg++; const x = F.splice(j, 1)[0]; x.p.nota = b; return x; };
+    const total = F.length, um = async i => { for (let x; (x = tira());) { z.seg(); await le1(m, x.d, x.p, i); z.seg(); feitas++; z.avisa.progresso?.(`Lendo páginas digitalizadas: ${feitas} lidas de ${total}. Comprovados: ${z.feitos()}`, { percentual: 35 + Math.round(60 * feitas / Math.max(1, total)) }); await z.usa(x.d, x.p, true); await pausa(); } };
+    await Promise.all(Array.from({ length: Math.min(2, m.CV.limiteLeitores || 1) }, (_, i) => um(i)));
   }
   async function decimo(o, avisa = {}) {
     const m = await abre(o, avisa); await m.cvCarregarProad(); m.cvDefinirEvento('13', '', 'sistema'); m.CV.parar = false;
@@ -115,7 +168,7 @@ const Leitor = (() => {
     }
     if (!L.length) return { fecha: false };
     const pv = L.filter(x => !x.desc), sp = r2(pv.reduce((a, x) => a + x.v, 0)), sd = r2(L.filter(x => x.desc).reduce((a, x) => a + x.v, 0)), bruto = tot?.[0] ?? null, desc = tot?.length > 1 ? tot[1] : null;
-    const a = bruto != null && Math.abs(sp - bruto) < .02, b = liq != null && Math.abs(r2((bruto ?? sp) - (desc ?? sd)) - liq) < .02, fora = pv.filter(x => !/FERIAS|FER\b|1\s*3|TERCO|ABONO|PECUN|MEDIA|ADIC|INSALUB|PERICUL|NOTURN|GAF|GRATIF|DSR|REFLEX/.test(x.d));
+    const a = bruto != null && Math.abs(sp - bruto) < .02, b = liq != null && (Math.abs(r2((bruto ?? sp) - (desc ?? sd)) - liq) < .02 || bruto != null && bruto > liq && Math.abs(sp - bruto) < .02 && [...t.matchAll(DIN)].some(z => Math.abs(V(z[0]) - r2(bruto - liq)) < .005)), fora = pv.filter(x => !/FERIAS|FER\b|1\s*3|TERCO|ABONO|PECUN|MEDIA|ADIC|INSALUB|PERICUL|NOTURN|GAF|GRATIF|DSR|REFLEX/.test(x.d));
     const mult = q => { const l = pv.filter(x => /ABONO|PECUN/.test(x.d)), u = l.filter(x => /1\s*[3B8]\b|TERCO/.test(x.d)), z = r2(l.reduce((k, x) => k + x.v, 0)); return q && l.length && !u.length ? r2(z * 4 / 3) : z; };
     // Uma verba pode ter saído ilegível. Se bruto, descontos e líquido, lidos em três lugares, confirmam um ao outro e nada de fora aparece, o bruto vale.
     if (!a && b && bruto != null && desc != null && liq != null && desc > 0 && sp <= bruto + .02 && !fora.length && pv.some(x => /F.?RIAS/.test(x.d))) return { fecha: true, dedu: true, pago: bruto, abono: mult(1), liq, bruto, verbas: pv, fora: [], datas: [...t.matchAll(DT)].map(z => iso(z[0])) };
@@ -125,19 +178,12 @@ const Leitor = (() => {
   function semLinhas(cv) {
     const c = cv.getContext('2d', { willReadFrequently: true }), W = cv.width, H = cv.height, im = c.getImageData(0, 0, W, H), p = im.data, esc = new Uint8Array(W * H), ap = new Uint8Array(W * H); let s = 0;
     for (let i = 0; i < W * H; i++) s += p[i * 4]; const lim = Math.min(170, s / (W * H) * .72); for (let i = 0; i < W * H; i++) { const y = .299 * p[i * 4] + .587 * p[i * 4 + 1] + .114 * p[i * 4 + 2]; esc[i] = y < lim ? 1 : 0; }
+    let tinta = 0; for (let i = 0; i < W * H; i++) tinta += esc[i];
     const hor = Math.round(W * .035), ver = Math.round(H * .02);
     for (let y = 0; y < H; y++) for (let x = 0, k = 0; x <= W; x++) if (x < W && esc[y * W + x]) k++; else { if (k > hor) ap.fill(1, y * W + x - k, y * W + x); k = 0; }
     for (let x = 0; x < W; x++) for (let y = 0, k = 0; y <= H; y++) if (y < H && esc[y * W + x]) k++; else { if (k > ver) for (let q = y - k; q < y; q++) ap[q * W + x] = 1; k = 0; }
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (ap[i] || x && ap[i - 1] || x < W - 1 && ap[i + 1] || y && ap[i - W] || y < H - 1 && ap[i + W]) p[i * 4] = p[i * 4 + 1] = p[i * 4 + 2] = 255; }
-    c.putImageData(im, 0, 0);
-  }
-  async function rele(m, d, p, escala = 300 / 72, psm = '6', limpa = true) {
-    await m.cvGarantirBytes(d); const t = pdfjsLib.getDocument({ data: d.bytes.slice(0), isEvalSupported: false, disableFontFace: true, verbosity: 0 }), cv = document.createElement('canvas');
-    try {
-      const pg = await (await t.promise).getPage(p.numero); let vp = pg.getViewport({ scale: escala, rotation: ((pg.rotate || 0) + (p.rotacaoOcr || 0)) % 360 }); const mx = Math.max(vp.width, vp.height); if (mx > 3800) vp = pg.getViewport({ scale: escala * 3800 / mx, rotation: ((pg.rotate || 0) + (p.rotacaoOcr || 0)) % 360 });
-      cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height); await pg.render({ canvasContext: cv.getContext('2d', { willReadFrequently: true }), viewport: vp, intent: 'print' }).promise; if (limpa) semLinhas(cv);
-      const w = await m.cvWorker(0); await w.setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces: '1' }); return (await w.recognize(cv)).data.text || '';
-    } finally { cv.width = cv.height = 0; await t.destroy().catch(() => {}); }
+    c.putImageData(im, 0, 0); return tinta / (W * H);
   }
   // Segundo leitor, mais forte e mais lento, em um trabalhador separado para não travar a tela.
   let forteW = null, forteN = 0; const forteE = new Map();
@@ -147,50 +193,46 @@ const Leitor = (() => {
     return new Promise((ok, no) => { const id = ++forteN; forteE.set(id, { ok, no, t: setTimeout(() => { forteE.delete(id); forteW?.terminate(); forteW = null; no(new Error('O segundo leitor demorou demais.')); }, ms) }); forteW.postMessage({ id, base: B, ...msg }, tr || []); });
   }
   const fechaForte = () => { forteW?.terminate(); forteW = null; for (const q of forteE.values()) { clearTimeout(q.t); q.no(Object.assign(new Error('Leitura interrompida.'), { tipo: 'parado' })); } forteE.clear(); };
-  async function forte(m, d, p) {
-    await m.cvGarantirBytes(d); const t = pdfjsLib.getDocument({ data: d.bytes.slice(0), isEvalSupported: false, disableFontFace: true, verbosity: 0 }), cv = document.createElement('canvas');
-    try {
-      const pg = await (await t.promise).getPage(p.numero), rot = ((pg.rotate || 0) + (p.rotacaoOcr || 0)) % 360; let vp = pg.getViewport({ scale: 300 / 72, rotation: rot }); const mx = Math.max(vp.width, vp.height); if (mx > 3600 || mx < 2400) vp = pg.getViewport({ scale: 300 / 72 * (mx > 3600 ? 3600 : 3500) / mx, rotation: rot });
-      cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height); await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp, intent: 'print' }).promise; const b = await createImageBitmap(cv), r = await pedeForte({ bmp: b }, [b], 240000); return acertaNum(r.texto);
-    } finally { cv.width = cv.height = 0; await t.destroy().catch(() => {}); }
-  }
+  async function forte(m, d, p) { const cv = await pinta(m, d, p, 300, 3600, 3300); try { const b = await createImageBitmap(cv), r = await pedeForte({ bmp: b }, [b], 240000); return acertaNum(r.texto); } finally { cv.width = cv.height = 0; } }
   const perto = (a, b) => { if (a === b) return true; if (Math.abs(a.length - b.length) > 1 || a.length < 5) return false; let i = 0, j = 0, e = 0; while (i < a.length && j < b.length) if (a[i] === b[j]) { i++; j++; } else { if (++e > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } } return e + (a.length - i) + (b.length - j) <= 1; };
   const parecido = (w, T) => { const N = nk(w.nome).split(' ').filter(x => x.length > 2), k = N.filter(x => T.some(y => perto(x, y))).length; return N.length > 1 && k >= Math.max(2, N.length - (N.length > 3 ? 1 : 0)); };
   const pessoas = (W, t) => { const e = exatas(W, t); if (e.length) return e; const T = nk(t).split(' '); return W.filter(w => parecido(w, T)); };
   const exatas = (W, t) => { const n = ' ' + nk(t) + ' ', g = new Set(dig(t).length ? [...t.matchAll(/\d{3}\.?\d{3}\.?\d{3}-?\d{2}/g)].map(x => dig(x[0])) : []); return W.filter(w => g.has(w.cpf) || n.includes(' ' + nk(w.nome) + ' ') || (() => { const T = nk(w.nome).split(' ').filter(x => x.length > 2); return T.length > 2 && T.every(x => n.includes(' ' + x + ' ')); })()); };
   async function ferias(o, avisa = {}) {
-    const m = await abre(o, avisa), seg = () => { if (m.CV.parar || M !== m) throw Object.assign(new Error('Leitura interrompida.'), { tipo: 'parado' }); }; await m.cvCarregarProad(); m.CV.parar = false; m.cvDAtivarSelecao('ferias', '', 'sistema');
+    const m = await abre(o, avisa), seg = () => { if (m.CV.parar || M !== m) throw Object.assign(new Error('Leitura interrompida.'), { tipo: 'parado' }); }; await m.cvCarregarProad(); m.CV.parar = false; m.cvDAtivarSelecao('ferias', '', 'sistema'); m.AMB.guiado = true;
     // 1. o pedido, para saber quem e o que procurar
     const docs = m.CV.documentos, cand = docs.filter(d => { const t = Triagem.tipo({ d: d.doc.descricao }), n = nk(d.doc.descricao); return t.g === 'pedido' || /RESGATE|FERIAS$|FERIAS \d{1,2} \d{4}$/.test(n) && !/DIGEST|SURICATE|MAIL|COMUNICA|ENCAMINHA|CERTIDAO|DEMONSTRATIVO|CI SELD|OFICIO|CONDICIONANTE/.test(n); }).filter(d => !/CONDICIONANTE|CERTIDAO|DIGEST|ENVIA|ENCAMINHA/.test(nk(d.doc.descricao))).sort((a, b) => Number(b.doc.numero) - Number(a.doc.numero));
-    let ped = null, dp = null; for (const d of cand.slice(0, 8)) { seg(); avisa.progresso?.(`Procurando o pedido da empresa: documento ${d.doc.numero}`); await m.cvLerDoc(d, () => {}); const p = d.paginas?.length ? await pedidoFerias(m, d) : null; if (p?.w.length) { ped = p; dp = d; break; } }
+    let ped = null, dp = null; for (const d of cand.slice(0, 8)) { seg(); avisa.progresso?.(`Procurando o pedido da empresa: documento ${d.doc.numero}`); await m.cvLerDoc(d, () => {}); if (d.paginas?.length && d.paginas.length <= 12) for (const q of d.paginas) if (q.pendente) await le1(m, d, q, 0); const p = d.paginas?.length ? await pedidoFerias(m, d) : null; if (p?.w.length) { ped = p; dp = d; break; } }
     if (!ped) throw Object.assign(new Error('Não achei a planilha de solicitação de férias neste PROAD.'), { tipo: 'pedido' });
     // 2. só os documentos que podem comprovar o pedido
     const lib = docs.filter(d => { const t = Triagem.tipo({ d: d.doc.descricao }); return d !== dp && (t.le || cand.includes(d)) && !/DEMONSTRATIVO|CERTIDAO|PLANILHA/.test(nk(d.doc.descricao)); });
     const pesoT = d => { const n = nk(d.doc.descricao).split(' '), t = Triagem.tipo({ d: d.doc.descricao }).g; return (ped.w.some(w => nk(w.nome).split(' ').filter(x => x.length > 3 && n.includes(x)).length) ? 0 : 1) * 20 + Triagem.ORD.indexOf(t) + (/PIS|COFINS|DARF|DCTF/.test(n.join(' ')) ? 10 : 0); };
     lib.sort((a, b) => pesoT(a) - pesoT(b)); for (const d of docs) d.incluir = lib.includes(d) || d === dp;
-    // 3. recibo de cada pessoa; se a conta não fecha, lê a página de novo, ampliada e sem as linhas da tabela
-    const W = ped.w, ev = new Map(W.map(w => [w, { rec: [], comp: [], aviso: [] }])), av = []; let rel = 0, fo = 0;
-    const examina = async d => { for (const p of d.paginas || []) {
-      seg(); let t = p.texto || '', Q = pessoas(W, t); const ocr = p.metodo ? /ocr/i.test(p.metodo) : !!p.ocr, f = { doc: d.doc.numero, pag: p.numero, ocr }; let r = recibo(t);
-      if (ocr && rel < 60 && (r && (!r.fecha || !Q.length) || !r && /F.?RIAS|PER.?ODOS|AQUISI/.test(nk(t)) && /RECIBO|L.?QUIDO|ABONO|AQUISI|PROVISAO|GOZO/.test(nk(t)))) { rel++; avisa.progresso?.(`Lendo de novo o documento ${d.doc.numero}, página ${p.numero}, com a imagem ampliada`); for (const modo of ['ampliada', 'forte']) { seg(); if (modo === 'forte') { if (fo >= 25) break; fo++; avisa.progresso?.(`Segundo leitor no documento ${d.doc.numero}, página ${p.numero}`); } const t2 = await (modo === 'forte' ? forte(m, d, p) : rele(m, d, p)).catch(e => { if (e.tipo === 'parado') throw e; av.push(e.message); return ''; }), r3 = recibo(t2), Q2 = pessoas(W, t2); if (r3 && (r3.fecha && !r?.fecha || !r)) { r = r3; f.modo = modo; } if (!Q.length || Q2.length === 1 && r3) Q = Q2.length ? Q2 : Q; t += '\n' + t2; if (r?.fecha && Q.length) break; } }
-      const n = nk(t); if (Q.length === 1 && r) { const w = Q[0]; ev.get(w).rec.push({ ...r, ...f, per: r.datas?.includes(w.aqIni) && r.datas?.includes(w.aqFim), goz: r.datas?.includes(w.gozoIni) }); }
+    // 3. recibo de cada pessoa; se a conta não fecha, entra o segundo leitor
+    const W = ped.w, ev = new Map(W.map(w => [w, { rec: [], aviso: [] }])), av = [], BC = bancoComp(); let fo = 0;
+    const usa = async (d, p, ocr) => {
+      let t = p.texto || '', n = nk(t), Q = ocr ? pessoas(W, t) : exatas(W, t), r = recibo(t); const f = { doc: d.doc.numero, pag: p.numero, ocr }; if (!Q.length && !ocr && r) Q = pessoas(W, t);
+      if (ocr && (r && (!r.fecha || !Q.length) || !r && /F.?RIAS|PER.?ODOS|AQUISI/.test(n) && /RECIBO|L.?QUIDO|ABONO|AQUISI|PROVISAO|GOZO/.test(n)) && fo < 40 && !(Q.length && Q.every(w => ev.get(w).rec.some(x => x.fecha) && ev.get(w).aviso.length))) { fo++; avisa.progresso?.(`Segundo leitor no documento ${d.doc.numero}, página ${p.numero}`); const t2 = await forte(m, d, p).catch(e => { if (e.tipo === 'parado') throw e; av.push(e.message); return ''; }), r3 = recibo(t2), Q2 = pessoas(W, t2); seg(); if (r3 && (r3.fecha && !r?.fecha || !r)) r = r3; if (!Q.length || Q2.length === 1 && r3) Q = Q2.length ? Q2 : Q; t += '\n' + t2; n = nk(t); }
+      p.interesse = !!Q.length; if (Q.length === 1 && r) { const w = Q[0]; ev.get(w).rec.push({ ...r, ...f, per: r.datas?.includes(w.aqIni) && r.datas?.includes(w.aqFim), goz: r.datas?.includes(w.gozoIni) }); }
       if (Q.length && /AVISO\s+(PREVIO\s+)?(E\s+RECIBO\s+)?D[EO]\s+FERIAS/.test(n)) for (const w of Q) ev.get(w).aviso.push(f);
-      if (Q.length && /COMPROVANTE|TRANSFERENCIA|PIX|CREDITO EM CONTA|PAGAMENTOS? (EFETUAD|REALIZAD)|FAVORECIDO/.test(n) && !r) for (const w of Q) ev.get(w).comp.push({ ...f, vals: [...t.matchAll(DIN)].map(z => V(z[0])) });
-    } };
-    const completo = () => W.every(w => { const e = ev.get(w), r = e.rec.find(x => x.fecha); return r && e.aviso.length && e.comp.some(c => c.vals.includes(r.liq)); }); let i = 0, nl = 0;
-    for (const d of lib) { seg(); i++; if (completo()) { nl++; continue; } await m.cvLerDoc(d, (t, x) => avisa.progresso?.(`Documento ${i} de ${lib.length} (nº ${d.doc.numero}). ${t || ''}`, { percentual: Math.round(100 * i / (lib.length + 1)) })); await examina(d); }
-    // Quem ficou sem recibo: procura também nos documentos que o nome não indicava, do maior para o menor.
-    const semRec = () => W.some(w => !ev.get(w).rec.some(x => x.fecha)), resto = docs.filter(d => !lib.includes(d) && d !== dp && Triagem.tipo({ d: d.doc.descricao }).g !== 'sgcv');
-    for (const d of resto) { if (!semRec()) break; seg(); avisa.progresso?.(`Procurando recibos também no documento ${d.doc.numero}`); d.incluir = true; await m.cvLerDoc(d, () => {}).catch(() => {}); lib.push(d); await examina(d); }
+      BC.poe(t, d, p, ocr);
+    };
+    const unico = v => W.filter(w => ev.get(w).rec.some(x => x.fecha && x.liq === v)).length === 1, temRec = w => ev.get(w).rec.some(x => x.fecha), completo = () => W.every(w => { const e = ev.get(w), r = e.rec.find(x => x.fecha); return r && e.aviso.length && BC.acha(w, r.liq, r.doc, unico(r.liq)); });
+    const cfg = { W, avisa, seg, usa, pronto: completo, basta: () => W.every(temRec), bom: /FERIAS|RECIBO|AVISO|COMPROV|FALTANTE|DOCUMENTACAO/, ruim: /FGTS|DARF|INSS|DCTF|PONTO|PIS|COFINS/, resto: 120, feitos: () => `${W.filter(temRec).length} de ${W.length} recibos` };
+    await soTexto(m, lib, avisa, seg); await percorre(m, lib, cfg);
+    for (const [d, p] of fracas(lib)) { if (W.every(temRec) || fo >= 40) break; seg(); fo++; avisa.progresso?.(`Segundo leitor no documento ${d.doc.numero}, página ${p.numero}`, { percentual: 96 }); const t = await forte(m, d, p).catch(e => { if (e.tipo === 'parado') throw e; return ''; }); if (t) { p.texto = t; p.fraca = false; const k = fo; fo = 99; await usa(d, p, true); fo = k; } }
+    // Quem ficou sem recibo: procura também nos documentos que o nome não indicava.
+    const resto = docs.filter(d => !lib.includes(d) && d !== dp && Triagem.tipo({ d: d.doc.descricao }).g !== 'sgcv');
+    if (!W.every(temRec) && resto.length) { for (const d of resto) d.incluir = true; await soTexto(m, resto, avisa, seg); await percorre(m, resto, cfg); lib.push(...resto); }
     for (const w of W) {
       const e = ev.get(w), R = e.rec.filter(x => x.pago), bom = R.filter(x => x.fecha && (x.per || x.goz)), un = [...new Map((bom.length ? bom : R.filter(x => x.fecha)).map(x => [x.pago, x])).values()]; w.leit = { causas: [], avisos: [], cand: [], fontes: {} };
-      if (un.length === 1) { const x = un[0]; w.pago = x.pago; if (w.abonoDias) w.abonoPago = x.abono || null; w.leit.fontes.pago = x; if (!x.per && !x.goz) w.leit.avisos.push('O recibo foi achado pelo nome, mas as datas não puderam ser conferidas.'); if (x.dedu) w.leit.avisos.push('Uma verba do recibo saiu ilegível. O valor foi confirmado pelo total, pelos descontos e pelo líquido.'); if (x.fora.length) w.leit.avisos.push(`Verbas do recibo fora da conta: ${x.fora.join(', ').toLowerCase()}.`); const c = e.comp.find(c => c.vals.includes(x.liq)); if (c) w.leit.fontes.comp = { ...c, vals: undefined, v: x.liq }; else w.leit.causas.push(`Comprovante de R$ ${x.liq.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (líquido do recibo) não localizado.`); }
+      if (un.length === 1) { const x = un[0]; w.pago = x.pago; if (w.abonoDias) w.abonoPago = x.abono || null; w.leit.fontes.pago = x; if (!x.per && !x.goz) w.leit.avisos.push('O recibo foi achado pelo nome, mas as datas não puderam ser conferidas.'); if (x.dedu) w.leit.avisos.push('Uma verba do recibo saiu ilegível. O valor foi confirmado pelo total, pelos descontos e pelo líquido.'); if (x.fora.length) w.leit.avisos.push(`Verbas do recibo fora da conta: ${x.fora.join(', ').toLowerCase()}.`); const c = BC.acha(w, x.liq, x.doc, unico(x.liq)); if (c) { w.leit.fontes.comp = c; if (c.soValor) w.leit.avisos.push('O comprovante foi achado pelo valor exato, mas o nome não aparece nele. Confira.'); } else w.leit.causas.push(`Comprovante de R$ ${x.liq.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (líquido do recibo) não localizado.`); }
       else { w.leit.causas.push(un.length ? 'Há mais de um recibo com valores diferentes. Escolha o certo.' : R.length ? 'O recibo foi achado, mas a soma das verbas não fechou.' : 'Recibo não localizado nas páginas lidas.'); w.leit.cand = [...new Map((un.length ? un : R).map(x => [x.pago, x])).values()].slice(0, 4).map(x => ({ v: { fer: x.pago, abono: x.abono }, doc: x.doc, pag: x.pag, fecha: x.fecha })); }
       if (e.aviso.length) w.leit.fontes.aviso = e.aviso[0]; for (const k in w.leit.fontes) { const x = w.leit.fontes[k]; w.leit.fontes[k] = { doc: x.doc, pag: x.pag, ocr: !!x.ocr }; }
       delete w.somaOk; delete w.onde;
     }
-    const ilh = lib.flatMap(d => (d.paginas || []).filter(p => p.erro).map(p => `documento ${d.doc.numero}, página ${p.numero}`)), pg = lib.flatMap(d => d.paginas || []);
-    return { ped, dp: dp.doc.numero, w: W, falhas: ilh, stat: { paginas: pg.length, ocr: pg.filter(p => /ocr/i.test(p.metodo || '')).length, reler: rel, forte: fo, poupados: nl }, av: [...new Set(av)] };
+    const ilh = lib.flatMap(d => (d.paginas || []).filter(p => p.erro).map(p => `documento ${d.doc.numero}, página ${p.numero}`));
+    return { ped, dp: dp.doc.numero, w: W, falhas: ilh, stat: conta(lib, fo), av: [...new Set(av)] };
   }
   /* ---------- do que foi lido para o pedido do sistema ---------- */
   const c = v => v == null ? null : Math.round(v) / 100, fx = f => f ? { doc: String(f.numero ?? f.doc ?? ''), pag: f.pagina ?? f.pag ?? null, ocr: /ocr/i.test(f.metodo || '') || !!f.ocr } : null, un = l => [...new Set(l.filter(Boolean))], dn = (o, n) => { const d = o.docs.find(d => String(d.n) === String(n)); return iso(d?.data); };
@@ -202,14 +244,15 @@ const Leitor = (() => {
       const W = r.calculo.map(k => {
         const m = r.matriz.find(x => x.cpf === k.cpf) || {}, R = k.rubricas, dm = (r.pedido.linhas.find(x => x.cpf === k.cpf) || {}).dadosModelo || m.dadosModelo || {}, T = (r.trcts || []).filter(t => t.associado && t.cpf === k.cpf), N = { fv: 'fv', fp: 'fp', terco: 'terco', decimo: 'd13', multa: 'multa' }, rub = {}, sr = {};
         for (const q in N) { if (R[q]?.solicitado) rub[N[q]] = [c(R[q].solicitado), c(R[q].pago)]; if (R[q]) sr[N[q]] = c(R[q].retido); } if (R.encargos?.solicitado != null) rub.enc = [c(R.encargos.solicitado)]; sr.enc = c(R.encargos?.retido);
-        const ex = [...new Map((r.extra?.[k.cpf] || []).filter(x => x.fecha).map(x => [JSON.stringify(x.v), x])).values()], um = ex.length === 1 && ex[0].porCpf && ex[0].terco && !(k.causas || []).some(x => /^Identidade|divergentes/i.test(x)) && Object.keys(N).every(q => R[q]?.pago == null) ? ex[0] : null, obs = [];
-        if (um) { for (const q in um.v) if (rub[q]) rub[q][1] = um.v[q]; obs.push(`TRCT lido ${um.ocr ? 'pelo segundo leitor' : 'direto do texto'}, com a soma das verbas e o líquido conferidos.`); if (um.aviso) obs.push('O TRCT tem verbas de aviso prévio indenizado, que não entraram no valor pago.'); }
-        const usou = !!um || R.fp?.pago != null || R.decimo?.pago != null, trct = um || (usou ? T.find(t => t.fecha) : null), miss = []; for (const b of [...(k.bloqueios || []), ...(k.causas || [])]) if (/TRCT não localizado/i.test(b)) { if (!um) miss.push('TRCT assinado'); } else if (/Detalhe da Guia Emitida/i.test(b) && /ausência/i.test(b)) miss.push('Detalhe da guia do FGTS'); else if (/líquido do TRCT não comprovado/i.test(b)) miss.push('Comprovante bancário');
+        const ex = [...new Map((r.extra?.[k.cpf] || []).filter(x => x.fecha).map(x => [JSON.stringify(x.v), x])).values()], um = ex.length === 1 && ex[0].porCpf && ex[0].terco && !(k.causas || []).some(x => /^Identidade/i.test(x)) ? ex[0] : null, liqU = um && um.liq > 0 && (r.comp?.[k.cpf] || []).find(x => x.vals.includes(um.liq)), obs = [];
+        if (um) { for (const q in um.v) if (rub[q]) rub[q][1] = um.v[q]; obs.push(`TRCT lido ${um.ocr ? 'pelo segundo leitor' : 'direto do texto'}, com a soma das verbas e o líquido conferidos.`); if (um.liq === 0) obs.push('O líquido do TRCT é zero, então não há comprovante de crédito a procurar.'); if (um.aviso) obs.push('O TRCT tem verbas de aviso prévio indenizado, que não entraram no valor pago.'); }
+        if (ex.length > 1) (k.causas ??= []).push(`Há ${ex.length} TRCT com valores diferentes, e todos fecham a conta: ${ex.map(x => `documento ${x.doc}, página ${x.pag}`).join('; ')}. Confira qual vale.`);
+        const usou = !!um || R.fp?.pago != null || R.decimo?.pago != null, trct = um || (usou ? T.find(t => t.fecha) : null), miss = []; for (const b of [...(k.bloqueios || []), ...(k.causas || [])]) if (/TRCT não localizado/i.test(b)) { if (!um) miss.push('TRCT assinado'); } else if (/Detalhe da Guia Emitida/i.test(b) && /ausência/i.test(b)) miss.push('Detalhe da guia do FGTS'); else if (/líquido do TRCT não comprovado/i.test(b) && !liqU && !(um && um.liq === 0)) miss.push('Comprovante bancário');
         const cand = usou ? [] : ex.length ? ex.slice(0, 4).map(x => ({ v: x.v, liq: x.liq, doc: String(x.doc), pag: x.pag, ocr: x.ocr, fecha: true })) : [...new Map(T.map(t => ({ v: { fv: c(t.feriasVencidas), fp: c(t.feriasProporcionais), terco: c(t.terco), d13: c(t.decimo) }, liq: c(t.liquido), ...fx(t.fonte), fecha: t.fecha === true })).filter(x => Object.values(x.v).some(v => v != null)).map(x => [JSON.stringify(x.v), x])).values()].slice(0, 4);
         return { real: true, nome: k.nome || m.identificacao || 'Nome não lido', cpf: k.cpf, posto: k.posto || 'Posto não informado', local: k.localidade || '', trtIni: k.inicioTRT || null, trtFim: k.fimTRT && k.afastamento && k.fimTRT < k.afastamento ? k.fimTRT : null, saida: k.afastamento || k.fimTRT || null, adm: iso(m.declarado?.admissao) || null, aqIni: iso(dm.proporcionalInicio) || (k.proporcionalDeduzido ? new Date(k.proporcionalDeduzido).toISOString().slice(0, 10) : null), vencIni: iso(dm.aquisitivoInicio), vencFim: iso(dm.aquisitivoFim), vencDias: rub.fv ? k.avos?.diasFV ?? 30 : 0, remun: c(k.remuneracao), rub, sr, falta: [], miss: un(miss),
-          leit: { causas: un((k.causas || []).filter(x => !/^(Remuneração:|Saldo retido por rubrica|Multa FGTS: confirmar)/.test(x) && !(um && /TRCT não (?:extraído|lido|localizado)|TRCT lido sem|Requer conferência das células/i.test(x)))), avisos: [...obs, ...(k.avisos || [])], cand, fontes: Object.fromEntries(Object.entries({ pago: um ? fx(um) : fx(trct?.fonte), comp: fx((m.pagamentosCompativeis || [])[0]?.fonte), ateste: fx((m.atestes || [])[0]?.fonte), fgts: fx(m.checklist?.find(x => /FGTS — detalhe/.test(x.tipo))?.fontes?.[0]) }).filter(x => x[1])) } };
+          leit: { causas: un((k.causas || []).filter(x => !/^(Remuneração:|Saldo retido por rubrica|Multa FGTS: confirmar)/.test(x) && !(um && /TRCT não (?:extraído|lido|localizado)|TRCT lido sem|Requer conferência das células/i.test(x)))), avisos: [...obs, ...(k.avisos || [])], cand, fontes: Object.fromEntries(Object.entries({ pago: um ? fx(um) : fx(trct?.fonte), comp: fx((m.pagamentosCompativeis || [])[0]?.fonte) || fx(liqU), ateste: fx((m.atestes || [])[0]?.fonte), fgts: fx(m.checklist?.find(x => /FGTS — detalhe/.test(x.tipo))?.fontes?.[0]) }).filter(x => x[1])) } };
       });
-      return { ...base, t: 'Rescisão', ct: id.contrato || r.pedido.contrato || '', emp: id.empresa || r.pedido.empresa || '', tx: r.pedido.taxa ?? null, data: dn(o, r.pedido.fonte?.numero), w: W, leit: { av, falhas: un((r.falhas || []).map(f => `documento ${f.doc}${f.pagina ? ', página ' + f.pagina : ''}`)), dp: r.pedido.fonte?.numero } };
+      return { ...base, t: 'Rescisão', ct: id.contrato || r.pedido.contrato || '', emp: id.empresa || r.pedido.empresa || '', tx: r.pedido.taxa ?? null, data: dn(o, r.pedido.fonte?.numero), w: W, leit: { av, falhas: un((r.falhas || []).map(f => `documento ${f.doc}${f.pagina ? ', página ' + f.pagina : ''}`)), dp: r.pedido.fonte?.numero, st: r.stat } };
     }
     const x = r.contexto || {}, parc = /1/.test(x.parcela || '') ? '1' : /2/.test(x.parcela || '') ? '2' : 'integral';
     return { ...base, t: '13º salário, ' + { integral: 'integral', 1: '1ª parcela', 2: '2ª parcela' }[parc], parc, ct: x.contrato || '', emp: x.empresa || x.contratada || '', cnpj: x.cnpj || '', tx: r.pedido?.pct ?? null, data: dn(o, r.pedido?.fonte?.numero),
