@@ -8816,7 +8816,7 @@ SOFTWARE.
         }
         m.timer=setTimeout(()=>{if(cvMini===m)cvMiniStop();},12000);
     }
-    function cvMiniStart(p,doc,flutuar,notify){
+    function cvMiniStart(p,doc,flutuar,notify){return;
         cvMiniStop();
         const m=cvMini={p,doc,original:doc.title,notify};
         cvMiniUpdate();
