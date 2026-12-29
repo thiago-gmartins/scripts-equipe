@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         SIGEO - Dados de documentos fiscais
 // @namespace    http://tampermonkey.net/
-// @version      11.40.38
-// @updateURL    https://raw.githubusercontent.com/thiago-gmartins/scripts-equipe/main/SLDC
-// @downloadURL  https://raw.githubusercontent.com/thiago-gmartins/scripts-equipe/main/SLDC
+// @version      11.40.39
+// @updateURL    https://raw.githubusercontent.com/thiago-gmartins/scripts-equipe/main/SLDC.user.js
+// @downloadURL  https://raw.githubusercontent.com/thiago-gmartins/scripts-equipe/main/SLDC.user.js
 // @description  SLDC 2027 • Consultas às planilhas, DANFSe v2.0 e XML nacional da NFS-e.
 // @match        https://exe.sigeo.jt.jus.br/*
 // @match        https://proad.trt3.jus.br/*
@@ -21,11 +21,61 @@
 // @connect      script.google.com
 // @connect      script.googleusercontent.com
 // @connect      www.google.com
+// @connect      raw.githubusercontent.com
 // @connect      docs.google.com
 // @connect      sheets.googleapis.com
 // @grant GM_addStyle
 // @require      https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js
 // ==/UserScript==
+
+// Verificação independente da periodicidade do Tampermonkey. Não executa código remoto.
+(function avisoVersaoSLDC() {
+    'use strict';
+    if (window !== window.top || location.hostname !== 'exe.sigeo.jt.jus.br') return;
+    const url = 'https://raw.githubusercontent.com/thiago-gmartins/scripts-equipe/main/SLDC.user.js';
+    const atual = typeof GM_info !== 'undefined' && GM_info.script?.version || '11.40.39';
+    function conferir() {
+        try {
+            GM_xmlhttpRequest({
+                method: 'GET', url: url + '?t=' + Date.now(), anonymous: true, timeout: 15000,
+                onload(r) {
+                    if (r.status !== 200) return;
+                    const cab = String(r.responseText || '').slice(0,4096).split('// ==/UserScript==')[0];
+                    if (!cab.startsWith('// ==UserScript==') || !/^\/\/\s*@name\s+SIGEO - Dados de documentos fiscais\s*$/m.test(cab)) return;
+                    const nova = cab.match(/^\/\/\s*@version\s+(\d+(?:\.\d+)+)\s*$/m)?.[1];
+                    if (!nova) return;
+                    const a = atual.split('.').map(Number), b = nova.split('.').map(Number);
+                    let maior = false;
+                    for (let i=0; i<Math.max(a.length,b.length); i++) {
+                        const dif = (b[i] || 0) - (a[i] || 0);
+                        if (dif) { maior = dif > 0; break; }
+                    }
+                    if (!maior || document.getElementById('sldc-aviso-versao')) return;
+                    const faixa = document.createElement('div');
+                    faixa.id = 'sldc-aviso-versao';
+                    faixa.setAttribute('role','status');
+                    faixa.style.cssText='position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#9a4205;color:white;padding:10px;text-align:center;font:14px Arial,sans-serif';
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                    link.style.cssText = 'color:white;text-decoration:underline;font-weight:bold';
+                    link.textContent = 'SLDC • Versão ' + nova + ' disponível. Você usa a ' + atual + '. Clique aqui para atualizar.';
+                    const fechar = document.createElement('button');
+                    fechar.type='button';
+                    fechar.textContent='×';
+                    fechar.setAttribute('aria-label','Fechar aviso de atualização');
+                    fechar.style.cssText='margin-left:16px;background:transparent;border:0;color:white;cursor:pointer;font-size:18px';
+                    fechar.onclick=()=>faixa.remove();
+                    faixa.append(link,fechar);
+                    document.body.appendChild(faixa);
+                }
+            });
+        } catch (e) { console.warn('[SLDC] Falha ao verificar atualização', e); }
+    }
+    if (document.body) conferir();
+    else document.addEventListener('DOMContentLoaded', conferir, {once:true});
+})();
 
 // ─── Configuração global de log ─────────────────────────────────────────────
 // Mude para true para reativar os logs de diagnóstico no console.
