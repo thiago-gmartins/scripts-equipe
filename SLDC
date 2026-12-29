@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         SIGEO - Dados de documentos fiscais
 // @namespace    http://tampermonkey.net/
-// @version      11.40.35
-// @updateURL    https://raw.githubusercontent.com/thiagojf/Robos_PROAD_SIGEO/main/PROAD_SIGEO-Dados-de-documentos-fiscais-v11.40.32.user.js
-// @downloadURL  https://raw.githubusercontent.com/thiagojf/Robos_PROAD_SIGEO/main/PROAD_SIGEO-Dados-de-documentos-fiscais-v11.40.32.user.js
-// @description  v11.40.35: preserva a v11.40.34 e corrige exclusivamente a soma de IR e contribuições sociais em XML ABRASF com contribuições agrupadas, quando confirmadas pelo líquido da NF.
+// @version      11.40.37
+// @updateURL    https://raw.githubusercontent.com/thiago-gmartins/scripts-equipe/main/SLDC
+// @downloadURL  https://raw.githubusercontent.com/thiago-gmartins/scripts-equipe/main/SLDC
+// @description  SLDC 2027 • Consultas às planilhas, DANFSe v2.0 e XML nacional da NFS-e.
 // @match        https://exe.sigeo.jt.jus.br/*
 // @match        https://proad.trt3.jus.br/*
 // @run-at       document-start
@@ -350,13 +350,13 @@ function logDebug(...args) {
     // Badge: Responsável Análise=G, Conferência=H, Nº NP=B, PROAD do Ateste=I.
     // A leitura abaixo usa values:batchGet apenas nas colunas necessárias; as letras
     // correspondem ao layout atual e são usadas diretamente nos ranges da API.
-    const SHEETS_SAUDE_SPREADSHEET_ID = '1SYNrSu69vfPrtpLbE6TvmcZhPs8j6D98y_2Y100NhQY';
+    const SHEETS_SAUDE_SPREADSHEET_ID = '12qnsGsdX3gFIVb_gf6MOCNfsVReDQyq1hTTBtxlgv7c';
     const SHEETS_SAUDE_API_KEY = 'AIzaSyDbkoatR24LTk6ceAZ4t_ASKbwKUUW9_vU';
     // v11.40.34 — leitura robusta sem limite fixo de linhas: traz o cabeçalho,
     // resolve as colunas pelo nome e deixa a faixa aberta até a última linha usada.
     // Isso desacopla os badges da posição física das colunas na planilha.
     const SHEETS_API_URL =
-        `https://sheets.googleapis.com/v4/spreadsheets/${SHEETS_SAUDE_SPREADSHEET_ID}/values/${encodeURIComponent("'1- Dados Liquidação'!B6:L")}`
+        `https://sheets.googleapis.com/v4/spreadsheets/${SHEETS_SAUDE_SPREADSHEET_ID}/values/${encodeURIComponent("'1- Dados Liquidação'!B3:L")}`
         + `?majorDimension=ROWS&key=${SHEETS_SAUDE_API_KEY}`;
 
     // Cadastro de Saúde: CNPJ (C), PROAD Principal (F) e Situação de Vigência (I).
@@ -481,17 +481,17 @@ function logDebug(...args) {
 
     // ==========================================================================
     // MÓDULO GOOGLE SHEETS — MANUTENÇÃO PREDIAL
-    // Planilha: 3 - Manutenção Predial 2026 | Aba: Dados | cabeçalho linha 7.
-    // Layout atual: CNPJ=G, Nº NF=M, Data Emissão NF=O.
-    // Badge: Responsável Análise=I, Conferência=J, Nº NP/RP=C, PROAD do Ateste=L.
+    // Planilha: 3 - Manutenção Predial 2027 | Aba: Dados | cabeçalho linha 7.
+
+
     // A API busca somente as colunas necessárias ao cruzamento e ao badge.
     // ==========================================================================
 
-    const SHEETS_MANUTENCAO_SPREADSHEET_ID = '1LUh1RSFfKRoKC6gt23nA0-pkXfj7LxKBVuGRlsPPkhg';
+    const SHEETS_MANUTENCAO_SPREADSHEET_ID = '1rdyW5qDfgR5TkutWo8-sC7LDvqUgWqLCj_f4BW0x6NU';
     const SHEETS_MANUTENCAO_API_KEY = 'AIzaSyBzja8CFG-883VyZXVpwRovQSc2UhYe-MY';
     // v11.40.34 — faixa contínua incluindo a linha de cabeçalho e sem limite fixo de linhas.
     const SHEETS_MANUTENCAO_API_URL =
-        `https://sheets.googleapis.com/v4/spreadsheets/${SHEETS_MANUTENCAO_SPREADSHEET_ID}/values/${encodeURIComponent("'Dados'!C7:O")}`
+        `https://sheets.googleapis.com/v4/spreadsheets/${SHEETS_MANUTENCAO_SPREADSHEET_ID}/values/${encodeURIComponent("'Dados'!B7:M")}`
         + `?majorDimension=ROWS&key=${SHEETS_MANUTENCAO_API_KEY}`;
     const SHEETS_CADASTRO_MANUTENCAO_API_URL =
         `https://sheets.googleapis.com/v4/spreadsheets/${SHEETS_MANUTENCAO_SPREADSHEET_ID}/values:batchGet`
@@ -618,19 +618,19 @@ function logDebug(...args) {
 
     // ==========================================================================
     // MÓDULO GOOGLE SHEETS — SERVIÇOS (DEMAIS DOCUMENTOS, NÃO SAÚDE/MANUTENÇÃO/ALUGUEL)
-    // Planilha: 4 - Serviços 2026 | Aba: Dados | cabeçalho linha 7.
-    // Layout atual: CNPJ=H, Nº NF/Fatura=M, Data Emissão DF=O.
-    // Badge: Responsável Análise=I, Conferência=J, Nº NP/RP=C, PROAD do Ateste=L.
+    // Planilha: 4 - Serviços 2027 | Aba: Dados | cabeçalho linha 7.
+
+
     // A API busca somente as colunas necessárias ao cruzamento e ao badge.
     // Critério de identificação da linha no SIGEO: registroEServico (já existente — tudo que NÃO é
     // Credenciado Saúde PJ, Manutenção Predial nem Aluguel).
     // ==========================================================================
 
-    const SHEETS_SERVICOS_SPREADSHEET_ID = '1MYFJscheOAV5QlYWx_G5QWgsi7SMhnchndMXJE-1ujo';
+    const SHEETS_SERVICOS_SPREADSHEET_ID = '1A9GLat4Gj77UZcdtTYmVp9q3aWfdu1XxADvZ3TPTWMw';
     const SHEETS_SERVICOS_API_KEY = 'AIzaSyByDD83eeY1emQoGKdmuM5iWGfqf5b_rBs';
     // v11.40.34 — faixa contínua incluindo a linha de cabeçalho e sem limite fixo de linhas.
     const SHEETS_SERVICOS_API_URL =
-        `https://sheets.googleapis.com/v4/spreadsheets/${SHEETS_SERVICOS_SPREADSHEET_ID}/values/${encodeURIComponent("'Dados'!C7:O")}`
+        `https://sheets.googleapis.com/v4/spreadsheets/${SHEETS_SERVICOS_SPREADSHEET_ID}/values/${encodeURIComponent("'Dados'!B4:N")}`
         + `?majorDimension=ROWS&key=${SHEETS_SERVICOS_API_KEY}`;
     const SHEETS_CADASTRO_SERVICOS_API_URL =
         `https://sheets.googleapis.com/v4/spreadsheets/${SHEETS_SERVICOS_SPREADSHEET_ID}/values:batchGet`
@@ -820,9 +820,9 @@ function logDebug(...args) {
 
     // ==========================================================================
     // MÓDULO GOOGLE SHEETS — MERCADORIA (ÁGUA, CORREIOS, ENERGIA, MERCADORIA E TELEFONIA)
-    // Planilha: 1 - Água, Correios, Energia, Mercadoria e Telefonia 2026 | Aba: Dados
-    // Cabeçalho linha 7. Layout atual: CNPJ=H, Nº Nota Fiscal/Fatura=M, Data Emissão NF=O.
-    // Badge: Responsável Análise=I, Conferência=J, Nº NP/RP=C, PROAD do Ateste=L.
+    // Planilha: 1 - Água, Correios, Energia, Mercadoria e Telefonia 2027 | Aba: Dados
+
+
     // A API busca somente as colunas necessárias ao cruzamento e ao badge.
     // Critério de identificação da linha no SIGEO: mesmo universo de registroEServico —
     // quem decide é a PLANILHA: a nota que estiver na planilha de mercadoria ganha este
@@ -830,11 +830,11 @@ function logDebug(...args) {
     // porque cada nota só existe em uma das duas planilhas.
     // ==========================================================================
 
-    const SHEETS_MERCADORIA_SPREADSHEET_ID = '1HNTBIlMObUWR9wIi7lzGvIbOkcVbCJcnoneg-_Z5fP0';
+    const SHEETS_MERCADORIA_SPREADSHEET_ID = '1nIuZX3Dxf_OBAF_XGztiX0bs04dg6r9zbMJlSGlkZqM';
     const SHEETS_MERCADORIA_API_KEY = 'AIzaSyANzDQDubMazEPPPswPPYRjppYTOzjV_II';
     // v11.40.34 — faixa contínua incluindo a linha de cabeçalho e sem limite fixo de linhas.
     const SHEETS_MERCADORIA_API_URL =
-        `https://sheets.googleapis.com/v4/spreadsheets/${SHEETS_MERCADORIA_SPREADSHEET_ID}/values/${encodeURIComponent("'Dados'!C7:O")}`
+        `https://sheets.googleapis.com/v4/spreadsheets/${SHEETS_MERCADORIA_SPREADSHEET_ID}/values/${encodeURIComponent("'Dados'!B4:M")}`
         + `?majorDimension=ROWS&key=${SHEETS_MERCADORIA_API_KEY}`;
     const SHEETS_CADASTRO_MERCADORIA_API_URL =
         `https://sheets.googleapis.com/v4/spreadsheets/${SHEETS_MERCADORIA_SPREADSHEET_ID}/values:batchGet`
@@ -866,15 +866,27 @@ function logDebug(...args) {
         return _montarDadosSheetsPorCabecalho(data);
     }
 
+    const SHEETS_IPTU_API_URL = SHEETS_MERCADORIA_API_URL.replace(SHEETS_MERCADORIA_SPREADSHEET_ID,'1jf7qFADYDJwopk9L9linnHQ8zgyHtLuEn8ESSoJLCdc');
+    // IPTU só participa da consulta de registros. Nunca seleciona destino de colagem.
     async function baixarPlanilhaMercadoriaDaAPI({ silencioso = false, signal = null } = {}) {
-        if (!silencioso) logDebug('[SIGEO×Sheets-Merc] Carregando planilha de mercadoria via API...');
-        const opts = { method: 'GET', headers: { 'Accept': 'application/json' } };
-        if (signal) opts.signal = signal;
-        const res = await fetch(SHEETS_MERCADORIA_API_URL, opts);
-        if (!res.ok) throw new Error(`[SIGEO×Sheets-Merc] HTTP ${res.status} ao buscar planilha de mercadoria`);
-        const data = await res.json();
-        return montarDadosMercadoriaAPartirDaAPI(data);
+        const obter = async (url, origem) => {
+            const r = await fetch(url,{headers:{Accept:'application/json'},signal});
+            if (!r.ok) throw Error(origem + ' HTTP ' + r.status);
+            return montarDadosMercadoriaAPartirDaAPI(await r.json()).map(row=>({...row,origemSLDC:origem}));
+        };
+        const ambas = await Promise.allSettled([obter(SHEETS_MERCADORIA_API_URL,'Mercadoria'),obter(SHEETS_IPTU_API_URL,'IPTU')]);
+        for (const r of ambas) if (r.status==='rejected') console.warn('[SLDC] Consulta indisponível',r.reason.message);
+        if(ambas.every(r=>r.status==='rejected')) throw Error('Consultas de Água e IPTU indisponíveis');
+        return ambas.flatMap(r=>r.status==='fulfilled'? r.value:[]);
     }
+
+
+
+
+
+
+
+
 
     function carregarPlanilhaMercadoria() {
         return new Promise((resolve) => {
@@ -914,16 +926,16 @@ function logDebug(...args) {
             const correspondencias = indice.get(`${c.cnpj}|${c.numeroNF}|${c.dataEmissao}`) || [];
 
             if (correspondencias.length > 1) {
-                _sheetsCacheMercadoria[c.chaveCache] = { duplicado: true, responsavelAnalise: correspondencias.map(l => l.respAnalise).filter(Boolean).join(', ') };
+                _sheetsCacheMercadoria[c.chaveCache] = { duplicado: true, origemSLDC: [...new Set(correspondencias.map(x=>x.origemSLDC))].join(" / "), responsavelAnalise: correspondencias.map(l => l.respAnalise).filter(Boolean).join(', ') };
             } else if (correspondencias.length === 1) {
                 const linha = correspondencias[0];
                 const npRaw = linha.numeroNP || '';
-                const npMatch = npRaw.match(/(NP|RP)(\d+)/i);
+                const npMatch = npRaw.match(/(NP|RP|RB)(\d+)/i);
                 const npAbrev = npMatch ? `${npMatch[1].toUpperCase()}${parseInt(npMatch[2], 10)}` : null;
                 const temTextoDiverso = npRaw && !npMatch && !npRaw.match(/^DH/i);
 
                 _sheetsCacheMercadoria[c.chaveCache] = {
-                    responsavelAnalise:              linha.respAnalise || null,
+                    origemSLDC: linha.origemSLDC, responsavelAnalise:              linha.respAnalise || null,
                     responsavelConferencia:          linha.respConferencia || null,
                     responsavelAnaliseResumido:      (linha.respAnalise || '').split(' ')[0] || null,
                     responsavelConferenciaResumido:  (linha.respConferencia || '').split(' ')[0] || null,
@@ -951,7 +963,7 @@ function logDebug(...args) {
             badge.remove();
             return;
         } else if (responsaveis.duplicado) {
-            badge.title = `Atenção: esta nota de mercadoria está registrada em duplicidade na planilha!\nResponsáveis encontrados: ${responsaveis.responsavelAnalise || '?'}`;
+            badge.title = `Atenção: há mais de um registro para esta chave!\nResponsáveis encontrados: ${responsaveis.responsavelAnalise || '?'}`;
             badge.style.cssText += `
                 display: inline-flex; align-items: center; gap: 4px;
                 margin-left: 6px; padding: 2px 8px;
@@ -1013,6 +1025,7 @@ function logDebug(...args) {
             }
         }
 
+    if(responsaveis?.origemSLDC?.includes('IPTU')) badge.prepend(responsaveis.origemSLDC+' · ');
         celulaRazaoSocial.appendChild(badge);
     }
 
@@ -1021,16 +1034,16 @@ function logDebug(...args) {
 
     // ==========================================================================
     // MÓDULO GOOGLE SHEETS — UNIMED
-    // Planilha: 6 - Liquidação Unimed 2026 | Aba: "2- Dados Liquidação"
-    // Colunas B:V (linha 8 = cabeçalho, dados a partir da 10)
-    // Cruzamento: Nº CNPJ (col K=9), Nº Documento (col M=11), Data Emissão (col O=13)
+    // Planilha: 6 - Liquidação Unimed 2027 | Aba: "2- Dados Liquidação"
+
+
     // Badge: Resp. Análise (col C=1), Resp. Conferência (col D=2), Nº NP (col G=5),
     //        PROAD Solicitação de Providência (col I=7)
     // Só recebe badge a linha cujo fornecedor é a Unimed (raiz de CNPJ 16513178),
     // então não há conflito com o badge de serviços.
     // ==========================================================================
 
-    const SHEETS_UNIMED_API_URL = 'https://sheets.googleapis.com/v4/spreadsheets/1vEUpestYXuERylif6cJfDVcmaONSdjXL1Rc3hbxO7dM/values/2-%20Dados%20Liquida%C3%A7%C3%A3o!B10:V2000?key=AIzaSyA674qMdVJGBqtlQCxO4N0pmT86_IMEqCc';
+    const SHEETS_UNIMED_API_URL = 'https://sheets.googleapis.com/v4/spreadsheets/1hertPEpmqNs3mEFYF2fbHYofmEUx7LujjBGEv3l1EUM/values/2-%20Dados%20Liquida%C3%A7%C3%A3o!B9:O?key=AIzaSyA674qMdVJGBqtlQCxO4N0pmT86_IMEqCc';
 
     const _sheetsCacheUnimed = {};
     let _dadosPlanilhaUnimed = null;
@@ -1208,26 +1221,26 @@ function logDebug(...args) {
 
     // ==========================================================================
     // MÓDULO GOOGLE SHEETS — AUTÔNOMOS (RPA)
-    // Planilha: 5 - Liquidação Instrutoria_autônomo 2026 | Aba: 1- Dados Liquidação
+    // Planilha: 5 - Liquidação Instrutoria_autônomo 2027 | Aba: 1- Dados Liquidação
     // Cabeçalho efetivo na linha 9; dados a partir da 10.
     // Layout atual conferido: CPF=F, Nº RPA=N, Data Emissão Documento Fiscal=P.
     // A API busca somente Responsáveis/RP/PROAD/CPF/RPA/Data nas colunas atuais.
     // Critério de identificação da linha no SIGEO: registro.tipo === 'RPA'.
     // ==========================================================================
 
-    const SHEETS_AUTONOMOS_SPREADSHEET_ID = '1dnSFuBc-OXvkVtWwv_jIYwawmrD7aWP_PN11TL_voEE';
+    const SHEETS_AUTONOMOS_SPREADSHEET_ID = '108iMWdgVMHhCZP7BEkcI_UtmFDN885H5vUoWSaTYiTI';
     const SHEETS_AUTONOMOS_API_KEY = 'AIzaSyBexhgT8nNc6OUIXDTyUJDZBvQQGoLYnbk';
     // API enxuta: somente C/D/G/I/L/N/P. Centro de custos NÃO vem do Sheets:
     // continua sendo calculado pelo robô a partir dos atestes do SIGEO.
     const SHEETS_AUTONOMOS_API_URL =
         `https://sheets.googleapis.com/v4/spreadsheets/${SHEETS_AUTONOMOS_SPREADSHEET_ID}/values:batchGet`
-        + `?ranges=${encodeURIComponent("'1- Dados Liquidação'!C10:C4000")}`
-        + `&ranges=${encodeURIComponent("'1- Dados Liquidação'!D10:D4000")}`
-        + `&ranges=${encodeURIComponent("'1- Dados Liquidação'!G10:G4000")}`
-        + `&ranges=${encodeURIComponent("'1- Dados Liquidação'!I10:I4000")}`
-        + `&ranges=${encodeURIComponent("'1- Dados Liquidação'!L10:L4000")}`
-        + `&ranges=${encodeURIComponent("'1- Dados Liquidação'!N10:N4000")}`
-        + `&ranges=${encodeURIComponent("'1- Dados Liquidação'!P10:P4000")}`
+        + `?ranges=${encodeURIComponent("'1- Dados Liquidação'!C10:C")}`
+        + `&ranges=${encodeURIComponent("'1- Dados Liquidação'!D10:D")}`
+        + `&ranges=${encodeURIComponent("'1- Dados Liquidação'!G10:G")}`
+        + `&ranges=${encodeURIComponent("'1- Dados Liquidação'!I10:I")}`
+        + `&ranges=${encodeURIComponent("'1- Dados Liquidação'!L10:L")}`
+        + `&ranges=${encodeURIComponent("'1- Dados Liquidação'!N10:N")}`
+        + `&ranges=${encodeURIComponent("'1- Dados Liquidação'!P10:P")}`
         + `&majorDimension=ROWS&key=${SHEETS_AUTONOMOS_API_KEY}`;
 
     const _sheetsCacheAutonomosResp = {};
@@ -1915,7 +1928,7 @@ function logDebug(...args) {
 
     async function carregarIndiceCadastroProadGeral(tipo) {
         const cfg = _cadastrosProadGerais[tipo];
-        if (!cfg) return [];
+        if (!cfg?.url) return [];
         if (cfg.indice) return cfg.indice;
         if (cfg.promessa) return cfg.promessa;
 
@@ -9150,7 +9163,32 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
      * Mantém a mesma regra do XML: Retenções Federais = IRRF + contribuições sociais
      * retidas (PIS + COFINS + CSLL), somando campo a campo.
      */
+    // DANFSe v2.0: ler a linha inteira de valores, sem emprestar a coluna vizinha.
+    function lerDanfseV2(linhas) {
+        const linhasTexto = (linhas || []).map(l=>String(l.texto||'').replace(/\s+/g,' ').trim());
+        if(!linhasTexto.some(t=>/DANFSe\s*v?2\.0\b/i.test(t))) return null;
+        const abaixo = re => {
+            const idx=linhasTexto.findIndex(t=>re.test(t));
+            return idx<0?'':linhasTexto[idx+1]||'';
+        };
+        const campos = str => (str.match(/R\$\s*[\d.]+,\d{2}|(?:^|\s)[–—-](?=\s|$)/g)||[]).map(t=>numeroDeTexto(t));
+        const fed=campos(abaixo(/\bIRRF\b.*Previdenci.ria.*Contribui..es Sociais/i));
+        const linhaISS=abaixo(/BC ISSQN.*Reten..o do ISSQN.*ISSQN Apurado/i);
+        const mun=campos(linhaISS);
+        const totais=campos(abaixo(/Total das Reten..es.*VALOR L.QUIDO.*IBS/i));
+        const trib=campos(abaixo(/Valor Total Apurado\s*-\s*IBS.*Valor Total Apurado\s*-\s*CBS/i));
+        const [irrf,inss,contribuicoesSociais]=fed.length===3?fed:[null,null,null];
+        const federais=irrf===null&&contribuicoesSociais===null?null:arredondar2((irrf||0)+(contribuicoesSociais||0));
+        const [baseISSQN,issqnApurado]=mun.length===2?mun:[null,null];
+        const issqnRetido=/n.o retido/i.test(linhaISS)?0:/retido pelo (tomador|intermedi.rio)/i.test(linhaISS)?issqnApurado:null;
+        const revisarV2=fed.length!==3||issqnRetido===null||totais[0]==null||
+            Math.round(totais[0]*100)!==Math.round(((federais||0)+(inss||0)+issqnRetido)*100);
+        return {origem:'pdf',modelo:'DANFSe v2.0',irrf,inss,contribuicoesSociais,federais,baseISSQN,issqnRetido,issqnApurado,
+            ibs:trib.length===2?trib[0]:null,cbs:trib.length===2?trib[1]:null,revisarV2};
+    }
+
     function extrairRetencoesPDF(linhas) {
+        const v2 = lerDanfseV2(linhas); if(v2) return v2;
         if (!Array.isArray(linhas) || !linhas.length) return null;
 
         const v = regex => valorNoRotuloOuAbaixo(linhas, regex);
@@ -9236,6 +9274,36 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
     }
 
     // ========== PARSEAR NOTA FISCAL DO TEXTO DO PDF ==========
+    function completarDanfseNacionalPDF(dados) {
+        const linhas=dados.linhas;
+        const abaixo = re => {
+            const i=linhas.findIndex(l=>re.test(l.texto));
+            return i<0?'':linhas[i+1]?.texto || '';
+        };
+        const doc = re => (abaixo(re).match(/^\s*(\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}|\d{3}\.?\d{3}\.?\d{3}-?\d{2})\b/)?.[1]||'').replace(/\D/g,'');
+        const prest=doc(/PRESTADOR\s*\/\s*FORNECEDOR.*CNPJ/i);
+        const toma=doc(/TOMADOR\s*\/\s*ADQUIRENTE.*CNPJ/i);
+        dados.cnpj=prest;
+        dados.tomadorCnpj=toma || null;
+        dados.destinatarioCnpj=linhas.some(l=>/DESTINAT.RIO . O PR.PRIO TOMADOR/i.test(l.texto))?toma:doc(/DESTINAT.RIO.*CNPJ/i);
+        const cab=abaixo(/N.MERO DA NFS-e.*COMPET.NCIA.*EMISS.O/i).match(/^(\d+)\s+(\d{2}\/\d{2}\/\d{4})\s+(\d{2})\/(\d{2})\/(\d{4})/);
+        if(cab){
+            dados.numero=dados.totais.numero=cab[1];
+            dados.competencia=cab[2];
+            dados.totais.dataEmissao=cab[3]+'/'+cab[4]+'/'+cab[5];
+            dados.dataEmissao=cab[5]+'-'+cab[4]+'-'+cab[3]+'T00:00:00';
+        }
+        const iss=abaixo(/BC ISSQN.*ISSQN Apurado/i);
+        const pct=iss.match(/(\d+(?:,\d+)?)\s*%/);
+        dados.aliquotaISS=pct?numeroDeTexto(pct[1])/100:null;
+        const local=abaixo(/SERVI.O PRESTADO.*Local da Presta..o/i).match(/\d\.\d{4}\.\d{2}\.\d{2}\s+(.+?)\s*\/\s*[A-Z]{2}\b/);
+        if(local) dados.localPrestaçãoServiço=local[1].trim();
+        const bruto=abaixo(/VALOR DA OPERA..O\s*\/\s*SERVI.O/i).match(/^R\$\s*([\d.]+,\d{2})/);
+        if(bruto) dados.valorServicos=String(dados.totais.valorBruto=numeroDeTexto(bruto[1]));
+        const total=abaixo(/Total das Reten..es.*VALOR L.QUIDO/i).match(/R\$\s*([\d.]+,\d{2})\s+R\$\s*([\d.]+,\d{2})/);
+        if(total) dados.totais.valorAPagar=numeroDeTexto(total[2]);
+    }
+
     function parsearNotaFiscalPDF(texto, linhas) {
         const dados = {
             numero: '',
@@ -9391,6 +9459,7 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
         dados.linhas = Array.isArray(linhas) ? linhas : [];
         dados.retencoes = extrairRetencoesPDF(dados.linhas);
         dados.totais = extrairTotaisPDF(dados.linhas, texto);
+        if (dados.retencoes?.modelo==='DANFSe v2.0') completarDanfseNacionalPDF(dados);
 
         // PDF digitalizado (imagem): o PDF.js não devolve texto nenhum. Sem esse
         // aviso o robô emitia linha em branco silenciosamente — que foi o que
@@ -10233,7 +10302,7 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
                         const nfChave = String(documento?.numero || documento?.xml?.numero || '').trim();
                         const dataChave = normalizarDataLocal(Formatacao.formatarDataBrasileira(documento?.dataEmissao || documento?.xml?.dataEmissao || ''));
                         const chave = `${cnpjChave}|${nfChave}|${dataChave}`;
-                        const emMercadoria = (_indicePlanilhaMercadoria?.get(chave) || []).length > 0;
+                        const emMercadoria = (_indicePlanilhaMercadoria?.get(chave) || []).some(r=>r.origemSLDC!=='IPTU');
                         const emServicos = (_indicePlanilhaServicos?.get(chave) || []).length > 0;
                         if (emMercadoria && !emServicos) documento.destinoPlanilha = 'mercadoria';
                         else if (emServicos && !emMercadoria) documento.destinoPlanilha = 'servicos';
@@ -10403,7 +10472,7 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
         if (!chave) return null;
         const k = `${chave.cnpj}|${chave.numeroNF}|${chave.dataEmissao}`;
         const emServicos = (_indicePlanilhaServicos?.get(k) || []).length > 0;
-        const emMercadoria = (_indicePlanilhaMercadoria?.get(k) || []).length > 0;
+        const emMercadoria = (_indicePlanilhaMercadoria?.get(k) || []).some(r=>r.origemSLDC!=='IPTU');
         if (emServicos && !emMercadoria) return 'servicos';
         if (emMercadoria && !emServicos) return 'mercadoria';
         return null;
@@ -11482,7 +11551,7 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
             "Municipio de Incidência ISSQN", "Alíquota ISSQN", "Data de Ateste", "% Centro de custos",
             "Custo 1 - Valor 1ª instância", "Custo 1 - Valor 2ª instância"
         ],
-        // servicos: I:AE (23 campos), conforme cabeçalho.
+        // servicos: H:AD (23 campos), conforme cabeçalho.
         servicos: [
             "Responsável pela Análise", "Responsável pela Conferência", "Proad Principal", "PROAD do Ateste",
             "Nº Nota Fiscal / Fatura", "Valor Bruto DF", "Data Emissão DF", "Data Liquidação",
@@ -11491,7 +11560,7 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
             "Banco", "Agência", "C/CORRENTE", "Instância C. Custo 1",
             "% C. Custo 1", "Valor C. Custo 1 - PCO 1", "Valor C. Custo 2"
         ],
-        // manutencao: I:AI (27 campos), conforme cabeçalho.
+        // manutencao: G:AG (27 campos), conforme cabeçalho.
         manutencao: [
             "Responsável pela Análise", "Responsável pela Conferência", "Proad Principal", "PROAD do Ateste",
             "Nº Nota Fiscal", "Valor Bruto NF", "Data Emissão NF", "Data Liquidação",
@@ -11501,7 +11570,7 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
             "Agência", "Conta", "Localidade da Prestação", "Instância C. Custo 1",
             "% C. Custo 1", "Valor C. Custo 1 - PCO 1", "Valor C. Custo 2"
         ],
-        // mercadoria: I:AE (23 campos), conforme cabeçalho.
+        // mercadoria: G:AC (23 campos), conforme cabeçalho.
         mercadoria: [
             "Responsável pela Análise", "Responsável pela Conferência", "Proad Principal", "PROAD do Ateste",
             "Nº Nota Fiscal / Fatura", "Valor Bruto DF", "Data Emissão NF", "Data Liquidação",
@@ -11575,7 +11644,7 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
                 ...fiscal.slice(0, 4), ...fiscal.slice(7)
             ];
         } else if (modulo === 'servicos' || modulo === 'mercadoria' || modulo === 'manutencao') {
-            // I:AE (Serviços/Mercadoria) ou I:AI (Manutenção).
+            // H:AD (Serviços), G:AC (Mercadoria) ou G:AG (Manutenção).
             // Fonte fiscal preservada: PROAD principal, tomador, NF, valor,
             // emissão, ateste e demais campos. CNPJ fica fora da colagem.
             const fiscal = modulo === 'manutencao'
@@ -11864,6 +11933,21 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
 
         const divergencias = [];
         const camposDivergentes = [];
+        if (xml?.retencoes?.modelo==='NFS-e nacional' && doc?.pdf?.retencoes?.modelo==='DANFSe v2.0') {
+            const pdfRet=doc.pdf.retencoes;
+            for (const [k,rotulo] of Object.entries({inss:'INSS',federais:'Retenções federais',issqnRetido:'ISSQN retido',ibs:'IBS',cbs:'CBS'})){
+                const x=xml.retencoes[k], y=pdfRet[k];
+                if ((x!=null&&y!=null || (!pdfRet.revisarV2 && ['federais','issqnRetido','inss'].includes(k))) &&
+                    Math.round((x||0)*100)!==Math.round((y||0)*100)){
+                    divergencias.push(rotulo+': conferir valores diferentes entre o XML e o DANFSe.');
+                    camposDivergentes.push('valor');
+                }
+            }
+        }
+        if (xml?.retencoes?.avisosNacionais?.length) {
+            divergencias.push(...xml.retencoes.avisosNacionais);
+            camposDivergentes.push('valor');
+        }
         let avisoValor = fatorEscalaXml !== 1
             ? `XML monetário recebido em escala x100; escala corrigida porque SIGEO e total dos atestes confirmam ${Formatacao.formatarValorBrasileiro(valorSigeo)}.`
             : '';
@@ -12144,6 +12228,11 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
         // Retenções: sem XML nada é preenchido, mas se a nota mostra retenção o
         // usuário precisa saber que existe algo a lançar à mão.
         const ret = pdf.retencoes;
+        if(ret?.modelo==='DANFSe v2.0'){
+            if(ret.ibs!=null) resultado.avisosRetencao.push('IBS apurado (informativo): '+fmt(ret.ibs));
+            if(ret.cbs!=null) resultado.avisosRetencao.push('CBS apurada (informativo): '+fmt(ret.cbs));
+        }
+        if (ret?.revisarV2) resultado.divergencias.push("DANFSe v2.0: conferir retenções no PDF.");
         if (ret) {
             if (ret.federais !== null && ret.federais !== undefined && ret.federais > 0) {
                 resultado.avisosRetencao.push(`Retenções federais na nota: ${fmt(ret.federais)}`);
@@ -12194,6 +12283,11 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
         if ((ret?.irrf !== null && ret?.irrf !== undefined) ||
             (ret?.contribuicoesSociais !== null && ret?.contribuicoesSociais !== undefined)) {
             partes.push(`IRRF: ${formatarValorOuVazio(ret.irrf) || '0,00'} + Contribuições sociais retidas: ${formatarValorOuVazio(ret.contribuicoesSociais) || '0,00'}`);
+        }
+        if(ret?.modelo==='NFS-e nacional') {
+            if(ret.ibs!=null) partes.push('IBS: '+formatarValorOuVazio(ret.ibs));
+            if(ret.cbs!=null) partes.push('CBS: '+formatarValorOuVazio(ret.cbs));
+            partes.push(...(ret.avisosNacionais||[]));
         }
         if (ret?.modelo === 'NFCom') {
             partes.push('NFCom (modelo 62): soma das retenções de todos os itens da fatura.');
@@ -13518,12 +13612,53 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
     })();
 
     // ========== PROCESSAR XML BLOB ==========
+    function blocoNacional(doc) {
+        const blocos = Array.from(doc.getElementsByTagNameNS('*','infNFSe'))
+            .filter(el=>el.parentNode?.localName==='NFSe' && (el.namespaceURI?.includes('sped.fazenda.gov.br/nfse') ||
+                Array.from(el.children).some(c=>c.localName==='DPS')));
+        if (blocos.length>1) throw Error('Mais de uma NFS-e no XML. Conferir individualmente.');
+        return blocos[0] || null;
+    }
+    function campoNacional(no,caminho) {
+        for(const nome of caminho.split('/')){
+            const filhos=Array.from(no?.children||[]).filter(c=>c.localName===nome);
+            if(filhos.length!==1)return '';
+            no=filhos[0];
+        }
+        return no?.textContent?.trim() || '';
+    }
+    function completarNacionalXML(dados,inf) {
+        const ler = path=>campoNacional(inf,path);
+        const dps = path=>ler('DPS/infDPS/'+path);
+        dados.numero=ler('nNFSe')||dados.numero;
+        dados.dataEmissao=dps('dhEmi')||ler('dhProc')||dados.dataEmissao;
+        dados.competencia=dps('dCompet');
+        dados.cnpj=ler('emit/CNPJ')||ler('emit/CPF')||dps('prest/CNPJ')||dps('prest/CPF');
+        dados.razaoSocial=ler('emit/xNome')||dps('prest/xNome');
+        dados.tomadorCnpj=dps('toma/CNPJ')||dps('toma/CPF')||null;
+        dados.tomadorNome=dps('toma/xNome')||null;
+        dados.destinatarioCnpj=dps('IBSCBS/dest/CNPJ')||dps('IBSCBS/dest/CPF')||null;
+        const bruto=dps('valores/vServPrest/vServ');
+        if(bruto)dados.valorServicos=bruto;
+        const v=dados.servico.valores;
+        v.valorServicos=dados.valorServicos;
+        v.valorLiquidoNfse=ler('valores/vLiq');
+        v.valorIss=ler('valores/vISSQN');
+        v.baseCalculo=ler('valores/vBC');
+        v.aliquota=ler('valores/pAliqAplic')||v.aliquota;
+        dados.codigoTributacaoNacional=dps('serv/cServ/cTribNac');
+        dados.municipioIncidencia=ler('xLocIncid');
+    }
     async function processarXMLBlob(blob) {
         try {
             const xmlText = await blob.text();
             const parser = new DOMParser();
             const xmlDoc = parser.parseFromString(xmlText, 'text/xml');
-
+            if(xmlDoc.getElementsByTagName('parsererror').length) return null;
+            if(xmlDoc.documentElement?.getAttribute('format')?.startsWith('documentize-xml/')) {
+                console.warn('[SLDC] XML de conversão do PDF. Usar conferência do PDF.');
+                return null;
+            }
             const dadosXML = {
                 numero: extrairValorXML(xmlDoc, ['Numero', 'numero', 'nNF', 'NumeroNF', 'NumeroNFe', 'nNFSe']),
                 dataEmissao: extrairValorXML(xmlDoc, ['DataEmissao', 'dataEmissao', 'DataEmissaoNFe', 'dhEmi', 'dEmi', 'dhProc']),
@@ -13653,6 +13788,8 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
                 xmlCompleto: xmlText,
             };
 
+            const nacional=blocoNacional(xmlDoc);
+            if(nacional) completarNacionalXML(dadosXML,nacional);
             // Normaliza a data para ISO — o padrão Ipatinga entrega "11-08-2026" (dd-mm-aaaa).
             dadosXML.dataEmissao = normalizarDataXML(dadosXML.dataEmissao);
 
@@ -13929,7 +14066,20 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
      *  - ABRASF / Ipatinga: ValorInss, ValorIr, ValorPis, ValorCofins, ValorCsll,
      *    ValorIssRetido ou ValorISS + ISSRetido.
      */
+    function resumoNacional(inf,ret) {
+        const valor=path=>numeroDeTexto(campoNacional(inf,path));
+        const ibs=valor('IBSCBS/totCIBS/gIBS/vIBS') ?? valor('IBSCBS/totCIBS/vIBS');
+        const cbs=valor('IBSCBS/totCIBS/gCBS/vCBS') ?? valor('IBSCBS/totCIBS/vCBS');
+        const total=valor('valores/vTotalRet') ?? valor('valores/vTotRet');
+        const tipo=campoNacional(inf,'DPS/infDPS/valores/trib/tribFed/piscofins/tpRetPisCofins');
+        const soma=(ret.federais||0)+(ret.inss||0)+(ret.issqnRetido||0);
+        const avisos=[];
+        if(tipo==='3' && !(ret.contribuicoesSociais>0)) avisos.push('Conferir contribuições retidas. Valor agregado ausente ou zerado.');
+        if(total!==null && Math.round(total*100)!==Math.round(soma*100)) avisos.push('O total retido diverge das retenções lidas no XML.');
+        return {ibs,cbs,totalRetido:total,avisosNacionais:avisos};
+    }
     function extrairRetencoesXML(xmlDoc) {
+        const nacional=blocoNacional(xmlDoc);
         const ehNFCom = _ehNFCom(xmlDoc);
 
         const num = (...nomes) => {
@@ -13955,10 +14105,10 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
         let pis    = num('vRetPis', 'ValorPis');
         let cofins = num('vRetCofins', 'ValorCofins');
 
-        // Só recorre ao bloco <piscofins> quando NENHUMA tag de retenção veio
+        // Somente nos formatos legados, recorre ao bloco <piscofins> quando NENHUMA tag de retenção veio
         // preenchida — vários emitentes lançam PIS+COFINS+CSLL agregados em
         // vRetCSLL, e somar vPis/vCofins nesse caso duplicaria o valor.
-        if (csll === null && pis === null && cofins === null && txt('tpRetPisCofins') === '3') {
+        if (!nacional && csll === null && pis === null && cofins === null && txt('tpRetPisCofins') === '3') {
             pis = num('vPis');
             cofins = num('vCofins');
         }
@@ -14012,6 +14162,8 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
             }
         }
 
+        // No padrão nacional, vPis/vCofins representam apuração própria.
+        if (nacional && csll > 0) { pis = null; cofins = null; }
         const partesSociais = [csll, pis, cofins].filter(v => v !== null);
         const contribuicoesSociais = partesSociais.length
             ? arredondar2(partesSociais.reduce((a, b) => a + b, 0))
@@ -14054,8 +14206,9 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
         return {
             inss, irrf, contribuicoesSociais, federais,
             issqnApurado, issqnRetido, baseISSQN,
+            ...(nacional ? resumoNacional(nacional, {federais, inss, issqnRetido, contribuicoesSociais}) : {}),
             origem: 'xml',
-            modelo: ehNFCom ? 'NFCom' : ''
+            modelo: nacional ? 'NFS-e nacional' : ehNFCom ? 'NFCom' : ''
         };
     }
 
