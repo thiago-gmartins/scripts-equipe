@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         SIGEO - Gerador de CI
 // @namespace    sigeo-trt3
-// @version      0.6.0
+// @version      0.6.1
 // @description  Gera a Comunicação Interna da SELD em Word (.docx) já no padrão, reconhecendo o tipo do PROAD e sugerindo os campos a partir dos documentos (decisão, despacho, demonstrativo). Modelos: multa de terceirização (SLDST), multa de fornecimento/custeio (SLDC) e apuração retroativa de repactuação/revisão (SRCT), que lê também o PROAD da repactuação. Também busca esses documentos para o robô Dif Repac.
-// @match        https://proad.trt3.jus.br/proad/pages/fichadoprocesso.xhtml*
+// @match        https://proad.trt3.jus.br/*
 // @match        https://thiago-gmartins.github.io/scripts-equipe/SLDST/dif-repac/*
 // @match        https://thiago-gmartins.github.io/scripts-equipe/SLDST/planilha-custos/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js
@@ -24,14 +24,12 @@
     const NO_PROAD = location.hostname === 'proad.trt3.jus.br', ORIGEM_PROAD = 'https://proad.trt3.jus.br';
     (function verificarAtualizacao() {
       const url = GM_info.script.downloadURL;
-      if (!url || !NO_PROAD) return;
-      GM_xmlhttpRequest({
-        method: 'GET',
-        url: url + '?t=' + Date.now(),
-        onload: (r) => {
-          const m = r.responseText.match(/@version\s+([\d.]+)/);
-          if (!m) return;
-          const nova = m[1], atual = GM_info.script.version;
+      if (!url || !NO_PROAD || window.top !== window.self) return;
+      // roda em todas as telas do PROAD: consulta o GitHub no máximo a cada 30 minutos e guarda a última versão vista
+      const CHAVE = 'ci_versao_github', agora = Date.now();
+      let salvo = null; try { salvo = JSON.parse(GM_getValue(CHAVE, 'null')); } catch (_) { salvo = null; }
+      const avisar = (nova) => {
+          const atual = GM_info.script.version;
           const maior = (a, b) => {
             const x = a.split('.').map(Number), y = b.split('.').map(Number);
             for (let i = 0; i < Math.max(x.length, y.length); i++) {
@@ -44,7 +42,17 @@
           faixa.innerHTML = `<b>${GM_info.script.name}</b>: nova versão ${nova} disponível (você está na ${atual}). <u>Clique aqui para atualizar.</u>`;
           faixa.style.cssText = 'position:fixed;top:0;left:0;right:0;background:#d97706;color:#fff;padding:8px 12px;font:14px sans-serif;z-index:999999;cursor:pointer;text-align:center';
           faixa.onclick = () => window.open(url, '_blank');
-          document.body.appendChild(faixa);
+          const por = () => document.body.appendChild(faixa);
+          document.body ? por() : addEventListener("DOMContentLoaded", por);
+      };
+      if (salvo && agora - salvo.em < 30 * 60 * 1000) { if (salvo.versao) avisar(salvo.versao); return; }
+      GM_xmlhttpRequest({
+        method: 'GET',
+        url: url + '?t=' + agora,
+        onload: (r) => {
+          const m = r.responseText.match(/@version\s+([\d.]+)/);
+          try { GM_setValue(CHAVE, JSON.stringify({ em: agora, versao: m ? m[1] : null })); } catch (_) { /* sem armazenamento */ }
+          if (m) avisar(m[1]);
         }
       });
     })();
@@ -2028,7 +2036,7 @@
         b.onclick = abrirFormulario;
         document.body.appendChild(b);
     }
-    if (NO_PROAD && window.top === window.self) (document.body ? botao() : addEventListener('DOMContentLoaded', botao));
+    if (NO_PROAD && window.top === window.self && /fichadoprocesso\.xhtml/i.test(location.pathname)) (document.body ? botao() : addEventListener('DOMContentLoaded', botao));
 
     // ---------- Ponte para o robô Dif Repac (página do GitHub) ----------
     // A página pede por postMessage; o script lê o PROAD com o login do navegador e devolve só o que a CI precisa.
