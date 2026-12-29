@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SIGEO - Dados de documentos fiscais
 // @namespace    http://tampermonkey.net/
-// @version      11.40.37
+// @version      11.40.38
 // @updateURL    https://raw.githubusercontent.com/thiago-gmartins/scripts-equipe/main/SLDC
 // @downloadURL  https://raw.githubusercontent.com/thiago-gmartins/scripts-equipe/main/SLDC
 // @description  SLDC 2027 • Consultas às planilhas, DANFSe v2.0 e XML nacional da NFS-e.
@@ -9832,7 +9832,7 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
     }
 
 
-    async function capturarXMLNotaFiscal(idNotaFiscalServico, tokenBearer) {
+    async function capturarXMLNotaFiscal(idNotaFiscalServico, tokenBearer, destino) {
         const url = `https://api.sigeo.jt.jus.br/sidof-service/notasFiscaisServico/xml/${encodeURIComponent(idNotaFiscalServico)}/jt`;
 
         return new Promise((resolve) => {
@@ -9858,7 +9858,7 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
 
                         // res.response já é um Blob quando responseType = 'blob'[web:183][web:191]
                         const blob = res.response;
-                        const dados = await processarXMLBlob(blob);
+                        const dados = await processarXMLBlob(blob, destino);
                         resolve(dados);
                     } catch (e) {
                         console.error('[SIGEO] Erro ao processar XML:', e);
@@ -9901,7 +9901,7 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
         const idNF = registroSelecionado?.notaFiscalServico?.id;
 
         if (idNF && !documento.xml) {
-            let dadosXML = await capturarXMLNotaFiscal(idNF, BEARER_TOKEN);
+            let dadosXML = await capturarXMLNotaFiscal(idNF, BEARER_TOKEN, documento);
             if (dadosXML) { documento.xml = dadosXML; documento.fontes.push('xml'); logDebug('[SIGEO Script] ✓ XML capturado via API', documento.xml); }
             else { console.warn('[SIGEO Script] XML não disponível para id=' + idNF); }
         }
@@ -9964,7 +9964,7 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
         const idNF_man = registroSelecionado?.notaFiscalServico?.id;
 
         if (idNF_man && !documento.xml) {
-            let dadosXML = await capturarXMLNotaFiscal(idNF_man, BEARER_TOKEN);
+            let dadosXML = await capturarXMLNotaFiscal(idNF_man, BEARER_TOKEN, documento);
             if (dadosXML) {
                 documento.xml = dadosXML;
                 documento.fontes.push('xml');
@@ -10142,11 +10142,7 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
                 }
                 documento.linha = linhasSelecionadas[i];
                 documento.uuid = crypto.randomUUID();
-                const CNPJ_TRT3 = '01298583000141';
-                documento.tomadorCnpj = documento?.xml?.tomadorCnpj || null;
-                documento.tomadorNome = documento?.xml?.tomadorNome || null;
-                documento.tomadorFonte = documento?.xml?.tomadorCnpj ? 'xml' : null;
-                documento.tomadorOk = documento.tomadorCnpj === CNPJ_TRT3;
+                validarTomadorFiscal(documento);
 
                                 documento.codigoMunicipioISS = documento?.xml?.codigoMunicipio;
                 documento.municipioISS = documento?.pdf?.municipio;
@@ -10310,15 +10306,7 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
                 }
 
                 // Validação do tomador
-                // XML é a fonte preferencial; sem XML, vale o que o PDF informar
-                // (notas municipais que chegam ao SIGEO apenas em PDF).
-                const CNPJ_TRT3_SVC = '01298583000141';
-                documento.tomadorCnpj = documento?.xml?.tomadorCnpj || documento?.pdf?.tomadorCnpj || null;
-                documento.tomadorNome = documento?.xml?.tomadorNome || documento?.pdf?.tomadorNome || null;
-                documento.tomadorFonte = documento?.xml?.tomadorCnpj
-                    ? 'xml'
-                    : (documento?.pdf?.tomadorCnpj ? 'pdf' : null);
-                documento.tomadorOk = documento.tomadorCnpj === CNPJ_TRT3_SVC;
+                validarTomadorFiscal(documento);
 
                 // Conta bancária: SEMPRE do cadastro da contratação
                 try {
@@ -10491,7 +10479,7 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
 
         // Tenta XML via endpoint NFS-e
         if (idNFServico && !documento.xml) {
-            const dadosXML = await capturarXMLNotaFiscal(idNFServico, BEARER_TOKEN);
+            const dadosXML = await capturarXMLNotaFiscal(idNFServico, BEARER_TOKEN, documento);
             if (dadosXML) { documento.xml = dadosXML; documento.fontes.push('xml'); }
         }
 
@@ -10548,11 +10536,7 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
                 documento.uuid = crypto.randomUUID();
 
                 // Validação do tomador
-                const CNPJ_TRT3_MAN = '01298583000141';
-                documento.tomadorCnpj = documento?.xml?.tomadorCnpj || null;
-                documento.tomadorNome = documento?.xml?.tomadorNome || null;
-                documento.tomadorFonte = documento?.xml?.tomadorCnpj ? 'xml' : null;
-                documento.tomadorOk = documento.tomadorCnpj === CNPJ_TRT3_MAN;
+                validarTomadorFiscal(documento);
 
                 documentosProcessados.push(documento);
 
@@ -11709,7 +11693,9 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
     function _tomadorCelula(doc) {
         const textoCopia = doc?.tomadorOk === true ? 'SIM' : 'NÃO';
         let html;
-        if (!doc?.tomadorCnpj) {
+        if (doc.tomadorConflito) {
+            html = `<span style="color:red" title="${escaparAtributo(doc.tomadorConflito)}">⚠️</span>`;
+        } else if (!doc?.tomadorCnpj) {
             html = doc?.tomadorOk
                 ? '<span style="color:green;font-size:1.3em;">✅</span>'
                 : '<span title="Tomador não identificado na NF" style="color:gray;font-size:1.3em;">❓</span>';
@@ -12071,10 +12057,11 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
             divergencias.push(`INSS: SIGEO ${retencaoSigeo === null ? '(vazio)' : Formatacao.formatarValorBrasileiro(retencaoSigeo)} × XML ${inssXml === null ? '(vazio)' : Formatacao.formatarValorBrasileiro(inssXml)}`);
         }
         if (doc?.tomadorCnpj && doc?.tomadorOk === false) {
-            divergencias.push(`Tomador: NF informa ${doc.tomadorCnpj}${doc.tomadorNome ? ` - ${doc.tomadorNome}` : ''}`);
+            divergencias.push(doc.tomadorConflito || `Tomador: NF informa ${doc.tomadorCnpj}${doc.tomadorNome ? ` - ${doc.tomadorNome}` : ''}`);
         }
 
         const avisos = [];
+        if (doc.avisoFonteTomador) avisos.push(doc.avisoFonteTomador);
         if (!doc?.tomadorCnpj) avisos.push('Tomador não identificado automaticamente na nota.');
         if (conferencia.semTexto) avisos.push('PDF sem camada de texto: conferência manual necessária.');
         if (conferencia.avisosRetencao.length) avisos.push(...conferencia.avisosRetencao);
@@ -12365,10 +12352,11 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
             divergencias.push(`INSS: SIGEO ${retencaoSigeo === null ? '(vazio)' : Formatacao.formatarValorBrasileiro(retencaoSigeo)} × XML ${inssXml === null ? '(vazio)' : Formatacao.formatarValorBrasileiro(inssXml)}`);
         }
         if (!ehMercadoria && doc?.tomadorCnpj && doc?.tomadorOk === false) {
-            divergencias.push(`Tomador: NF informa ${doc.tomadorCnpj}${doc.tomadorNome ? ` - ${doc.tomadorNome}` : ''}`);
+            divergencias.push(doc.tomadorConflito || `Tomador: NF informa ${doc.tomadorCnpj}${doc.tomadorNome ? ` - ${doc.tomadorNome}` : ''}`);
         }
 
         const avisos = [];
+        if (!ehMercadoria && doc.avisoFonteTomador) avisos.push(doc.avisoFonteTomador);
         if (!ehMercadoria && !doc?.tomadorCnpj) avisos.push('Tomador não identificado automaticamente na nota.');
         if (conferencia.semTexto) avisos.push('PDF sem camada de texto: conferência manual necessária.');
         if (conferencia.avisosRetencao.length) avisos.push(...conferencia.avisosRetencao);
@@ -13233,11 +13221,12 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
             registrarValidacaoSaude('Data de emissão', validacaoDataEmissao);
 
             if (doc.tomadorCnpj === null || !doc.tomadorCnpj) {
-                avisosSaude.push('Tomador não identificado automaticamente na nota.');
+                avisosSaude.push('Tomador não identificado no XML nem no PDF. Conferir manualmente.');
             } else if (!doc.tomadorOk) {
-                divergenciasSaude.push(`Tomador divergente: ${doc.tomadorCnpj}${doc.tomadorNome ? ` - ${doc.tomadorNome}` : ''}`);
+                divergenciasSaude.push(doc.tomadorConflito || `Tomador divergente: ${doc.tomadorCnpj}${doc.tomadorNome ? ` - ${doc.tomadorNome}` : ''}`);
             }
 
+            if (doc.avisoFonteTomador) avisosSaude.push(doc.avisoFonteTomador);
             if (!doc?.trd?.encontrado) {
                 avisosSaude.push(`TRD não localizado${doc?.trd?.motivo ? `: ${doc.trd.motivo}` : '.'}`);
             } else if (doc?.trd?.avisoNota || doc?.trd?.avisoCnpj || doc?.trd?.semTexto) {
@@ -13261,7 +13250,7 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
                     ? 'Nenhuma conta bancária ativa localizada no cadastro do fornecedor.'
                     : 'Uma única conta bancária ativa localizada no cadastro do fornecedor.';
 
-            const tomadorIcone = doc.tomadorCnpj === null
+            const tomadorIcone = doc.tomadorConflito ? `<span style="color:red" title="${escaparAtributo(doc.tomadorConflito)}">⚠️</span>` : doc.tomadorCnpj === null
                 ? '<span title="Tomador não identificado na NF" style="color:gray;">❓</span>'
                 : doc.tomadorOk
                     ? `<span title="Tomador OK: ${doc.tomadorNome || ''} (${doc.tomadorFonte})" style="color:green;">✅</span>`
@@ -13612,6 +13601,61 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
     })();
 
     // ========== PROCESSAR XML BLOB ==========
+    // Documentize contém fragmentos posicionados, não os campos fiscais de uma DPS.
+    function tomadorDocumentize(xmlDoc) {
+        const candidatos = [];
+        for (const pagina of xmlDoc.querySelectorAll('page')) {
+            const partes = Array.from(pagina.querySelectorAll('fragment'), el => ({
+                x: parseFloat(el.getAttribute('x')), y: parseFloat(el.getAttribute('y')),
+                t: el.textContent.trim()
+            })).filter(p => Number.isFinite(p.x) && Number.isFinite(p.y) && p.t);
+            for (const inicio of partes.filter(p => /^TOMADOR(?:\s*\/\s*ADQUIRENTE)?$/i.test(p.t))) {
+                const linha = partes.filter(p => Math.abs(p.y-inicio.y)<3).sort((a,b)=>a.x-b.x);
+                if (!/^TOMADOR\/ADQUIRENTECNPJ\/CPF/i.test(linha.map(p=>p.t).join('').replace(/\s/g,''))) continue;
+                const campo = linha.find(p=>/^CNPJ/i.test(p.t));
+                if (!campo) continue;
+                const limite = linha.find(p=>p.x>campo.x && /^(Indicador|Telefone)/i.test(p.t));
+                const valor = partes.filter(p=>p.x>=campo.x-3 && p.x<(limite?.x ?? campo.x+130)-2 &&
+                    campo.y-p.y>3 && campo.y-p.y<15).sort((a,b)=>a.x-b.x).map(p=>p.t).join('').replace(/\s/g,'');
+                candidatos.push(/^(?:\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}|\d{3}\.?\d{3}\.?\d{3}-?\d{2})$/.test(valor)
+                    ? valor.replace(/\D/g,'') : null);
+            }
+        }
+        return candidatos.length===1 ? candidatos[0] : null;
+    }
+
+    // Não confundir prestador ou destinatário com tomador quando falta o XML.
+    function lerBlocoTomadorPDF(pdf) {
+        if (!pdf) return null;
+        const fontes = [(pdf.linhas || []).map(l => l.texto).join('\n'), pdf.textoCompleto || ''];
+        for (const texto of fontes) {
+            const bloco = texto.split(/\bTOMADOR\s*(?:\/\s*ADQUIRENTE|DO[S]?\s+SERVI[ÇC]O[S]?)\b/i)[1];
+            if (!bloco) continue;
+            const trecho = bloco.slice(0,500).split(/\b(?:DESTINAT[ÁA]RIO|INTERMEDI[ÁA]RIO|PRESTADOR|SERVI[ÇC]O PRESTADO|TRIBUTA[ÇC][ÃA]O|ENDERE[ÇC]O|DESCRI[ÇC][ÃA]O|NOME)\b/i)[0];
+            const campo = trecho.split(/\b(?:CNPJ|CPF)\b/i).slice(1).join(' ');
+            const doc = campo.replace(/([.\/-])\s+(?=\d)/g,'$1').match(/(?:^|[^\d])(\d{2}\s*\.?\s*\d{3}\s*\.?\s*\d{3}\s*\/?\s*\d{4}\s*-?\s*\d{2}|\d{3}\.?\d{3}\.?\d{3}-?\d{2})(?!\d)/);
+            if (doc) return doc[1].replace(/\D/g,'');
+        }
+        return null;
+    }
+
+    function validarTomadorFiscal(documento) {
+        const limpar = v => String(v || '').replace(/[.\/\s-]/g,'');
+        const xml = limpar(documento.xml?.tomadorCnpj || documento.tomadorXmlConvertido);
+        const pdf = lerBlocoTomadorPDF(documento.pdf);
+        const origem = documento.xml?.tomadorCnpj ? 'XML fiscal' : 'XML convertido';
+        documento.tomadorFonte = [xml && origem, pdf && 'PDF'].filter(Boolean).join(' + ') || null;
+        documento.tomadorCnpj = xml || pdf || null;
+        documento.tomadorNome = documento.xml?.tomadorNome || null;
+        documento.tomadorConflito = xml && pdf && xml !== pdf
+            ? 'Tomador divergente: ' + origem + ' ' + xml + ' × PDF ' + pdf : '';
+        documento.tomadorOk = !documento.tomadorConflito && documento.tomadorCnpj === '01298583000141';
+        documento.avisoFonteTomador = documento.tomadorXmlConvertido
+            ? 'XML convertido do DANFSe. Não é o XML fiscal original.'
+            : !xml && pdf ? 'Tomador identificado apenas no PDF.'
+            : xml && !pdf ? 'Tomador identificado apenas no XML.' : '';
+    }
+
     function blocoNacional(doc) {
         const blocos = Array.from(doc.getElementsByTagNameNS('*','infNFSe'))
             .filter(el=>el.parentNode?.localName==='NFSe' && (el.namespaceURI?.includes('sped.fazenda.gov.br/nfse') ||
@@ -13649,14 +13693,15 @@ async function procurarTRDEmProcesso(chaveProcesso, numeroNota, origem, solicita
         dados.codigoTributacaoNacional=dps('serv/cServ/cTribNac');
         dados.municipioIncidencia=ler('xLocIncid');
     }
-    async function processarXMLBlob(blob) {
+    async function processarXMLBlob(blob, destino) {
         try {
             const xmlText = await blob.text();
             const parser = new DOMParser();
             const xmlDoc = parser.parseFromString(xmlText, 'text/xml');
             if(xmlDoc.getElementsByTagName('parsererror').length) return null;
             if(xmlDoc.documentElement?.getAttribute('format')?.startsWith('documentize-xml/')) {
-                console.warn('[SLDC] XML de conversão do PDF. Usar conferência do PDF.');
+                if (destino) destino.tomadorXmlConvertido = tomadorDocumentize(xmlDoc);
+                // Não usar o XML convertido para substituir valores ou retenções fiscais.
                 return null;
             }
             const dadosXML = {
