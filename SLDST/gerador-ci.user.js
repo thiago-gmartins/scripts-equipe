@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         SIGEO - Gerador de CI
 // @namespace    sigeo-trt3
-// @version      0.5.1
+// @version      0.6.0
 // @description  Gera a Comunicação Interna da SELD em Word (.docx) já no padrão, reconhecendo o tipo do PROAD e sugerindo os campos a partir dos documentos (decisão, despacho, demonstrativo). Modelos: multa de terceirização (SLDST), multa de fornecimento/custeio (SLDC) e apuração retroativa de repactuação/revisão (SRCT), que lê também o PROAD da repactuação. Também busca esses documentos para o robô Dif Repac.
 // @match        https://proad.trt3.jus.br/proad/pages/fichadoprocesso.xhtml*
 // @match        https://thiago-gmartins.github.io/scripts-equipe/SLDST/dif-repac/*
+// @match        https://thiago-gmartins.github.io/scripts-equipe/SLDST/planilha-custos/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -505,7 +506,42 @@
         return alvo.linhas.map(tr => lerLinhaDocumento(tr, mapa)).filter(Boolean);
     }
 
-        return { lerFicha, listarDocumentos, documentosDaTela };
+        // Listas "Estou tratando" e "Alguém de minhas áreas tratando": só a primeira leitura da página (GET), sem postar nada.
+        // Lê qualquer tabela cujas linhas tenham o número do PROAD; as colunas vêm pelo cabeçalho (Desde, Nº Processo,
+        // Assunto, Resumo, Tratando), com a posição como reserva.
+        function lerTabelaTratando(doc) {
+            const linhas = [], vistos = new Set();
+            for (const tab of doc.querySelectorAll('table')) {
+                const ths = [...tab.querySelectorAll('thead th')].map(th => normalizar(th.textContent));
+                const col = re => ths.findIndex(t => re.test(t));
+                const mapa = { desde: col(/^desde/), proad: col(/processo/), assunto: col(/^assunto/), resumo: col(/^resumo/), tratando: col(/^tratando|respons/) };
+                for (const tr of tab.querySelectorAll('tbody > tr')) {
+                    const tds = [...tr.children].filter(x => x.tagName === 'TD'); if (tds.length < 3) continue;
+                    const tx = tds.map(td => limparTexto(htmlParaTextoSimples(td)).replace(/^(\d{1,3})\.(\d{3})(?=\s*\/\s*\d{4})/, '$1$2'));
+                    let iP = mapa.proad >= 0 && tds.length === ths.length ? mapa.proad : tx.findIndex(t => /^\d{1,6}\s*\/\s*\d{4}\b/.test(t));
+                    const proad = lerNumeroProad(tx[iP] || ''); if (!proad || vistos.has(proad)) continue;
+                    const pega = (k, desl) => tds.length === ths.length && mapa[k] >= 0 ? tx[mapa[k]] : (tx[iP + desl] || '');
+                    let desde = pega('desde', -1); if (!/\d{2}\/\d{2}\/\d{4}/.test(desde)) desde = tx.find(t => /^\d{2}\/\d{2}\/\d{4}$/.test(t)) || '';
+                    const tratando = pega('tratando', 3);
+                    vistos.add(proad);
+                    linhas.push({ proad, desde, assunto: pega('assunto', 1), resumo: pega('resumo', 2), tratando: tratando.slice(0, 600),
+                        responsavel: (tratando.match(/Respons[aá]vel atual:\s*(.+)$/i) || [])[1] || '' });
+                }
+            }
+            const total = +((limparTexto(doc.body ? doc.body.textContent : '').match(/Total de processos:\s*(\d+)/i) || [])[1] || 0) || linhas.length;
+            return { linhas, total };
+        }
+        function htmlParaTextoSimples(el) { const c = el.cloneNode(true); c.querySelectorAll('script,style,input,button').forEach(x => x.remove()); c.querySelectorAll('br,p,div,li').forEach(x => x.append('\n')); return c.textContent; }
+        async function listaTratando(pagina) {
+            const r = await buscar(`${ORIGEM_PROAD}/proad/pages/${pagina}`, {}, 'lista de PROADs');
+            if (saiuDoProad(r)) throw new ErroSessao();
+            if (!r.ok) throw new Error(`lista de PROADs: HTTP ${r.status}`);
+            const doc = new DOMParser().parseFromString(r.texto(), 'text/html');
+            if (!campoViewState(doc) && pareceLogin(doc)) throw new ErroSessao();
+            return lerTabelaTratando(doc);
+        }
+
+        return { lerFicha, listarDocumentos, documentosDaTela, listaTratando, lerTabelaTratando };
     })();
 
     // ---------- Dados do PROAD aberto ----------
@@ -2019,6 +2055,60 @@
             pendencias: (s.__pendencias || []).filter(x => !/^N[aã]o achei (o DEMONSTRATIVO|as Planilhas|a CORRESPOND)|^J[aá] h[aá] uma CI da SELD/.test(x)),
         };
     }
+    // ---------- Ponte para o Sistema Planilha de Custos: PROADs que a pessoa está tratando e texto dos documentos ----------
+    // Só lê. Uma página de lista, e depois a ficha de cada PROAD da lista (no máximo 30), com pausa entre eles.
+    const pausaPonte = ms => new Promise(r => setTimeout(r, ms));
+    const docsDaFicha = new Map();   // PROAD -> documentos (para a leitura dos textos não pedir a ficha de novo)
+    async function documentosDoProad(proad) {
+        if (docsDaFicha.has(proad)) return docsDaFicha.get(proad);
+        const ficha = await ListaProad.lerFicha(proad), lista = await ListaProad.listarDocumentos(ficha);
+        const docs = lista.docs.filter(d => /^\d+$/.test(String(d.numero))).map(d => ({ seq: Number(d.numero), nome: limpar(String(d.descricao || '').replace(/^DOCUMENTO\s*-\s*/i, '')), idArquivo: d.idArquivo, data: d.data || d.juntada || '' }));
+        docsDaFicha.set(proad, docs);
+        return docs;
+    }
+    async function proadsTratando(m, progresso) {
+        const paginas = [['estoutratando.xhtml', 'eu']].concat(m.areas ? [['minhasareastratando.xhtml', 'areas']] : []);
+        const linhas = [];
+        for (const [pagina, quem] of paginas) {
+            progresso(quem === 'eu' ? 'Lendo a lista "Estou tratando"' : 'Lendo a lista "Alguém de minhas áreas tratando"');
+            const r = await ListaProad.listaTratando(pagina);
+            for (const l of r.linhas) if (!linhas.some(x => x.proad === l.proad)) linhas.push({ ...l, quem });
+            await pausaPonte(400);
+        }
+        const max = Math.min(linhas.length, Math.max(1, Math.min(+m.max || 30, 30)));
+        for (let i = 0; i < max; i++) {
+            const l = linhas[i];
+            progresso(`Lendo a lista de documentos do PROAD ${l.proad} (${i + 1} de ${max})`);
+            try { l.docs = (await documentosDoProad(l.proad)).map(d => ({ seq: d.seq, nome: d.nome, data: d.data })); }
+            catch (e) { if (e && e.name === 'ErroSessao') throw e; l.erro = e.message || String(e); }
+            await pausaPonte(400);
+        }
+        return { linhas, lidos: max };
+    }
+    async function textoDoArquivo(d, maxPaginas) {
+        const r = await pedirHttp(`${ORIGEM_PROAD}/proad/pages/exibirarquivo?idArquivo=${d.idArquivo}`, {});
+        if (!r.ok) throw new Error(`o PROAD respondeu HTTP ${r.status}`);
+        const bytes = new Uint8Array(r.buf), inicio = String.fromCharCode(...bytes.slice(0, 1024));
+        if (!inicio.includes('%PDF-')) { if (/login|senha|sess/i.test(inicio)) throw new ErroSessao(); return { texto: '', aviso: 'não é PDF' }; }
+        if (!window.pdfjsLib) throw new Error('o pdf.js não carregou (biblioteca @require)');
+        const pdf = await pdfjsLib.getDocument({ data: bytes, isEvalSupported: false, disableFontFace: true, verbosity: 0 }).promise;
+        const partes = [];
+        for (let i = 1; i <= Math.min(pdf.numPages, maxPaginas); i++) partes.push(montarLinhas((await (await pdf.getPage(i)).getTextContent()).items));
+        const texto = partes.join('\n');
+        return { texto, paginas: pdf.numPages, ...(texto.replace(/\s/g, '').length < 40 ? { aviso: 'PDF sem texto (digitalizado)' } : {}) };
+    }
+    async function textosDoProad(m, progresso) {
+        const proad = numeroProad(m.proad); if (!proad) throw new Error('número do PROAD inválido');
+        const docs = await documentosDoProad(proad), pedidos = (m.seqs || []).map(Number).slice(0, 12), out = [];
+        for (const [i, seq] of pedidos.entries()) {
+            const d = docs.find(x => x.seq === seq); if (!d) continue;
+            progresso(`Lendo o doc. ${seq} do PROAD ${proad} (${i + 1} de ${pedidos.length})`);
+            try { out.push({ seq, nome: d.nome, ...(await textoDoArquivo(d, Math.min(+m.maxPaginas || 60, 120))) }); }
+            catch (e) { if (e && e.name === 'ErroSessao') throw e; out.push({ seq, nome: d.nome, texto: '', erro: e.message || String(e) }); }
+            await pausaPonte(350);
+        }
+        return { proad, lista: docs.map(d => ({ seq: d.seq, nome: d.nome })), docs: out };
+    }
     if (!NO_PROAD) {
         const CANAL = 'sigeo-proad', alvo = location.origin === 'null' ? '*' : location.origin;
         const responder = m => window.postMessage(JSON.stringify({ canal: CANAL, de: 'tampermonkey', ...m }), alvo);
@@ -2026,7 +2116,16 @@
         window.addEventListener('message', async ev => {
             let m; try { m = typeof ev.data === 'string' ? JSON.parse(ev.data) : null; } catch (_) { return; }
             if (!m || m.canal !== CANAL || m.de !== 'pagina') return;
-            if (m.tipo === 'ping') { responder({ tipo: 'pronto', versao: VERSAO }); return; }
+            if (m.tipo === 'ping') { responder({ tipo: 'pronto', versao: VERSAO, recursos: ['apuracao', 'tratando', 'textos'] }); return; }
+            if (m.tipo === 'tratando' || m.tipo === 'textos') {
+                if (ocupadoPonte) { responder({ tipo: 'resposta', id: m.id, ok: false, erro: 'já há uma busca em andamento' }); return; }
+                ocupadoPonte = true;
+                const progresso = texto => responder({ tipo: 'progresso', id: m.id, texto });
+                try { responder({ tipo: 'resposta', id: m.id, ok: true, dados: m.tipo === 'tratando' ? await proadsTratando(m, progresso) : await textosDoProad(m, progresso) }); }
+                catch (e) { responder({ tipo: 'resposta', id: m.id, ok: false, erro: e && e.name === 'ErroSessao' ? 'o PROAD pediu login: entre no PROAD em outra aba e tente de novo' : (e.message || String(e)) }); }
+                finally { ocupadoPonte = false; }
+                return;
+            }
             if (m.tipo !== 'apuracao') return;
             if (ocupadoPonte) { responder({ tipo: 'resposta', id: m.id, ok: false, erro: 'já há uma busca em andamento' }); return; }
             ocupadoPonte = true;
@@ -2035,7 +2134,7 @@
             catch (e) { responder({ tipo: 'resposta', id: m.id, ok: false, erro: e && e.name === 'ErroSessao' ? 'o PROAD pediu login: entre no PROAD em outra aba e tente de novo' : (e.message || String(e)) }); }
             finally { informarLeitura = () => {}; ocupadoPonte = false; }
         });
-        responder({ tipo: 'pronto', versao: VERSAO });
+        responder({ tipo: 'pronto', versao: VERSAO, recursos: ['apuracao', 'tratando', 'textos'] });
     }
     if (window.__CI_TESTE__) window.__ciTeste = { apuracaoParaDifRepac, Retroativa, textoPlano, extenso, textoMulta, textoMultaSldc, gerarDocx, dadosDoProad, corpoXml, classificar, sugerir, documentosChave, motivoDoAssunto, MultasCI, MODELOS, paragrafosFinanceiros, assuntoCiMulta, abrirFormulario, leituras, lerDocumento: (...args) => lerTexto(...args), definirProad: f => { dadosDoProad = f; }, definirLeitor: f => { lerTexto = f; } };
 })();
