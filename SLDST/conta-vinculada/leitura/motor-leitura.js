@@ -5121,13 +5121,13 @@ SOFTWARE.
                 try {
                     const ct = await cvComPrazo(page.getTextContent(), 45000, 'A leitura do texto da página passou de 45 s.'), vp1 = page.getViewport({ scale: 1 });
                     const numerosFonte=cvNumerosFontePdf(ct.items);if(numerosFonte)p.numerosFontePdf=numerosFonte;
-                    const reparadas = cvRepararFontesDeslocadas(ct.items); if (reparadas.length) p.fonteReparada = reparadas;
-                    p.texto = p.textoOriginal = linhasDaPagina(ct.items, vp1);
+                    /* há PDF de banco em que os algarismos 1 a 9 saem como U+0268 a U+0270 */ for (const it of ct.items) if (/[\u0268-\u0270]/.test(it.str)) it.str = it.str.replace(/[\u0268-\u0270]/g, c => c.charCodeAt(0) - 0x267); const reparadas = cvRepararFontesDeslocadas(ct.items); if (reparadas.length) p.fonteReparada = reparadas;
+                    p.texto = p.textoOriginal = linhasDaPagina(ct.items, vp1); if (AMB.guiado && /RESCIS/i.test(p.texto) && /BRUTO/i.test(p.texto)) p.P = ct.items.filter(it => it.str.trim()).map(it => { const t = pdfjsLib.Util.transform(vp1.transform, it.transform), h = Math.hypot(t[2], t[3]); return [it.str, t[4], t[5] - h * .35, it.width, h]; });
                     const paginaPedido = /Resgate Conta Vinculada\s*-\s*13/i.test(p.texto) && /\bCPF\b/.test(p.texto) && !/DEMONSTRATIVO DE C[AÁ]LCULO/i.test(p.texto) && !/^\s*Orienta[cç]/i.test(p.texto);
                     if (paginaPedido || (d.paginas.at(-1)?.itens && !/DEMONSTRATIVO DE C[AÁ]LCULO|^\s*Orienta[cç]/i.test(p.texto))) p.itens = cvItensPagina(ct.items, vp1);
                     const ilegivel = textoIlegivel(p.texto) || CVPrev.textoIlegivelPrev(p.texto) || cvTextoLixo(p.texto);
-                    const faltaValor = cvRotulosSemConteudo(p.texto);
-                    if (p.texto.replace(/\s/g, '').length < 40 || ilegivel || faltaValor) {
+                    const faltaValor = cvRotulosSemConteudo(p.texto); let soCarimbo = false; if (AMB.guiado && !AMB.leve && p.texto.length < 700 && !/\d,\d\d/.test(p.texto)) try { const ol = await page.getOperatorList(), O = pdfjsLib.OPS, pl = []; let c = [1, 0, 0, 1, 0, 0], ar = 0, tr = 0; for (let k = 0; k < ol.fnArray.length; k++) { const f = ol.fnArray[k], g = ol.argsArray[k]; if (f === O.constructPath) tr++; if (f === O.save) pl.push(c); else if (f === O.restore) c = pl.pop() || c; else if (f === O.transform) c = pdfjsLib.Util.transform(c, g); else if (f === O.paintFormXObjectBegin) { pl.push(c); if (g[0]) c = pdfjsLib.Util.transform(c, g[0]); } else if (f === O.paintFormXObjectEnd) c = pl.pop() || c; else if (f === O.paintImageXObject || f === O.paintInlineImageXObject || f === O.paintImageMaskXObject) ar += Math.abs(c[0] * c[3] - c[1] * c[2]); } const v0 = page.view; soCarimbo = tr > 150 /* letras desenhadas, sem texto */ || tr > 20 && p.texto.length < 450 && /SIGNAT.{0,2}RIO|#[0-9a-f]{16}/i.test(p.texto) || ar > .3 * Math.abs((v0[2] - v0[0]) * (v0[3] - v0[1])); } catch { /* fica com o texto que tem */ }
+                    if (p.texto.replace(/\s/g, '').length < 40 || ilegivel || faltaValor || soCarimbo) {
                         p.motivoOcr = ilegivel ? 'Texto ilegível ou fonte sem mapeamento' : faltaValor ? 'Rótulos sem os valores' : 'Página sem camada de texto útil';
                         const c = salvo?.versao === CV.versaoLeitura ? salvo.paginas?.[n] : null;
                         const anterior=salvo?.versao!==CV.versaoLeitura?salvo?.paginas?.[n]:null;

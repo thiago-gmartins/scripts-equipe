@@ -8,3 +8,6 @@ PaddleOCR PP-OCRv4 e PP-OCRv6 (PaddlePaddle, conversão RapidOCR), Apache 2.0: o
 ONNX Runtime Web (Microsoft), MIT: ort.wasm.min.js, ort-wasm-simd-threaded.mjs, ort-wasm-simd-threaded.wasm
 
 O OCRAD.js (GPL) não faz parte deste pacote. Ele é buscado do repositório do autor durante o uso, como já fazia o robô.
+
+Modelos PP-OCRv6 tiny e small (PaddleOCR, Apache License 2.0), em ONNX, obtidos dos pacotes npm @arcships/light-ocr-model-ppocrv6-tiny e -small.
+Alteração feita aqui: a última camada do reconhecedor foi reduzida às letras latinas, aos números e aos sinais usados em português.
