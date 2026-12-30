@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SIGEO - Gerador de CI
 // @namespace    sigeo-trt3
-// @version      0.6.1
+// @version      0.6.2
 // @description  Gera a Comunicação Interna da SELD em Word (.docx) já no padrão, reconhecendo o tipo do PROAD e sugerindo os campos a partir dos documentos (decisão, despacho, demonstrativo). Modelos: multa de terceirização (SLDST), multa de fornecimento/custeio (SLDC) e apuração retroativa de repactuação/revisão (SRCT), que lê também o PROAD da repactuação. Também busca esses documentos para o robô Dif Repac.
 // @match        https://proad.trt3.jus.br/*
 // @match        https://thiago-gmartins.github.io/scripts-equipe/SLDST/dif-repac/*
@@ -1631,18 +1631,18 @@
             obrig: [['empresa', 'empresa'], ['contrato', 'contrato'], ['valorMulta', 'valor da multa'], ['valorBase', 'valor da base']],
             campos: [
                 ['Identificação', [['numero', 'Número da CI', 'ex.: 079'], ['ano', 'Ano'], ['destinatario', 'Linha do destinatário'], ['vocativo', 'Vocativo']]],
-                ['Contrato e penalidade', [['proposicao', 'Proposição', 'ex.: SEGEST/DIGEST/055/2025'], ['contrato', 'Contrato'], ['empresa', 'Empresa (razão social)'], ['empresaCurta', 'Nome curto (arquivo)'], ['motivo', 'Motivo (vai no assunto)', '', 1], ['penalidade', 'Penalidade e fundamento (como na decisão)', '', 2]]],
-                ['Decisão, despacho e demonstrativo', [['dataDecisao', 'Data da decisão', 'dd/mm/aaaa'], ['despacho', 'Despacho/DOF (número)', 'ex.: 073/2026'], ['pedidoCredito', 'A DOF pediu também retenção, garantia ou crédito', '', 'check'], ['demonstrativo', 'Demonstrativo (número)', 'ex.: 036/2026'], ['valorMulta', 'Valor da multa (R$)']]],
-                ['Base de cálculo', [['baseDescricao', 'Base', '', ['valor atualizado', 'valor total anual do contrato atualizado', 'valor mensal atualizado']], ['valorBase', 'Valor da base (R$)'], ['taOrdinal', 'Termo aditivo (ordinal)', 'ex.: 11º'], ['taCodigo', 'Código do termo', 'ex.: 25TA057'], ['taData', 'Assinado em', 'dd/mm/aaaa']]],
-                ['Crédito previsto', [['modoCredito', 'Situação', '', [['nenhum', 'Não mencionar'], ['credito', 'Há previsão de crédito'], ['retificacao', 'Retificação de CI anterior (há crédito)'], ['sem', 'Não há retenção, garantia nem crédito']]], ['objeto', 'Objeto (serviço prestado)'], ['periodoCredito', 'Período', 'ex.: 04/2026'], ['valorCredito', 'Valor do crédito (R$, opcional)'], ['ciRetificada', 'CI retificada (número)']]],
+                ['Contrato e penalidade', [['proposicao', 'Proposição', 'ex.: SEGEST/DIGEST/000/2026'], ['contrato', 'Contrato'], ['empresa', 'Empresa (razão social)'], ['empresaCurta', 'Nome curto (arquivo)'], ['motivo', 'Motivo (vai no assunto)', '', 1], ['penalidade', 'Penalidade e fundamento (como na decisão)', '', 2]]],
+                ['Decisão, despacho e demonstrativo', [['dataDecisao', 'Data da decisão', 'dd/mm/aaaa'], ['despacho', 'Despacho/DOF (número)', 'ex.: 000/2026'], ['pedidoCredito', 'A DOF pediu também retenção, garantia ou crédito', '', 'check'], ['demonstrativo', 'Demonstrativo (número)', 'ex.: 000/2026'], ['valorMulta', 'Valor da multa (R$)']]],
+                ['Base de cálculo', [['baseDescricao', 'Base', '', ['valor atualizado', 'valor total anual do contrato atualizado', 'valor mensal atualizado']], ['valorBase', 'Valor da base (R$)'], ['taOrdinal', 'Termo aditivo (ordinal)', 'ex.: 11º'], ['taCodigo', 'Código do termo', 'ex.: 00TA000'], ['taData', 'Assinado em', 'dd/mm/aaaa']]],
+                ['Crédito previsto', [['modoCredito', 'Situação', '', [['nenhum', 'Não mencionar'], ['credito', 'Há previsão de crédito'], ['retificacao', 'Retificação de CI anterior (há crédito)'], ['sem', 'Não há retenção, garantia nem crédito']]], ['objeto', 'Objeto (serviço prestado)'], ['periodoCredito', 'Período', 'mm/aaaa'], ['valorCredito', 'Valor do crédito (R$, opcional)'], ['ciRetificada', 'CI retificada (número)']]],
             ] },
         multa_sldc: { nome: 'Multa em fornecimento e custeio (SLDC)', unidade: 'SELD/SLDC', texto: v => textoMultaSldc(v), docs: DOCS_SLDC,
             obrig: [['empresa', 'empresa'], ['valorMulta', 'valor da multa'], ['valorBase', 'valor da base'], ['despacho', 'despacho da DOF']],
             campos: [
                 ['Identificação', [['numero', 'Número da CI', 'ex.: 233'], ['ano', 'Ano'], ['destinatario', 'Linha do destinatário'], ['vocativo', 'Vocativo'], ['assunto', 'Assunto', '', 2]]],
                 ['Penalidade', [['empresa', 'Empresa (razão social)'], ['empresaCurta', 'Nome curto (arquivo)'], ['contrato', 'Contrato ou nota de empenho'], ['citarContrato', 'Citar o documento do contrato na decisão', '', 'check'], ['penalidade', 'Penalidade e fundamento (como na decisão)', '', 2], ['percentualPenalidade', 'Percentual citado no 1º parágrafo (ex.: no percentual de 20% (vinte por cento) do valor do contrato/nota de empenho)', '', 1]]],
-                ['Cálculo', [['valorBase', 'Valor da base (R$)'], ['descricaoBase', 'O que é a base (ex.: correspondente ao fornecimento de 54 unidades, entregues com 22 dias de atraso)', '', 2], ['percentual', 'Percentual (%)', 'ex.: 20'], ['sobreBase', 'Sobre o quê (ex.: sobre o valor total do contrato)', '', 1], ['valorMulta', 'Valor da multa (R$)'], ['demonstrativo', 'Demonstrativo (número)', 'ex.: 132/2026'], ['despacho', 'Despacho/DOF (número)', 'ex.: 348/2026']]],
-                ['Retenção e crédito', [['retencao', 'Retenção', '', [['glosa', 'Já retido por glosa provisória'], ['nao', 'Não há valor retido nem garantia'], ['nenhum', 'Não mencionar']]], ['notaFiscal', 'Nota fiscal da glosa'], ['documentoFiscal', 'Documento fiscal (NP) da glosa', 'ex.: 2025NP004447'], ['creditoFuturo', 'Crédito futuro', '', [['nao', 'Não há crédito futuro nem garantia'], ['nenhum', 'Não mencionar']]]]],
+                ['Cálculo', [['valorBase', 'Valor da base (R$)'], ['descricaoBase', 'O que é a base (ex.: correspondente ao fornecimento de 54 unidades, entregues com 22 dias de atraso)', '', 2], ['percentual', 'Percentual (%)', 'ex.: 20'], ['sobreBase', 'Sobre o quê (ex.: sobre o valor total do contrato)', '', 1], ['valorMulta', 'Valor da multa (R$)'], ['demonstrativo', 'Demonstrativo (número)', 'ex.: 000/2026'], ['despacho', 'Despacho/DOF (número)', 'ex.: 000/2026']]],
+                ['Retenção e crédito', [['retencao', 'Retenção', '', [['glosa', 'Já retido por glosa provisória'], ['nao', 'Não há valor retido nem garantia'], ['nenhum', 'Não mencionar']]], ['notaFiscal', 'Nota fiscal da glosa'], ['documentoFiscal', 'Documento fiscal (NP) da glosa', 'ex.: 2026NP000000'], ['creditoFuturo', 'Crédito futuro', '', [['nao', 'Não há crédito futuro nem garantia'], ['nenhum', 'Não mencionar']]]]],
                 ['Encaminhamento', [['unidadeCiencia', 'Unidade que cientifica a contratada', 'ex.: SINPJ'], ['fechoRescisao', 'Há rescisão do contrato (passar pela SFIC)', '', 'check'], ['estiloExtenso', 'Estilo do extenso', '', [['sldc', 'Com vírgula depois do milhar (SLDC)'], ['seld', 'Sem vírgula (padrão SELD)']]]]],
             ] },
     };
@@ -1683,7 +1683,7 @@
                 if (Array.isArray(tipo)) return `<label class="l">${escXml(rotulo)}<select data-c="${id}">${tipo.map(o => Array.isArray(o) ? `<option value="${o[0]}">${escXml(o[1])}</option>` : `<option>${escXml(o)}</option>`).join('')}</select><span class="f" data-f="${id}"></span></label>`;
                 return `<label class="l"${largura}>${escXml(rotulo)}${tipo === 2 ? `<textarea data-c="${id}" placeholder="${escXml(dica)}"></textarea>` : `<input data-c="${id}" placeholder="${escXml(dica)}">`}<span class="f" data-f="${id}"></span></label>`;
             };
-            const docsHtml = m.docs.map(([id, rotulo, pag]) => `<label class="l">${escXml(rotulo)}<select data-doc="${id}">${opcoesDocs}</select><input data-docout="${id}" placeholder="ex.: 2223-2026-65" style="display:none">${pag ? `<input data-docpag="${id}" placeholder="páginas (ex.: 42 a 44)">` : ''}<span class="f" data-fd="${id}"></span></label>`).join('');
+            const docsHtml = m.docs.map(([id, rotulo, pag]) => `<label class="l">${escXml(rotulo)}<select data-doc="${id}">${opcoesDocs}</select><input data-docout="${id}" placeholder="ex.: 00000-2026-00" style="display:none">${pag ? `<input data-docpag="${id}" placeholder="páginas (ex.: 42 a 44)">` : ''}<span class="f" data-fd="${id}"></span></label>`).join('');
             area.innerHTML = m.campos.map(([titulo, cs]) => `<h3>${escXml(titulo)}</h3><div class="g">${cs.map(campo).join('')}</div>`).join('')
                 + `<h3>Documentos citados (com link)</h3><div class="g">${docsHtml}</div>`
                 + `<h3>Assinatura</h3><div class="g">${campo(['signatario', 'Nome'])}${campo(['cargo', 'Cargo'])}</div>`;
@@ -1827,8 +1827,8 @@
             const grupos=[
                 ['Identificação',[['numero','Número da CI','ex.: 561'],['ano','Ano'],['destinatario','Linha do destinatário'],['vocativo','Vocativo']]],
                 ['Contrato e alteração',[['contrato','Contrato'],['empresa','Empresa (razão social)'],['nomeCurto','Nome curto (arquivo)'],['alteracao','Alteração (no assunto)','ex.: Repactuação e Revisão Contratual'],['alteracaoCorpo','Alteração (no texto: "autorizou …")','ex.: a repactuação e revisão']]],
-                ['PROAD da repactuação (decisão, parecer e termo aditivo)',[['proadsOrigem','PROAD(s) da repactuação','ex.: 23555/2026 — mais de um: separe por vírgula'],['decisoes','Decisão da Diretora-Geral (doc. PROAD)','ex.: 23555-2026-63'],['pareceres','Parecer jurídico (doc. PROAD)','ex.: 23555-2026-62']]],
-                ['Apuração',[['periodo','Período','dd/mm/aaaa a dd/mm/aaaa'],['demonstrativo','Demonstrativo (número)','ex.: 461/2026'],['valor','Valor total (R$)'],['correspondencia','Correspondência eletrônica (número)','ex.: 232/2026'],
+                ['PROAD da repactuação (decisão, parecer e termo aditivo)',[['proadsOrigem','PROAD(s) da repactuação','ex.: 00000/2026 — mais de um: separe por vírgula'],['decisoes','Decisão da Diretora-Geral (doc. PROAD)','ex.: 00000-2026-00'],['pareceres','Parecer jurídico (doc. PROAD)','ex.: 00000-2026-00']]],
+                ['Apuração',[['periodo','Período','dd/mm/aaaa a dd/mm/aaaa'],['demonstrativo','Demonstrativo (número)','ex.: 000/2026'],['valor','Valor total (R$)'],['correspondencia','Correspondência eletrônica (número)','ex.: 000/2026'],
                     ['gVT','Glosa de vale-transporte','','check'],['gVA','Glosa de vale-alimentação','','check'],['gCesta','Glosa de cesta básica','','check'],['gIMR','Glosa do IMR','','check'],
                     ['extra','Frase a acrescentar no fim do parágrafo das planilhas (opcional)','ex.: Ressalta-se que a documentação da cesta básica…',2]]],
             ];
@@ -1838,9 +1838,9 @@
             area.innerHTML=grupos.map(([t,cs])=>'<h3>'+esc(t)+'</h3><div class="g">'+cs.map(campo).join('')+'</div>').join('')+
                 '<h3>Termos aditivos citados</h3><div class="g" style="grid-template-columns:110px 170px 1fr">'+
                 '<span class="f">Ordinal</span><span class="f">Número</span><span class="f">Documento (doc. PROAD)</span>'+
-                termos.map((t,i)=>['ordinal','numero','doc'].map(k=>'<input data-ta="'+i+'" data-tk="'+k+'" value="'+esc(t[k]||'')+'" placeholder="'+(k==='ordinal'?'ex.: 6º':k==='numero'?'ex.: 30066/2026':'ex.: 23555-2026-72')+'"'+(t[k]&&f.termos?' class="sug"':'')+'>').join('')).join('')+
+                termos.map((t,i)=>['ordinal','numero','doc'].map(k=>'<input data-ta="'+i+'" data-tk="'+k+'" value="'+esc(t[k]||'')+'" placeholder="'+(k==='ordinal'?'ex.: 6º':k==='numero'?'ex.: 00000/2026':'ex.: 00000-2026-00')+'"'+(t[k]&&f.termos?' class="sug"':'')+'>').join('')).join('')+
                 (f.termos?'<span class="f" style="grid-column:1/-1">sugerido: '+esc(f.termos)+'</span>':'')+'</div>'+
-                '<h3>Documentos deste PROAD</h3><div class="g">'+docs.map(([id,t])=>'<label class="l">'+esc(t)+'<select data-doc="'+id+'">'+opcoes+'</select><input data-docout="'+id+'" placeholder="ex.: 35858-2026-20" hidden></label>').join('')+'</div>'+
+                '<h3>Documentos deste PROAD</h3><div class="g">'+docs.map(([id,t])=>'<label class="l">'+esc(t)+'<select data-doc="'+id+'">'+opcoes+'</select><input data-docout="'+id+'" placeholder="ex.: 00000-2026-00" hidden></label>').join('')+'</div>'+
                 '<h3>Assinatura</h3><div class="g">'+campo(['signatario','Nome'])+campo(['cargo','Cargo'])+'</div>';
             area.querySelectorAll('[data-c]').forEach(e=>{
                 const id=e.dataset.c,memoria=salvo['retroativa:'+id];
@@ -1889,7 +1889,7 @@
             const docs=[...m.docs,['proposicao','Proposição da unidade (se houver)'],['garantia','Documento da garantia (se houver)'],['credito','Informação de crédito (se houver)']];
             const opcoes='<option value="">— escolha —</option>'+fontesAtuais().map(d=>'<option value="'+d.seq+'">'+d.seq+' — '+esc(d.nome).slice(0,120)+'</option>').join('')+'<option value="outro">Outro PROAD / digitar referência</option>';
             area.innerHTML=grupos.map(([t,cs])=>'<h3>'+esc(t)+'</h3><div class="g">'+cs.map(campo).join('')+'</div>').join('')+
-                '<h3>Documentos citados</h3><div class="g">'+docs.map(([id,t,pag])=>'<label class="l">'+esc(t)+'<select data-doc="'+id+'">'+opcoes+'</select><input data-docout="'+id+'" placeholder="ex.: 4508-2026-9" hidden>'+
+                '<h3>Documentos citados</h3><div class="g">'+docs.map(([id,t,pag])=>'<label class="l">'+esc(t)+'<select data-doc="'+id+'">'+opcoes+'</select><input data-docout="'+id+'" placeholder="ex.: 00000-2026-00" hidden>'+
                 (pag?'<input data-docpag="'+id+'" placeholder="páginas do termo">':'')+'</label>').join('')+'</div><h3>Assinatura</h3><div class="g">'+campo(['signatario','Nome'])+campo(['cargo','Cargo'])+'</div>';
             area.querySelectorAll('[data-c]').forEach(e=>{
                 const id=e.dataset.c, memoria=salvo[modelo+':'+id];
@@ -2102,12 +2102,14 @@
         const pdf = await pdfjsLib.getDocument({ data: bytes, isEvalSupported: false, disableFontFace: true, verbosity: 0 }).promise;
         const partes = [];
         for (let i = 1; i <= Math.min(pdf.numPages, maxPaginas); i++) partes.push(montarLinhas((await (await pdf.getPage(i)).getTextContent()).items));
-        const texto = partes.join('\n');
+        const texto = partes.join('\n\f\n');   // quebra de página marcada, para citar a página certa
         return { texto, paginas: pdf.numPages, ...(texto.replace(/\s/g, '').length < 40 ? { aviso: 'PDF sem texto (digitalizado)' } : {}) };
     }
     async function textosDoProad(m, progresso) {
         const proad = numeroProad(m.proad); if (!proad) throw new Error('número do PROAD inválido');
-        const docs = await documentosDoProad(proad), pedidos = (m.seqs || []).map(Number).slice(0, 12), out = [];
+        const pedidos = (m.seqs || []).map(Number).slice(0, 12), out = [];
+        if (!pedidos.length) docsDaFicha.delete(proad);   // pedido só da lista: lê a ficha de novo, para trazer o que acabou de ser juntado
+        const docs = await documentosDoProad(proad);
         for (const [i, seq] of pedidos.entries()) {
             const d = docs.find(x => x.seq === seq); if (!d) continue;
             progresso(`Lendo o doc. ${seq} do PROAD ${proad} (${i + 1} de ${pedidos.length})`);
@@ -2115,7 +2117,7 @@
             catch (e) { if (e && e.name === 'ErroSessao') throw e; out.push({ seq, nome: d.nome, texto: '', erro: e.message || String(e) }); }
             await pausaPonte(350);
         }
-        return { proad, lista: docs.map(d => ({ seq: d.seq, nome: d.nome })), docs: out };
+        return { proad, lista: docs.map(d => ({ seq: d.seq, nome: d.nome, data: d.data, url: `${ORIGEM_PROAD}/proad/pages/exibirarquivo?idArquivo=${d.idArquivo}` })), docs: out };
     }
     if (!NO_PROAD) {
         const CANAL = 'sigeo-proad', alvo = location.origin === 'null' ? '*' : location.origin;
