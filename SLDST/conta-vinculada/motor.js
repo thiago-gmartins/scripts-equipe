@@ -71,6 +71,11 @@ const Motor = (() => {
     const base = k.reduce((a, b) => l[b] < l[a] - 0.004 ? b : a, k[0]);
     return { valor: l[base], base, falta };
   }
-  return { r2, avos, avosTRT, devidoFerias, avos13, devidoRescisao, devido13, diasReter, retencao, PCT, limitar, iso };
+  // Férias não podem começar nos dois dias antes de feriado ou do descanso semanal (CLT, art. 134, § 3º). Feriados nacionais, Sexta-feira da Paixão, Corpus Christi e os de Belo Horizonte.
+  function pascoa(y) { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, g = Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3), h = (19 * a + b - d - g + 15) % 30, l = (32 + 2 * e + 2 * Math.floor(c / 4) - h - c % 4) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), q = h + l - 7 * m + 114; return Date.UTC(y, Math.floor(q / 31) - 1, q % 31 + 1); }
+  const FIXOS = { '01-01': 'Confraternização Universal', '04-21': 'Tiradentes', '05-01': 'Dia do Trabalho', '08-15': 'Assunção de Nossa Senhora, em Belo Horizonte', '09-07': 'Independência', '10-12': 'Nossa Senhora Aparecida', '11-02': 'Finados', '11-15': 'Proclamação da República', '11-20': 'Consciência Negra', '12-08': 'Imaculada Conceição, em Belo Horizonte', '12-25': 'Natal' };
+  function feriado(t) { const d = new Date(t), y = d.getUTCFullYear(), k = d.toISOString().slice(5, 10), p = pascoa(y); return FIXOS[k] || (t === p - 2 * 864e5 ? 'Sexta-feira da Paixão' : t === p + 60 * 864e5 ? 'Corpus Christi' : ''); }
+  function inicioVedado(iso) { const t = Date.parse(String(iso || '').slice(0, 10) + 'T00:00Z'); if (!t) return null; for (const n of [1, 2]) { const f = feriado(t + n * 864e5); if (f) return { dias: n, nome: f, data: new Date(t + n * 864e5).toISOString().slice(0, 10) }; } const s = new Date(t).getUTCDay(); return s === 5 || s === 6 ? { dias: 7 - s, nome: 'domingo', data: new Date(t + (7 - s) * 864e5).toISOString().slice(0, 10) } : null; }
+  return { inicioVedado, r2, avos, avosTRT, devidoFerias, avos13, devidoRescisao, devido13, diasReter, retencao, PCT, limitar, iso };
 })();
 if (typeof module !== 'undefined') module.exports = Motor;
