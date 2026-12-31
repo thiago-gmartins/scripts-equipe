@@ -4619,7 +4619,8 @@ SOFTWARE.
             }
             if(cvReverRelatorioInss({texto:melhor?.texto})&&!CV.parar)await cvOcrRelatorioInss(page,worker,meta);
             meta.tentativas=tentativas;meta.confianca=Math.round(melhor?.conf||0);meta.escalaOcr=melhor?.escala||2.5;
-            return CVPrev.normalizarOcrPrev(melhor?.texto||'');
+            /* sujeira da digitalização entre o rótulo e o número do contrato; os algarismos não mudam */
+            return CVPrev.normalizarOcrPrev(melhor?.texto||'').replace(/(Contrato\s*:\s*)[—–.\-_~]+\s*(?=\d{2,3}[A-Z]{0,2}\d*\/?20?\d\d)/ig,'$1');
         } finally {original.width=original.height=0;}
     }
     function cvValorRevisaoOcr(p, cpf, origem, campo, original) {
@@ -7924,7 +7925,7 @@ SOFTWARE.
         const ausentesGfd = pedido.lista.filter(p => !fgPorCpf.has(p.cpf)).length;
         const gfdSuspeita = fgtsLeituraCompleta && pedido.lista.length > 2 && ausentesGfd > pedido.lista.length / 2;
         if (gfdSuspeita) avisos.push(`O detalhe da GFD foi lido, mas ${ausentesGfd} de ${pedido.lista.length} trabalhadores do pedido não aparecem nele. Isso indica leitura incompleta ou guia de outro estabelecimento; por isso ninguém foi indeferido por ausência no FGTS. Confira a guia antes de concluir.`);
-        const encargos1aComprovados = primeira && ['SIM', 'NA'].includes(dctf?.checklist?.DARF4?.sim) && gfdChecks.some(x => x.pagamento?.sim === 'SIM');
+        const encargos1aComprovados = primeira && ['SIM', 'NA'].includes(dctf?.checklist?.DARF4?.sim) && gfdChecks.some(x => (x.pagamento?.sim === true || x.pagamento?.sim === 'SIM') && x.totalOk === true);
         if (primeira && encargos1aComprovados) info.push('1ª parcela com DCTFWeb do 13º quitada e GFD paga nos autos: os encargos entram na proposta, como a SGCV faz depois do prazo de recolhimento.');
         const datasProadSigec = new Set(saldo ? [...saldo.values()].flatMap(v => [v.r13, v.enc].filter(Boolean)).flatMap(r => (r.libs || []).filter(l => l.proad === CV.contexto).map(l => l.data)) : []);
         const folhaCobertura = pedido.lista.length ? pedido.lista.filter(p => folhas.mapa.has(p.cpf)).length / pedido.lista.length : 0;
@@ -8016,7 +8017,7 @@ SOFTWARE.
                 && (perto(p.remuneracao) || perto(devidoAno) || perto(f?.bruto13));
             const baseAno = encargoSobreAno ? Math.min(...[devidoAno, f?.bruto13].filter(x => x != null && x > 0)) : null;
             const baseEncargos = lib13 == null ? null : encargoSobreAno && Number.isFinite(baseAno) ? baseAno : lib13;
-            const encargos1a = primeira && encargos1aComprovados && !!g;
+            const encargos1a = primeira && encargos1aComprovados && p.solEnc > 0 && !!g && Array.isArray(g.guias) && gfdChecks.some(x => (x.pagamento?.sim === true || x.pagamento?.sim === 'SIM') && x.totalOk === true && g.guias.includes(x.numero));
             let encargos = primeira && !encargos1a ? 0 : lib13 == null || pedido.pct == null || p.solEnc == null ? null : lib13 === 0 ? 0 : Math.min(Math.round(baseEncargos * pedido.pct), p.solEnc);
             if (primeira && !encargos1a && p.solEnc) pendencias.push('Encargos da 1ª parcela não propostos: o recolhimento do INSS e do FGTS do 13º ainda não está comprovado nos documentos lidos (o prazo pode não ter vencido).');
             if (encargos != null && saldoEnc != null) encargos = Math.min(encargos, Math.max(0, saldoEnc));
