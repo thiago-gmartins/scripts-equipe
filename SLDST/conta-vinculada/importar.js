@@ -92,17 +92,26 @@ const Importar = (() => {
     if (m === 'decimo') { const e = i => o.w.some(w => w.p[i]); o.parc = e(2) || e(0) && e(1) ? 'integral' : e(1) ? '2' : '1'; for (const w of o.w) { delete w.p; if (o.parc !== '1') w.rub.enc = [w.encS]; delete w.encS; } }
     o.t = { ferias: 'Férias', rescisao: 'Rescisão', decimo: '13º salário, ' + { integral: 'integral', 1: '1ª parcela', 2: '2ª parcela' }[o.parc] }[m]; return o;
   }
+  // Linha do cabeçalho: na maioria dos extratos é a 7; em cópias trabalhadas à mão, pode ser outra. Começar na linha errada perderia as primeiras pessoas.
+  const cabeca = (X, pad) => { for (let k = 1; k < 16; k++) if (/^(?:empregado|terceirizado|trabalhador)/.test(nz(t(X, 'A' + k)))) return k; return pad; };
+  // Percentual de encargos usado nas retenções: encargos ÷ (13º + férias com 1/3), mês a mês, pela soma de todos. Meses seguidos com o mesmo percentual viram uma linha só.
+  function taxas(L) {
+    const ini = cabeca(L, 7) + 1, M = {}, num = a => { const v = L[a]?.v; return typeof v === 'number' ? v : typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : null; };
+    for (const a in L) { const m = /^B(\d+)$/.exec(a); if (!m || +m[1] < ini || !/^(?:provis|reten)/.test(nz(t(L, a)))) continue; const k = m[1], v = num('F' + k) ?? num('G' + k), me = t(L, 'C' + k).padStart(2, '0'), an = t(L, 'D' + k), s = nz(t(L, 'E' + k)); if (v == null || !/^\d\d$/.test(me) || !/^20\d\d$/.test(an)) continue; const x = M[an + '-' + me] ??= [0, 0]; if (/^incidencia/.test(s)) x[0] += v; else if (/^(?:13|ferias|abono)/.test(s)) x[1] += v; }
+    const T = []; for (const k of Object.keys(M).sort()) { const [e, b] = M[k]; if (b < 50 || e <= 0) continue; const v = Math.round(e / b * 1e4) / 1e4, u = T.at(-1); if (u && u.v === v) u.ate = k; else T.push({ v, de: k, ate: k }); }
+    return T;
+  }
   /* ---- extrato por trabalhador e rubrica (SIGEC e Contratos.gov) ---- */
   async function extrato(w, arq) {
     const C = await w.aba('Saldos por rubrica', 60000), L = w.nomes.includes('Lançamentos') ? await w.aba('Lançamentos', 200000) : {}, P = {}, meses = new Set(), tipos = {}, mt = { ct: '', emp: '' }; let ruins = 0;
     for (const X of [C, L]) for (let k = 1; k < 9; k++) for (const c of 'ABCD') { const s = t(X, c + k), pr = c < 'D' ? t(X, String.fromCharCode(c.charCodeAt(0) + 1) + k) : ''; let g; if (!mt.ct && (g = /^contrato:\s*(.*)$/i.exec(s))) mt.ct = g[1] || (/:$/.test(pr) ? '' : pr); if (!mt.emp && (g = /^empresa:\s*(.*)$/i.exec(s))) mt.emp = g[1] || pr; }
     const val = a => { const v = C[a]?.v; return typeof v === 'number' ? v : typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : null; };
-    for (const a in C) { const m = /^A(\d+)$/.exec(a); if (!m || +m[1] < 7) continue; const nome = t(C, a).toUpperCase().replace(/\s+/g, ' '), s = nz(t(C, 'B' + m[1])), v = val('C' + m[1]); if (v == null || !s || s === 'total' || nome === 'TOTAL') continue;
+    const i0 = cabeca(C, 6) + 1, i1 = cabeca(L, 7) + 1; for (const a in C) { const m = /^A(\d+)$/.exec(a); if (!m || +m[1] < i0) continue; const nome = t(C, a).toUpperCase().replace(/\s+/g, ' '), s = nz(t(C, 'B' + m[1])), v = val('C' + m[1]); if (v == null || !s || s === 'total' || nome === 'TOTAL') continue;
       const k = /^13/.test(s) ? 'd13' : /^incidencia/.test(s) ? 'enc' : /^multa/.test(s) ? 'multa' : /^(ferias|abono)/.test(s) ? 'fer' : null; if (!k) { ruins++; continue; } (P[nome] ??= { fer: 0, d13: 0, multa: 0, enc: 0 })[k] += v; }
     if (!Object.keys(P).length) throw new Error('não encontrei saldos no extrato');
     const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100, o = {}; for (const n in P) { const f = r2(P[n].fer), tc = r2(P[n].fer / 4); o[n] = { fer: r2(f - tc), terco: tc, d13: r2(P[n].d13), multa: r2(P[n].multa), enc: r2(P[n].enc) }; }
-    for (const a in L) { const m = /^C(\d+)$/.exec(a); if (!m || +m[1] < 8) continue; const me = t(L, a).padStart(2, '0'), an = t(L, 'D' + m[1]); if (/^\d\d$/.test(me) && /^20\d\d$/.test(an)) meses.add(an + '-' + me); const tp = t(L, 'B' + m[1]); if (tp) tipos[tp] = (tipos[tp] || 0) + 1; }
-    const g = /(20\d\d)(\d\d)(\d\d)T\d{6}/.exec(arq.name); return { ext: true, ct: mt.ct, emp: mt.emp, data: g ? `${g[1]}-${g[2]}-${g[3]}` : null, meses: [...meses].sort(), tipos, ruins, s: o, arq: arq.name };
+    for (const a in L) { const m = /^C(\d+)$/.exec(a); if (!m || +m[1] < i1) continue; const me = t(L, a).padStart(2, '0'), an = t(L, 'D' + m[1]); if (/^\d\d$/.test(me) && /^20\d\d$/.test(an)) meses.add(an + '-' + me); const tp = t(L, 'B' + m[1]); if (tp) tipos[tp] = (tipos[tp] || 0) + 1; }
+    const g = /(20\d\d)(\d\d)(\d\d)T\d{6}/.exec(arq.name); return { ext: true, ct: mt.ct, emp: mt.emp, data: g ? `${g[1]}-${g[2]}-${g[3]}` : null, meses: [...meses].sort(), tipos, ruins, txs: taxas(L), s: o, arq: arq.name };
   }
   /* ---- análise de retenção mensal ---- */
   async function retencao(w, arq) {

@@ -3484,6 +3484,16 @@ const CVPrev = criarMotorLeituraCV();
     }
     const cvComprovanteAntesRealTime=CVPrev.lerComprovantePrev;
     CVPrev.lerComprovantePrev=(texto,indicePagina)=>cvComprovanteAntesRealTime(texto,indicePagina)||cvLerCreditoRealTime(texto,indicePagina);
+    // Guias de FGTS e INSS: a mesma regra. Boleto bloqueado, agendado ou devolvido não vale como guia paga.
+    for(const k of ['lerComprovantePrev','lerComprovanteDarfPrev']){
+        const antes=CVPrev[k];if(typeof antes!=='function')continue;
+        CVPrev[k]=(texto,...resto)=>{
+            const c=antes(texto,...resto);if(!c?.efetivado)return c;
+            const ruim=cvVetoBancario(texto,false,'',Number.isFinite(c.valor)?c.valor/100:0);
+            if(ruim){c.efetivado=false;c.situacaoBanco=ruim.f;if(ruim.s==='agendado')c.agendado=true;if(ruim.s==='cancelado')c.cancelado=true;}
+            return c;
+        };
+    }
     function cvLog(acao, detalhe) { CV.eventos.push({ em: new Date().toISOString(), acao, detalhe }); }
     function cvRegistrar(modulo) {
         if (!modulo.id || typeof modulo.analisar !== 'function') throw new Error('Módulo sem identificador ou analisador.');
@@ -3646,7 +3656,7 @@ const CVPrev = criarMotorLeituraCV();
         for(let i=0;i<px.length;i+=4){const v=0.299*px[i]+0.587*px[i+1]+0.114*px[i+2]<limiar?0:255;px[i]=px[i+1]=px[i+2]=v;px[i+3]=255;}
         ctx.putImageData(img,0,0);
     }
-    /* PDF com texto em fonte de códigos deslocados (ex.: S-5001 da Rio Minas: "4IVòSHS" = "Período"):
+    /* PDF com texto em fonte de códigos deslocados (ex.: um S-5001: "4IVòSHS" = "Período"):
      * o texto existe, só está codificado. Cada fonte com caracteres de controle no texto ganha o
      * deslocamento que torna o texto legível; assim a página é lida sem OCR, com os valores exatos. */
     const CV_ACENTOS_DESLOCADOS = { 'ò': 'í', 'ì': 'ç', 'é': 'ã', 'ç': 'á', 'ü': 'ú', 'ï': 'ê', 'æ': 'à', '«': 'fi', 'ö': 'ó', 'ú': 'õ', 'ê': 'é', 'è': 'â', 'ô': 'ô' };
@@ -6335,11 +6345,11 @@ SOFTWARE.
             ambiguo:candidatos.length>1,fonte:cvFonte(d,pagina)};
     }
     /* Folhas do 13º de outros sistemas de folha.
-     * "Extrato mensal" (Brigada, Trabiserv, Village, Nevada): bloco "Empr.:" com CPF, rubricas com P/D
+     * "Extrato mensal", usado por quatro contratadas: bloco "Empr.:" com CPF, rubricas com P/D
      * e fechamento nas linhas ND (proventos, descontos, líquido) e NF (bases do INSS e do FGTS).
-     * "Relação de cálculo" (Plansul, Suricate, Interfort): bloco "Colaborador:", rubricas com tipo
+     * "Relação de cálculo", usada por três contratadas: bloco "Colaborador:", rubricas com tipo
      * 01 (provento), 03 (desconto) e 04 (informativa), e totais em "Totais:" e "Bases ... Proc".
-     * A reconstrução é a mesma da folha da APPA: as rubricas somadas precisam dar as bases e o
+     * A reconstrução é a mesma da folha comum: as rubricas somadas precisam dar as bases e o
      * líquido impressos; só então o valor pago entra no cálculo. */
     function cvRegraNatureza(rub, contexto) {
         for (const regra of CV.regras) {
@@ -6484,7 +6494,7 @@ SOFTWARE.
         if (registros.some(r => !r.cnpj)) avisos.push(`${d.doc.descricao}: empregador sem CNPJ e com razão social diferente da solicitação; a identificação fica pendente.`);
         return { registros, avisos, fonte: cvFonte(d, null), layout: registros[0]?.layout || '' };
     }
-    /* Folha "Pessoal+" (Rio Minas), em geral digitalizada. O nome vem na linha anterior a "Cargo:",
+    /* Folha "Pessoal+", em geral digitalizada. O nome vem na linha anterior a "Cargo:",
      * as rubricas vêm como "301 - 1 PARCELA DO 13 SALARIO 12,000 981,70" e as bases numa seção própria
      * ("1909 - BASE FGTS - 13 SALARIO 981,70"). Os totais impressos em caixas cinza costumam sair
      * ilegíveis no OCR; por isso o fechamento usa a base do FGTS (ou o valor do FGTS) e o líquido, quando legível. */
@@ -7391,8 +7401,15 @@ SOFTWARE.
         }
         const canonicos=new Map(unicos.map(f=>[f.cpf,f.nomePedido||f.nome]));
         for(const r of registros)if(canonicos.has(r.cpf))r.nome=canonicos.get(r.cpf);
+        // A mesma regra de férias e rescisão: o que o banco escreve de ruim na operação impede a confirmação.
+        for(const r of registros){
+            if(!r.efetivado)continue;const p=d.paginas.find(x=>x.numero===(r.fonte?.pagina??r.fonte?.pag))||(d.paginas.length===1?d.paginas[0]:null);if(!p)continue;
+            const ruim=cvVetoBancario(p.texto,p.metodo==='ocr',r.nomeBancarioOriginal||r.nome,r.valor/100);
+            if(ruim){r.efetivado=false;r.situacaoBanco=ruim.f;r.observacao=`O comprovante diz “${ruim.f}”, que não prova o pagamento. Conferir no documento.`;}
+        }
         return registros;
     }
+    function cvVetoBancario(texto,ocr,nome,valor){try{return typeof Comprovantes==='undefined'||!Comprovantes.veta?null:Comprovantes.veta(texto,ocr,nome,valor)}catch(e){return null}}
     function cvIdentificarPagador(d,contexto) {
         const fontes=[],conflitos=[],cnpj=contexto.cnpj,nome=normalizar(contexto.empresa),palavras=nome.split(/[^a-z0-9]+/).filter(x=>x.length>=4&&!['servicos','servico','ltda','limitada','empresa','companhia','brasil'].includes(x));
         const distintiva=palavras[0]||'',outros=palavras.slice(1).map(x=>x.slice(0,4));
