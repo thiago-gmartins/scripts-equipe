@@ -58,11 +58,11 @@ const LeitorPDF = (() => {
   let lib = null; const base = document.baseURI.replace(/[#?].*$/, '').replace(/[^/]*$/, '');
   const abre = async () => { if (!lib) { lib = await import(base + 'lib/pdf.min.mjs'); lib.GlobalWorkerOptions.workerSrc = base + 'lib/pdf.worker.min.mjs'; } return lib; };
   const ehPDF = b => new TextDecoder('latin1').decode(new Uint8Array(b, 0, Math.min(1024, b.byteLength))).includes('%PDF-');
-  async function le(buf, segue, passo) {
+  async function le(buf, segue, passo, max) {
     const L = await abre(), t = L.getDocument({ data: new Uint8Array(buf), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, verbosity: 0 });
     try {
       const d = await t.promise, P = [];
-      for (let i = 1; i <= d.numPages; i++) { segue(); const p = await d.getPage(i), c = await p.getTextContent(), x = c.items.map(z => z.str + (z.hasEOL ? '\n' : ' ')).join(''); P.push({ x, sem: x.replace(/[^\p{L}\p{N}]/gu, '').length < 40 }); p.cleanup(); passo?.(i, d.numPages); if (i % 5 === 0) await new Promise(r => setTimeout(r)); }
+      for (let i = 1, n = Math.min(d.numPages, max || 1e9); i <= n; i++) { segue(); const p = await d.getPage(i), c = await p.getTextContent(), x = c.items.map(z => z.str + (z.hasEOL ? '\n' : ' ')).join(''); P.push({ x, sem: x.replace(/[^\p{L}\p{N}]/gu, '').length < 40 }); p.cleanup(); passo?.(i, d.numPages); if (i % 5 === 0) await new Promise(r => setTimeout(r)); }
       return P;
     } finally { await t.destroy().catch(() => {}); }
   }
