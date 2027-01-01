@@ -28,7 +28,7 @@ const Pastas = (() => {
   const arq = h => Freio.um(() => h.getFile());
   const junta = (l, enc) => { let n = 0; for (const [k, h] of l) { const i = nomeCt(k); if (!i) continue; n++; const a = X.contratos.get(i.ct) || { ct: i.ct, emp: i.emp, h: [], enc }; a.h.push(h); a.emp ||= i.emp; X.contratos.set(i.ct, a); } return n; };
   // no máximo duas listagens: a pasta escolhida e "CONTRATOS VIGENTES" dentro dela
-  X.varre = (raiz, sub) => X.lendo ??= (async () => { X.contratos = new Map(); X.proc.clear(); X.subs = null; X.enc = null; X.encLido = false; const eu = nomeCt(raiz.name), l = await dirs(sub || raiz); X.onde = (sub || raiz).name;
+  X.varre = (raiz, sub) => X.lendo ??= (async () => { X.contratos = new Map(); X.lidas?.clear(); X.proc.clear(); X.subs = null; X.enc = null; X.encLido = false; const eu = nomeCt(raiz.name), l = await dirs(sub || raiz); X.onde = (sub || raiz).name;
     if (!sub && eu && l.some(([k]) => RESG.test(nk(k)) || RET.test(nk(k)))) { X.contratos.set(eu.ct, { ...eu, h: [raiz], enc: false }); return; }
     X.enc = l.find(([k]) => /CONTRATOS? ENCERRAD/.test(nk(k)))?.[1] || null; if (junta(l, false)) return;
     const v = l.find(([k]) => /CONTRATOS? VIGENTE/.test(nk(k))); if (v) { const m = await dirs(v[1]); X.onde = v[0]; if (junta(m, false)) return; X.subs = m; } else X.subs = l; })().catch(e => { X.contratos = null; throw e; }).finally(() => { X.lendo = null; });
@@ -83,7 +83,7 @@ const Pastas = (() => {
   };
   X.extratos = async (ct, anda, alvo, normaliza, omitir) => {
     const segue = Freio.tarefa(), P = [], l = [], b = [];
-    const d = {arquivos:[], vistas:0, candidatos:0, lidos:0, mensais:0, semPeriodo:0, divergentes:0, falhas:0, grandes:0, outros:0};
+    const d = {lista:[], arquivos:[], vistas:0, candidatos:0, lidos:0, mensais:0, semPeriodo:0, divergentes:0, falhas:0, grandes:0, outros:0};
     if (alvo) P.push(alvo);
     else if (X.contratos?.has(ct)) {
       for(const h of (X.contratos.get(ct).h||[]).slice(0,3))P.push({h,cam:'Contrato',mes:'9999',raiz:true});
@@ -126,12 +126,29 @@ const Pastas = (() => {
         if(x.ct && normaliza(x.ct)!==ct){d.divergentes++;item.resultado='contrato divergente';continue;}
         if(!x.meses.length){d.semPeriodo++;item.resultado='período ausente';continue;}
         if(x.meses.length===1){d.mensais++;item.resultado='somente um mês';continue;}
-        item.resultado='candidato não selecionado';x.cam=a.cam;b.push(x);
+        item.resultado='candidato não selecionado';x.cam=a.cam;b.push(x);d.lista.push(x);
       }catch(e){falha(e);}
     }
     segue();
     b.sort((a,b)=>(b.data||'').localeCompare(a.data||''));
     return {...d, total:P.length, validos:b.length, bom:b[0]||null};
+  };
+  // Lê, uma por vez, as planilhas que formam o saldo: controle da SGCV, retenções mensais e análises de resgate. Só leitura, com botão Parar.
+  X.lidas = new Map();
+  X.reune = async (ct, { anda, normaliza, exts, numero, ano }) => {
+    const segue = Freio.tarefa(), c = X.contratos?.get(ct), o = { controles: [], rets: [], resg: [], falhas: [], lidos: 0 }; if (!c) return o;
+    const guarda = async (k, f) => { if (X.lidas.has(k)) return X.lidas.get(k); segue(); const v = await f(); X.lidas.set(k, v); return v; }, passa = e => { if (/interrompida|responder/.test(e.message)) throw e; };
+    const ctl = []; for (const h of c.h.slice(0, 3)) for (const [k, a] of await lista(h)) if (a.kind === 'file' && /^CONTROLE SALDO/.test(nk(k)) && /\.xls[xm]$/i.test(k) && !/^~\$/.test(k)) ctl.push([k, a]);
+    const R = await X.processos(ct, 'retencao'), G = []; for (const op of ['ferias', 'rescisao', 'decimo']) for (const p of await X.processos(ct, op)) G.push({ op, p });
+    const ini = [...(exts || []).flatMap(x => x.mret?.[0] || x.meses[0] || []), ...R.map(p => p.mes).filter(m => /-/.test(m))].sort()[0]?.slice(0, 4) || '', uteis = G.filter(({ p }) => ctl.length || !p.mes || p.mes.slice(0, 4) >= ini || Saldo.numero(p.n) === Saldo.numero(numero)), ret = R.slice(0, 36), res = uteis.sort((a, b) => b.p.mes.localeCompare(a.p.mes)).slice(0, 60), total = ctl.length + ret.length + res.length; let i = 0; const passo = () => anda(++i, total);
+    if (uteis.length > res.length) o.falhas.push(`Há mais de 60 resgates neste contrato. Os ${uteis.length - res.length} mais antigos não entraram na soma.`);
+    for (const [k, h] of ctl.slice(0, 2)) { passo(); try { const x = await guarda(ct + '|' + k, async () => { const f = await arq(h); if (f.size > MAXT) throw new Error('arquivo grande demais'); return Importar.planilha(f); }); if (x.ctrl) { o.controles.push({ ...x, cam: k }); o.lidos++; } } catch (e) { passa(e); o.falhas.push(`Não consegui ler “${k}”: ${e.message}.`); } }
+    const B = o.base = Saldo.partida([...o.controles, ...(exts || [])]), M = B ? B.ctrl ? Object.keys(B.meses).sort() : B.mret?.length ? B.mret : B.meses : [], fim = M.at(-1) || '', corte = ano ? ano + '-12' : '9999-99';
+    for (const p of ret) { passo(); if (/^20\d\d-\d\d$/.test(p.mes) && p.mes < fim && p.mes <= corte) continue; try { const q = await guarda('r|' + p.cam, () => X.abre(p, 'retencao')); if (q.x?.ct && normaliza(q.x.ct) !== ct) { o.falhas.push(`A retenção em “${p.nome}” é de outro contrato.`); continue; } if (q.x) { o.rets.push({ ...q.x, cam: p.cam }); o.lidos++; } else o.falhas.push(`Não há análise de retenção legível em “${p.nome}”.`); } catch (e) { passa(e); o.falhas.push(`Não consegui ler a retenção em “${p.nome}”: ${e.message}.`); } }
+    const desde = M[0] || o.rets.map(r => r.comp.slice(0, 7)).sort()[0] || '';
+    for (const { op, p } of res) { passo(); const n = Saldo.numero(p.n), eu = n && n === Saldo.numero(numero); if (!eu && (B?.ctrl && B.libs?.[n] || desde && p.mes.slice(0, 4) < desde.slice(0, 4))) continue;
+      try { const q = await guarda(op + '|' + p.cam, () => X.abre(p, op)); if (q.x) { o.resg.push({ n: p.n, m: op, x: q.x, cam: p.cam }); o.lidos++; } else if (q.erros?.length && !eu) o.falhas.push(`Não consegui ler o resgate em “${p.nome}”. Ele não foi descontado.`); } catch (e) { passa(e); if (!eu) o.falhas.push(`Não consegui ler o resgate em “${p.nome}”: ${e.message}. Ele não foi descontado.`); } }
+    return o;
   };
   return X;
 })();

@@ -103,15 +103,33 @@ const Importar = (() => {
   }
   /* ---- extrato por trabalhador e rubrica (SIGEC e Contratos.gov) ---- */
   async function extrato(w, arq) {
-    const C = await w.aba('Saldos por rubrica', 60000), L = w.nomes.includes('Lançamentos') ? await w.aba('Lançamentos', 200000) : {}, P = {}, presenca = Object.create(null), meses = new Set(), tipos = {}, mt = { ct: '', emp: '' }; let ruins = 0;
+    const C = await w.aba('Saldos por rubrica', 60000), L = w.nomes.includes('Lançamentos') ? await w.aba('Lançamentos', 200000) : {}, P = {}, presenca = Object.create(null), meses = new Set(), mret = new Set(), lib = {}, tipos = {}, mt = { ct: '', emp: '' }; let ruins = 0;
     for (const X of [C, L]) for (let k = 1; k < 9; k++) for (const c of 'ABCD') { const s = t(X, c + k), pr = c < 'D' ? t(X, String.fromCharCode(c.charCodeAt(0) + 1) + k) : ''; let g; if (!mt.ct && (g = /^contrato:\s*(.*)$/i.exec(s))) mt.ct = g[1] || (/:$/.test(pr) ? '' : pr); if (!mt.emp && (g = /^empresa:\s*(.*)$/i.exec(s))) mt.emp = g[1] || pr; }
     const val = a => { const v = C[a]?.v; return typeof v === 'number' ? v : typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : null; };
     const i0 = cabeca(C, 6) + 1, i1 = cabeca(L, 7) + 1; for (const a in C) { const m = /^A(\d+)$/.exec(a); if (!m || +m[1] < i0) continue; const nome = t(C, a).toUpperCase().replace(/\s+/g, ' '), s = nz(t(C, 'B' + m[1])), v = val('C' + m[1]); if (v == null || !s || s === 'total' || nome === 'TOTAL') continue;
       const k = /^13/.test(s) ? 'd13' : /^incidencia/.test(s) ? 'enc' : /^multa/.test(s) ? 'multa' : /^(ferias|abono)/.test(s) ? 'fer' : null; if (!k) { ruins++; continue; } const cont=presenca[nome]??={}; cont[k]=(cont[k]||0)+1; (P[nome] ??= { fer: 0, d13: 0, multa: 0, enc: 0 })[k] += v; }
     if (!Object.keys(P).length) throw new Error('não encontrei saldos no extrato');
     const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100, o = {}; for (const n in P) { const f = r2(P[n].fer), tc = r2(P[n].fer / 4); o[n] = { fer: r2(f - tc), terco: tc, d13: r2(P[n].d13), multa: r2(P[n].multa), enc: r2(P[n].enc) }; }
-    for (const a in L) { const m = /^C(\d+)$/.exec(a); if (!m || +m[1] < i1) continue; const me = t(L, a).padStart(2, '0'), an = t(L, 'D' + m[1]); if (/^\d\d$/.test(me) && /^20\d\d$/.test(an)) meses.add(an + '-' + me); const tp = t(L, 'B' + m[1]); if (tp) tipos[tp] = (tipos[tp] || 0) + 1; }
-    const g = /(20\d\d)(\d\d)(\d\d)T\d{6}/.exec(arq.name); return { ext: true, presenca, ct: mt.ct, emp: mt.emp, data: g ? `${g[1]}-${g[2]}-${g[3]}` : null, meses: [...meses].sort(), tipos, ruins, txs: taxas(L), s: o, arq: arq.name };
+    for (const a in L) { const m = /^C(\d+)$/.exec(a); if (!m || +m[1] < i1) continue; const me = t(L, a).padStart(2, '0'), an = t(L, 'D' + m[1]); if (/^\d\d$/.test(me) && /^20\d\d$/.test(an)) meses.add(an + '-' + me); const tp = t(L, 'B' + m[1]); if (tp) tipos[tp] = (tipos[tp] || 0) + 1; const ntp = nz(tp), bom = /^\d\d$/.test(me) && /^20\d\d$/.test(an); if (bom && /^(?:provis|reten)/.test(ntp)) mret.add(an + '-' + me);
+      if (/^libera/.test(ntp)) { const bruto = L['F' + m[1]]?.v ?? L['G' + m[1]]?.v, v = Math.abs(Number(bruto)); if (v) (lib[t(L, 'A' + m[1]).toUpperCase().replace(/\s+/g, ' ')] ??= []).push(r2(v)); } }
+    const g = /(20\d\d)(\d\d)(\d\d)T\d{6}/.exec(arq.name); const gn = /contrato[-_ ]+(\d{5})[-_ ]+(20\d\d)(?!\d)/i.exec(arq.name), pelo = !mt.ct && gn ? gn[1] + '/' + gn[2] : '';
+    return { ext: true, mret: [...mret].sort(), lib, ctNome: !!pelo, presenca, ct: mt.ct || pelo, emp: mt.emp, data: g ? `${g[1]}-${g[2]}-${g[3]}` : null, meses: [...meses].sort(), tipos, ruins, txs: taxas(L), s: o, arq: arq.name };
+  }
+  /* ---- "Controle Saldo CV": retenções e liberações lançadas pela SGCV, somadas por pessoa ---- */
+  async function controle(w, arq) {
+    const C = await w.aba('Dados CV', 30000), H = {}; let lin = 0;
+    const rx = [['comp', /^competencia reten/], ['proc', /^processo/], ['mov', /^movimento$/], ['nome', /^funcionario cv/], ['nome2', /^funcionario conforme/], ['cpf', /^cpf/], ['d13', /^13/], ['fer', /^ferias$/], ['terco', /^1\/3/], ['enc', /^encargos/], ['multa', /^multa/]];
+    for (const a in C) { const m = /^([A-Z]+)(\d+)$/.exec(a); if (+m[2] > 10) break; if (typeof C[a].v !== 'string') continue; const s = nz(C[a].v); for (const [k, r] of rx) if (!H[k] && r.test(s)) { H[k] = m[1]; if (k === 'mov') lin = +m[2]; } }
+    for (const k of ['comp', 'mov', 'cpf', 'd13', 'fer', 'terco', 'enc', 'multa']) if (!H[k]) throw new Error('o controle de saldo é diferente do esperado (coluna ' + k + ')');
+    const p = {}, meses = {}, libs = {}, r2 = v => Math.round((v + Number.EPSILON) * 100) / 100; let linhas = 0, outros = 0, fim = lin;
+    for (const a in C) { const m = /^[A-Z]+(\d+)$/.exec(a); if (+m[1] > fim) fim = +m[1]; }
+    for (let k = lin + 1; k <= fim; k++) { const mv = nz(t(C, H.mov + k)), ret = /^reten/.test(mv), lb = /^libera/.test(mv); if (!mv) continue; const c = cpf(C, H.cpf + k), nome = t(C, (H.nome || 'ZZZ') + k) || t(C, (H.nome2 || 'ZZZ') + k); if (!c && !nome) continue; if (!ret && !lb) { outros++; continue; }
+      const q = p[c || 'N:' + nome.toUpperCase()] ??= { nome, fer: 0, terco: 0, d13: 0, multa: 0, enc: 0 }; const g = lb && /(\d{1,7})\s*\/\s*(20\d\d)/.exec(t(C, H.proc + k)), b = g && ((libs[Number(g[1]) + '/' + g[2]] ??= {})[c || 'N:' + nome.toUpperCase()] ??= {});
+      for (const x of ['fer', 'terco', 'd13', 'multa', 'enc']) { const v = n(C, H[x] + k) || 0; q[x] += lb ? -Math.abs(v) : v; if (b) b[x] = r2((b[x] || 0) + Math.abs(v)); } linhas++;
+      if (!lb) { const s = t(C, H.comp + k), ms = []; for (const g of s.matchAll(/(20\d\d)-(\d\d)(?!\d)((?:\s*e\s*\d\d(?!\s*a\s))*)/g)) { ms.push(g[1] + '-' + g[2]); for (const z of g[3].matchAll(/\d\d/g)) ms.push(g[1] + '-' + z[0]); } const par = /\(?\s*\d{1,2}\s*a\s*(\d{1,2})/.exec(s); ms.forEach((x, i) => { const f = par && i === ms.length - 1 ? +par[1] : 31; meses[x] = Math.max(meses[x] || 0, f); }); } }
+    if (!linhas || !Object.keys(meses).length) throw new Error('o controle de saldo está vazio');
+    for (const c in p) for (const x of ['fer', 'terco', 'd13', 'multa', 'enc']) p[c][x] = r2(p[c][x]);
+    return { ctrl: true, p, meses, libs, linhas, outros, emp: t(await w.aba('Cadastro Terceirizados', 3).catch(() => ({})), 'D1'), arq: arq.name };
   }
   /* ---- análise de retenção mensal ---- */
   async function retencao(w, arq) {
@@ -136,6 +154,7 @@ const Importar = (() => {
   async function direta(arq) {
     const w = await abrir(arq), sol = w.nomes.filter(x => /^solicita..o de resgate$/.test(nz(x).replace(/ç|ã/g, '.')) || /^solicitacao de resgate/.test(nz(x)) && !/antiga/.test(nz(x)));
     if (w.nomes.includes('Saldos por rubrica')) return extrato(w, arq);
+    if (w.nomes.includes('Dados CV')) return controle(w, arq);
     if (w.nomes.includes('Análise Resgate')) { const x = await resgate(w, arq); if (x) return x; }
     if (w.nomes.includes('Análise Retenção')) return retencao(w, arq);
     for (const a of [...sol, ...(w.nomes.length <= 2 ? w.nomes : [])]) { const x = await pedido(w, arq, a); if (x) return x; }
