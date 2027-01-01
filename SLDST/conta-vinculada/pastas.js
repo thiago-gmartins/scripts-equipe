@@ -42,10 +42,55 @@ const Pastas = (() => {
   X.abre = async (pr, op, so) => { const L = (await planilhas(pr.h)).map(a => ({ ...a, o: ordem(a.nome, op) })).filter(a => a.o < 9), alts = L.map(a => a.nome), erros = [], segue = Freio.tarefa(); let c = so ? L.filter(a => a.nome === so) : L.sort((a, b) => a.o - b.o).slice(0, 6); if (c.filter(a => a.o === c[0]?.o).length > 1) for (const a of c) if (a.o === c[0].o) { a.f = await arq(a.h); a.mt = a.f.lastModified; } c.sort((a, b) => a.o - b.o || (b.mt || 0) - (a.mt || 0));
     for (const a of c.slice(0, 4)) { segue(); try { const f = a.f || await arq(a.h); a.mt = f.lastModified; if (f.size > MAXT) throw new Error('arquivo grande demais para abrir com segurança'); const y = await Importar.planilha(f); if (op === 'retencao' ? y.ret : y.m === op) return { x: y, alts, erros, fonte: { cam: pr.cam, nome: a.nome, mt: a.mt } }; } catch (e) { if (/interrompida|responder/.test(e.message)) throw e; erros.push(a.nome + ': ' + e.message); } }
     return { x: null, alts, erros, fonte: null }; };
-  // só por clique: procura o extrato nas pastas mais recentes do contrato, uma por vez
-  X.extratos = async (ct, anda) => { const c = X.contratos?.get(ct), l = []; if (!c) return { bom: null, mensais: 0 }; const P = [], segue = Freio.tarefa(); for (const op of ['retencao', 'decimo', 'ferias', 'rescisao']) P.push(...(X.proc.get(ct + '|' + op)?.length ? X.proc.get(ct + '|' + op) : await X.processos(ct, op))); P.sort((a, b) => b.mes.localeCompare(a.mes)); const Q = P.slice(0, 30);
-    for (const [i, p] of Q.entries()) { segue(); anda(i + 1, Q.length); for (const [k, h] of await lista(p.h)) if (h.kind === 'file' && /RELATORIO-EXTRATO/.test(nk(k)) && /\.xlsx$/i.test(k)) l.push({ cam: p.cam + '/' + k, h }); }
-    let mensais = 0; const b = []; for (const a of l.slice(0, 8)) { segue(); const f = await arq(a.h); if (f.size > MAXT) continue; let x; try { x = await Importar.planilha(f); } catch { continue; } if (!x.ext) continue; if (x.meses.length < 2) { mensais++; continue; } const u = x.meses.at(-1).split('-'); x.data ??= new Date(Date.UTC(+u[0], +u[1], 0)).toISOString().slice(0, 10); x.cam = a.cam; b.push(x); }
-    b.sort((p, q) => q.data.localeCompare(p.data)); return { bom: b[0] || null, mensais, vistas: Q.length, total: P.length }; };
+  // A abertura do pedido pesquisa apenas o PROAD selecionado. A busca geral continua sob demanda.
+  X.extratos = async (ct, anda, alvo, normaliza) => {
+    const segue = Freio.tarefa(), P = [], l = [], b = [];
+    const d = {vistas:0, candidatos:0, lidos:0, mensais:0, semPeriodo:0, divergentes:0, falhas:0, grandes:0, outros:0};
+    if (alvo) P.push(alvo);
+    else if (X.contratos?.has(ct)) {
+      for (const op of ['retencao','decimo','ferias','rescisao']) {
+        const cache = X.proc.get(ct+'|'+op);
+        P.push(...(Array.isArray(cache)&&cache.length ? cache : await X.processos(ct,op)));
+      }
+      P.sort((a,b)=>b.mes.localeCompare(a.mes));
+    }
+    const Q = P.slice(0,30);
+    const nome = k => nk(k).replace(/[^A-Z0-9]+/g,' ');
+    const falha = e => { if (/interrompida|responder/.test(e.message)) throw e; d.falhas++; };
+    async function examina(h,cam,sub) {
+      segue();
+      let itens;
+      try { itens=await lista(h); } catch(e){falha(e);return;}
+      d.vistas++;
+      for(const [k,a] of itens) {
+        if(a.kind!=='file'||/^~\$/.test(k))continue;
+        const n=nome(k);
+        if(!/EXTRATO|ANALITICO.*LANCAMENTO|LANCAMENTO.*ANALITICO|SALDOS? POR RUBRICA/.test(n))continue;
+        if(!/\.xls[xm]$/i.test(k)){d.outros++;continue;}
+        l.push({cam:cam+'/'+k,h:a});
+      }
+      if(sub)for(const [k,a] of itens.filter(([k,a])=>a.kind==='directory'&&!PULA.test(nk(k))&&/ANALISE|EXTRATO|SALDO|CONTRATOS GOV|SIGEC|RELATORIO|DOCUMENTO/.test(nome(k))).slice(0,4))
+        await examina(a,cam+'/'+k,false);
+    }
+    for(const [i,p] of Q.entries()){anda(i+1,Q.length);await examina(p.h,p.cam,!!alvo);}
+    d.candidatos=l.length;
+    for(const a of l.slice(0,8)){
+      segue();
+      try {
+        const f=await arq(a.h);
+        if(f.size>MAXT){d.grandes++;continue;}
+        const x=await Importar.planilha(f);segue();
+        if(!x.ext){d.falhas++;continue;}
+        d.lidos++;
+        if(x.ct && normaliza(x.ct)!==ct){d.divergentes++;continue;}
+        if(!x.meses.length){d.semPeriodo++;continue;}
+        if(x.meses.length===1){d.mensais++;continue;}
+        x.cam=a.cam;b.push(x);
+      }catch(e){falha(e);}
+    }
+    segue();
+    b.sort((a,b)=>(b.data||'').localeCompare(a.data||''));
+    return {...d, total:P.length, validos:b.length, bom:b[0]||null};
+  };
   return X;
 })();
