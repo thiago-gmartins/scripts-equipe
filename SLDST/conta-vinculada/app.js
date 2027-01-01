@@ -1,5 +1,5 @@
 {
-const VERSAO='1.11.2',$=i=>document.getElementById(i),E=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),r2=Motor.r2,F=v=>v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}),R=v=>'R$ '+F(v??0),N=v=>v==null?'':v.toFixed(2).replace('.',','),D=s=>s?s.split('-').reverse().join('/'):'',soma=(a,f)=>r2(a.reduce((t,x)=>t+f(x),0)),PC=v=>(v*100).toFixed(2).replace('.',',')+'%',pl=(n,a,b)=>n+' '+(n===1?a:b);
+const VERSAO='1.11.3',$=i=>document.getElementById(i),E=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),r2=Motor.r2,F=v=>v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}),R=v=>'R$ '+F(v??0),N=v=>v==null?'':v.toFixed(2).replace('.',','),D=s=>s?s.split('-').reverse().join('/'):'',soma=(a,f)=>r2(a.reduce((t,x)=>t+f(x),0)),PC=v=>(v*100).toFixed(2).replace('.',',')+'%',pl=(n,a,b)=>n+' '+(n===1?a:b);
 const lerN=s=>{s=String(s).trim().replace(/[R$\s]/g,'');if(!s)return null;if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');const v=Number(s);return Number.isFinite(v)&&v>=0?r2(v):NaN};
 const hoje=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return`${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}`},T=s=>Date.parse(s+'T00:00Z')/864e5,mais=(s,n)=>new Date((T(s)+n)*864e5).toISOString().slice(0,10),falta=s=>{const n=T(s)-T(hoje());return n<0?`atrasado ${pl(-n,'dia','dias')}`:n?`em ${pl(n,'dia','dias')}`:'hoje'};
 const EXO=JSON.stringify(Exemplo),POS=Exemplo.posicao,JU=Exemplo.judicial,CT=[],P=[],HI=[],RT=[],SAL={},SALM={},ct=n=>CT.find(c=>c.ct===n)||{ct:n,emp:'',tx:0,sis:'SIGEC',norma:'',obj:''},erros=[];let EXM=false;
@@ -346,7 +346,7 @@ function papel(p,w,c,s){const l=c.L.find(q=>q.k===s.k)||c.L[0],ln=(n,v,h)=>`<div
   if(s.l==='devido')return`<div class="pp"><b>Cálculo do devido</b><div><span>${l.nota}</span></div>${ln(NR[l.k],l.lim.devido,1)}</div>`;
   const pg=+w.id%5+1,cb={solicitado:['Planilha de resgate','documento 3, página 1'],pago:p.m==='ferias'?['Recibo de férias','documento 5, página '+pg]:p.m==='rescisao'?['TRCT','documento 6, página '+pg]:['Folha do 13º','documento 4, página '+pg],saldo:['Extrato, saldos por rubrica',`posição de ${D(POS)}, mais retenções e menos resgates concluídos`]}[s.l];
   let L=c.L.filter(q=>s.l in q.lim).map(q=>ln(NR[q.k],q.lim[s.l],q.k===l.k));if(s.l==='pago'&&w.abonoPago)L=[ln('Férias gozadas, com 1/3',r2(w.pago-w.abonoPago)),ln('Abono pecuniário, com 1/3',w.abonoPago),ln('Total pago',w.pago,1)];
-  return`<div class="pp"><b>${cb[0]}</b><p class="muted small">PROAD ${E(p.n)}, ${w.real?(s.l==='solicitado'?'valor do pedido':s.l==='saldo'?(ex(p,w).sal?'digitado aqui':w.sr?.[l.k]!=null?'valor da planilha de análise':`extrato de ${D(SALM[p.ct]?.data)}`):p.origem==='proad'&&w.leit?.fontes.pago?`documento ${E(w.leit.fontes.pago.doc)}, página ${w.leit.fontes.pago.pag}`:p.origem?'digitado aqui':'valor da planilha de análise'):cb[1]+'. Exemplo fictício'}.</p><div><span>${E(quem(w))}</span><span>${w.real?'':`CPF ***.***.***-${w.id}`}</span></div>${L.join('')}</div>`}
+  return`<div class="pp"><b>${cb[0]}</b><p class="muted small">PROAD ${E(p.n)}, ${w.real?(s.l==='solicitado'?'valor do pedido':s.l==='saldo'?(ex(p,w).fonteSaldoPD?.[l.k]!=null&&ex(p,w).fonteSaldoPD[l.k]===ex(p,w).sal?.[l.k]?'documento '+E(ex(p,w).fonteSaldoPD.doc)+' do PROAD':ex(p,w).sal?'digitado aqui':w.sr?.[l.k]!=null?'valor da planilha de análise':`extrato de ${D(SALM[p.ct]?.data)}`):p.origem==='proad'&&w.leit?.fontes.pago?`documento ${E(w.leit.fontes.pago.doc)}, página ${w.leit.fontes.pago.pag}`:p.origem?'digitado aqui':'valor da planilha de análise'):cb[1]+'. Exemplo fictício'}.</p><div><span>${E(quem(w))}</span><span>${w.real?'':`CPF ***.***.***-${w.id}`}</span></div>${L.join('')}</div>`}
 /* ---------- entrada de planilhas ---------- */
 const livre=(b,q)=>{let n=b,j=1;while(q(n))n=`${b} (${++j})`;return n},novoUid=(L,b)=>{let u=slug(b)||'sem-numero',j=1;if(/sem-/.test(u))u+='-'+Math.random().toString(36).slice(2,7);const o=u;while(L.some(x=>x.uid===u))u=o+'-'+(++j);return u};
 const ids=W=>{const v={};for(const w of W){const b=w.cpf||'N:'+nk(w.nome||'SEM NOME');v[b]=(v[b]||0)+1;w.id=v[b]>1?b+'#'+v[b]:b;w.real=true;delete w.cpf}};
@@ -381,6 +381,44 @@ const falhou=e=>{REAL.falha=true;REAL.aviso='Não consegui ler a pasta: '+(e?.me
 async function procDe(p){const k=p.ct+'|'+p.m;let L=Pastas.proc.get(k);if(!Array.isArray(L)){if(!Pastas.contratos)await Pastas.varre(Guarda.raiz());L=await Pastas.processos(p.ct,p.m);Pastas.proc.set(k,L)}return L.find(x=>x.cam===p.fonte?.cam)}
 const telasSaldo=['documentos','conferir','certidao','gerar'];
 const emBusca=c=>Object.values(REAL.buscas).some(b=>b.contrato===c&&b.situacao==='procurando');
+const previaProad=new WeakMap();
+const podeSaldoPD=p=>p?.m==='ferias'&&p.origem==='proad'&&typeof Conector!=='undefined'&&Conector.pode&&typeof SaldoProad!=='undefined';
+function novasLinhas(p,op){
+  return op.linhas.flatMap(q=>{
+    const w=p.w.find(w=>w.id===q.id&&w.nome===q.nome);
+    if(!w||w.sr?.fer!=null||ex(p,w).sal?.fer!=null||ex(p,w).sal?.enc!=null)return [];
+    return [{q,w}];
+  });
+}
+function revisarProad(p,b){
+  const usados=p.w.filter(w=>ex(p,w).fonteSaldoPD);
+  const aviso=usados.length?'<p>Saldo confirmado neste pedido para '+pl(usados.length,'trabalhador','trabalhadores')+'.</p>':'';
+  if(!b||SAL[p.ct]||SALM[p.ct])return aviso;
+  return aviso+(previaProad.get(b)||[]).map((o,i)=>{
+    const linhas=novasLinhas(p,o);
+    if(!linhas.length)return '';
+    return `<details><summary>Conferir documento ${E(o.doc)} · ${E(o.de)} a ${E(o.ate)} · emissão ${D(o.dt)}</summary>
+      <p><a target="_blank" rel="noopener" href="https://proad.trt3.jus.br/proad/pages/exibirarquivo?idArquivo=${encodeURIComponent(o.arq)}">Abrir documento ${E(o.doc)}</a>. Confira o período, os saldos e se o resgate já foi descontado.</p>
+      <table><thead><tr><th>Trabalhador</th><th>Férias com terço</th><th>Encargos</th></tr></thead><tbody>${linhas.map(({q,w})=>`<tr><td>${E(quem(w))}</td><td>${R(q.fer.v)}</td><td>${R(q.enc.v)}</td></tr>`).join('')}</tbody></table>
+      <button class="btn" type="button" data-aplica-pd="${i}">Confirmar estes saldos só neste pedido</button></details>`;
+  }).join('');
+}
+function aplicaSaldoPD(p,i){
+  if(!p||EXM||S.fim[p.n]||p.cmp||S.ct!==p.ct||SAL[p.ct]||SALM[p.ct])return;
+  const b=REAL.buscas[p.n],o=previaProad.get(b)?.[i];
+  if(!o||b.contrato!==p.ct||!telasSaldo.includes(rota()))return;
+  const linhas=novasLinhas(p,o);
+  if(!linhas.length)return;
+  muda(()=>{
+    for(const {q,w} of linhas){
+      const a=ed(p,w);
+      a.sal={...a.sal,fer:q.fer.v,enc:q.enc.v};
+      a.fonteSaldoPD={doc:o.doc,data:o.dt,de:o.de,ate:o.ate,fer:q.fer.v,enc:q.enc.v};
+    }
+    b.situacao='saldo confirmado no pedido';b.documentoConfirmado=o.doc;b.confirmados=linhas.length;
+    delete REAL.sst[p.ct];previaProad.delete(b);
+  });
+}
 function painelSaldo(p){
   if(EXM||!p||S.fim[p.n]||p.cmp||p.ct!==S.ct)return '';
   const b=REAL.buscas[p.n],c=p.ct,ocupado=emBusca(c);
@@ -390,31 +428,56 @@ function painelSaldo(p){
   return `<div class="note info"><b>Saldo do contrato ${E(c)}</b> · <span id="busca-status" role="status">${E(SALM[c]?'Extrato em uso de '+D(SALM[c].data):info||'Aguardando pesquisa')}</span>
     ${b?.localizacao?' · '+E(b.localizacao):''}
     ${arquivos.length?`<details><summary>Arquivos da busca (${arquivos.length})</summary>${arquivos.map(a=>`<div class="small" style="overflow-wrap:anywhere">${E(a.arquivo)} — ${E(a.resultado)}</div>`).join('')}</details>`:''}
-    ${Guarda.dir&&!SALM[c]&&!REAL.ext&&!ocupado?'<button type="button" class="lk" id="repetir-saldo">Procurar novamente</button>':''}
+    ${b?.proad?'<p>PROAD · '+E(b.proad)+'</p>':''}
+    ${revisarProad(p,b)}
+    ${podeSaldoPD(p)&&!ocupado&&!SALM[c]&&!REAL.ext?`<details><summary>Localizar pelo número do documento</summary>
+    <label>Documento do PROAD ${E(p.n)} <input id="saldo-doc" inputmode="numeric" maxlength="6" style="max-width:100px"></label>
+    <button type="button" class="btn sec" id="buscar-doc">Ler documento</button></details>`:''}
+    ${(Guarda.dir||podeSaldoPD(p))&&!SALM[c]&&!REAL.ext&&!ocupado?'<button type="button" class="lk" id="repetir-saldo">Procurar novamente</button>':''}
     <a href="#saldos">Saldo e conciliação</a></div>`;
 }
 function atualizaPainel(){
   const el=$('painel-saldo');
   if(el)el.innerHTML=painelSaldo(ped());
 }
-function iniciaSaldo(p,repetir=false){
+function iniciaSaldo(p,repetir=false,doc){
   if(EXM||!p||p.ct!==S.ct||S.fim[p.n]||p.cmp||emBusca(p.ct))return;
   const c=p.ct, anterior=REAL.buscas[p.n];
+  if(!repetir&&p.w?.length&&p.w.every(w=>ex(p,w).fonteSaldoPD&&ex(p,w).sal?.fer!=null&&ex(p,w).sal?.enc!=null)){
+    REAL.buscas[p.n]??={contrato:c,situacao:'saldo confirmado no pedido'};return;
+  }
   if(!repetir&&anterior&&anterior.contrato===c&&anterior.situacao!=='contexto alterado'&&!(anterior.situacao==='pasta desconectada'&&Guarda.dir))return;
-  const motivo=!Guarda.dir?'pasta desconectada':!c||c==='Sem contrato'?'contrato não identificado':SALM[c]||SAL[c]?'saldo já carregado':REAL.ext?'importação em conferência':REAL.revisar[c]&&!repetir?'extrato em conferência':'';
+  const motivo=!Guarda.dir&&!podeSaldoPD(p)?'pasta desconectada':!c||c==='Sem contrato'?'contrato não identificado':SALM[c]||SAL[c]?'saldo já carregado':REAL.ext?'importação em conferência':REAL.revisar[c]&&!repetir&&!podeSaldoPD(p)?'extrato em conferência':'';
   if(motivo)REAL.buscas[p.n]={contrato:c,situacao:motivo};
-  else saldoPasta(c,repetir,p);
+  else saldoPasta(c,repetir,p,doc);
   atualizaPainel();
 }
-async function saldoPasta(c,ja,p){
+async function saldoPasta(c,ja,p,doc){
   if(emBusca(c))return;
   const pasta=Guarda.dir, avisos=REAL.sst, chave=p?.n||'contrato '+c,segue=Freio.tarefa();
   const log=REAL.buscas[chave]={contrato:c,modo:p&&!ja?'automático':'manual',situacao:'procurando',arquivos:[]};
+  if(doc)log.docEscolhido=doc;
   const atual=()=>!EXM&&pasta===Guarda.dir&&avisos===REAL.sst&&REAL.buscas[chave]===log&&S.ct===c&&(!p||ped()===p&&!S.fim[p.n]&&!p.cmp);
   const nota=t=>{if(!atual())return;avisos[c]=log.andamento=t;for(const id of ['sst','busca-status']){const e=$(id);if(e)e.textContent=t}};
   const normaliza=v=>chCt(v.replace(/^(\d{5})-(20\d\d)$/,'$1/$2'));
   nota('Localizando a pasta do contrato…');
   try{
+    if(podeSaldoPD(p)){
+      nota('Consultando relatórios do PROAD…');
+      try{
+        const opcoes=await SaldoProad.ler(p,PD.o,normaliza,hoje(),()=>{segue();if(!atual())throw Error('contexto alterado')},nota,log);
+        segue();
+        if(!atual()||SAL[c]||SALM[c]||REAL.ext){log.situacao='contexto alterado';return}
+        log.proad=log.candidatosProad?pl(log.candidatosProad,'documento identificado','documentos identificados')+(log.candidatosProad>6?' (limite de seis por busca)':''):doc?'documento não localizado neste processo':'nenhum relatório identificado pelas descrições';
+        if(opcoes.length){
+          previaProad.set(log,opcoes);
+          log.situacao=opcoes.some(o=>novasLinhas(p,o).length)?'confira os saldos do PROAD':'saldos já informados no pedido';
+          nota(log.situacao);return;
+        }
+      }catch(e){segue();if(!atual()){log.situacao='contexto alterado';return}log.proad='consulta indisponível. Verifique o conector e a sessão'}
+    }else if(p?.origem==='proad'&&p.m==='ferias')log.proad='conector indisponível';
+    if(doc){log.situacao=log.arquivos[0]?.resultado||log.proad||'documento indisponível';nota(log.situacao);return}
+    if(!pasta){log.situacao='nenhum saldo aplicado. Pasta desconectada';nota(log.situacao);return}
     if(Pastas.lendo)await Pastas.lendo;
     if(!Pastas.contratos||ja&&p&&!Pastas.contratos.has(c))await Pastas.varre(Guarda.raiz());
     segue();
@@ -434,13 +497,19 @@ async function saldoPasta(c,ja,p){
       x=await procura(null,alvo);
     }
     const stats=log;
-    if(!atual()||REAL.ext||p&&(SALM[c]||SAL[c]||!ja&&REAL.revisar[c]||![...telasSaldo,'saldos'].includes(rota()))){
+    if(!atual()||REAL.ext||p&&(SALM[c]||SAL[c]||!ja&&REAL.revisar[c]&&!podeSaldoPD(p)||![...telasSaldo,'saldos'].includes(rota()))){
       log.situacao='contexto alterado';return;
     }
     if(x){
       const v=T(hoje())-T(x.data);
       Object.assign(log,{data:x.data,de:x.meses[0],ate:x.meses.at(-1),rubricasDesconhecidas:x.ruins});
-      const motivo=!x.ct?'contrato ausente':!Number.isFinite(v)||mais(x.data,0)!==x.data?'data ausente ou inválida':v<0?'data futura':v>45?'extrato com mais de 45 dias':x.ruins?'rubricas desconhecidas':stats.validos>1?'mais de um extrato':p&&!['documentos','saldos'].includes(rota())?'confirme o extrato antes de atualizar a análise':p&&log.buscaAmpliada?'confirme a origem e o período do extrato encontrado no contrato':p&&(stats.falhas||stats.grandes||stats.candidatos>8)?'busca incompleta':p&&p.av?.length?'divergência no pedido':p&&!/relatorio-extrato/i.test(x.arq)?'confirme o período do relatório':SALM[c]&&x.data<=SALM[c].data?'já existe saldo da mesma data ou mais recente':'';
+      const ref=p?.m==='ferias'&&(p.data||p.w?.map(w=>w.gozoIni).filter(Boolean).sort()[0]);
+      if(ref&&/^20\d\d-\d\d-\d\d$/.test(ref)&&((x.data&&x.data<ref)||x.meses.at(-1)<ref.slice(0,7))){
+        log.situacao='extrato anterior ao pedido';log.motivo=log.situacao+(!x.ct?' e contrato ausente':'');
+        const item=log.arquivos.find(a=>a.arquivo===x.cam);if(item)item.resultado=log.motivo;
+        nota(log.motivo);return;
+      }
+      const motivo=p?.w?.some(w=>ex(p,w).fonteSaldoPD)?'já há saldos do PROAD neste pedido':!x.ct?'contrato ausente':!Number.isFinite(v)||mais(x.data,0)!==x.data?'data ausente ou inválida':v<0?'data futura':v>45?'extrato com mais de 45 dias':x.ruins?'rubricas desconhecidas':stats.validos>1?'mais de um extrato':p&&!['documentos','saldos'].includes(rota())?'confirme o extrato antes de atualizar a análise':p&&log.buscaAmpliada?'confirme a origem e o período do extrato encontrado no contrato':p&&(stats.falhas||stats.grandes||stats.candidatos>8)?'busca incompleta':p&&p.av?.length?'divergência no pedido':p&&!/relatorio-extrato/i.test(x.arq)?'confirme o período do relatório':SALM[c]&&x.data<=SALM[c].data?'já existe saldo da mesma data ou mais recente':'';
       const item=log.arquivos.find(a=>a.arquivo===x.cam);
       if(motivo){
         if(x.ct)x.ct=c;REAL.revisar[c]=x;log.situacao='aguarda confirmação';log.motivo=motivo;
@@ -548,6 +617,12 @@ addEventListener('click',e=>{const a=e.target.closest('button,a');if(!a)return;c
   else if(a.id==='ptd'){REAL.tudo=true;draw()}
   else if(a.id==='rele')rele();
   else if(a.id==='gmd')geraModelo();
+  else if(a.id==='buscar-doc'){
+    const doc=$('saldo-doc')?.value.trim();
+    if(!/^[1-9]\d{0,5}$/.test(doc))return diz('Informe o número do documento deste PROAD.');
+    if(podeSaldoPD(p))iniciaSaldo(p,true,doc);
+  }
+  else if(d.aplicaPd!==undefined)aplicaSaldoPD(p,+d.aplicaPd);
   else if(a.id==='repetir-saldo')iniciaSaldo(ped(),true);
   else if(a.id==='sbu'){saldoPasta(S.ct,1);draw()}
   else if(a.id==='lot')lote();
@@ -588,7 +663,7 @@ addEventListener('click',e=>{const a=e.target.closest('button,a');if(!a)return;c
   else if(a.id==='csv')baixa(`Memoria PROAD ${p.n.replace(/[^\w.-]+/g,'-')}.csv`,csv(memo(tot(p).C)),'text/csv');
   else if(a.id==='rcc')copia(tsv(mret(r)),'Retenção copiada. Cole no Excel.');
   else if(a.id==='rcsv')baixa(`Retencao ${r.k.replace(/[^\w.-]+/g,' ').trim()}.csv`,csv(mret(r)),'text/csv');
-  else if(a.id==='dg'){e.preventDefault();baixa(`Diagnostico Conta Vinculada ${hoje()}.json`,JSON.stringify({versao:VERSAO,quando:new Date().toISOString(),tela:rota(),navegador:navigator.userAgent,modo:EXM?'exemplos':'uso',estado:EXM?S:{regras:S.rg,concluidos:Object.keys(S.fim).length,contratosComSaldo:Object.keys(SAL).length,pasta:!!Guarda.dir,erroPasta:Guarda.erro,buscasSaldo:Object.fromEntries(Object.entries(REAL.buscas).map(([n,b])=>[n,{...b,arquivos:b.arquivos?.map(({resultado},i)=>({ordem:i+1,resultado}))}]))},naoLidos:REAL.erros.map(e=>e.e),comparacao:EXM?undefined:linhasReais().slice(1),totais:P.map(q=>{const t=tot(q);return{proad:q.n,tipo:q.t,origem:q.origem,contrato:q.ct,dataSaldo:SALM[q.ct]?.data||null,solicitado:t.s,liberar:t.l,indeferir:t.i,pendente:t.p}}),erros},null,1),'application/json')}});
+  else if(a.id==='dg'){e.preventDefault();baixa(`Diagnostico Conta Vinculada ${hoje()}.json`,JSON.stringify({versao:VERSAO,quando:new Date().toISOString(),tela:rota(),navegador:navigator.userAgent,modo:EXM?'exemplos':'uso',estado:EXM?S:{regras:S.rg,concluidos:Object.keys(S.fim).length,contratosComSaldo:Object.keys(SAL).length,pasta:!!Guarda.dir,erroPasta:Guarda.erro,buscasSaldo:Object.fromEntries(Object.entries(REAL.buscas).map(([n,b])=>[n,{...b,arquivos:b.arquivos?.map(({resultado,doc,data,de,ate},i)=>({ordem:i+1,resultado,doc,data,de,ate}))}]))},naoLidos:REAL.erros.map(e=>e.e),comparacao:EXM?undefined:linhasReais().slice(1),totais:P.map(q=>{const t=tot(q);return{proad:q.n,tipo:q.t,origem:q.origem,contrato:q.ct,dataSaldo:SALM[q.ct]?.data||null,solicitado:t.s,liberar:t.l,indeferir:t.i,pendente:t.p}}),erros},null,1),'application/json')}});
 const pct=v=>{const n=lerN(String(v).replace('%',''));return n==null?null:Number.isNaN(n)?NaN:n>1?Math.round(n*100)/1e4:n};
 function lerCampos(p,f,w){const o={},ruim=[];for(const i of f.querySelectorAll('[data-k]')){const t=i.dataset.t,b=i.value.trim();let v=b||null;if(t==='v'||t==='i'){v=lerN(b);if(Number.isNaN(v)){ruim.push(i.parentNode.firstChild.textContent);continue}}o[i.dataset.k]=v}
   if(ruim.length)return{er:`Use um valor como 1.234,56 em: ${ruim.join(', ')}.`};const nome='nome'in o?o.nome:w?.nome,cpf='cpf'in o?String(o.cpf||'').replace(/\D/g,''):null;if(!nome)return{er:'Informe o nome.'};if(cpf&&cpf.length!==11)return{er:'O CPF precisa ter 11 números.'};
@@ -623,7 +698,7 @@ addEventListener('change',e=>{const t=e.target,d=t.dataset;if(t.id==='fr')return
 const Ci=typeof CITela==='undefined'?null:CITela({$,E,draw,rota,ir,copia,baixa,diz,pl,lerN,nav,instala,exemplo:Exemplo.ci,exm:()=>EXM,nomes:()=>REAL.nomes,ocupado:()=>PD.lendo,anota:(q,e)=>erros.push({q,e:String(e).slice(0,200)}),pedido:n=>EXM?null:P.find(p=>nbase(p.n)===n&&p.m==='ferias')||null});
 /* chegada pelo botão CV do PROAD: #proad=12345/2026 */
 function chega(){const m=location.hash.match(/^#proad=(\d{1,6})\/(20\d\d)$/);if(!m)return false;if(EXM)modo(false);history.replaceState(null,'','#proad');S.op=S.m=null;buscaPD(`${Number(m[1])}/${m[2]}`,'');return true}
-Conector.aoLigar=()=>{if(['contrato','pedido'].includes(rota())&&!EXM){const v=$('pdn')?.value;if(v)PD.n=v;draw()}};
+Conector.aoLigar=()=>{if(!EXM&&telasSaldo.includes(rota())&&podeSaldoPD(ped())&&(!REAL.buscas[S.p]||REAL.buscas[S.p].proad==='conector indisponível'||REAL.buscas[S.p].situacao==='pasta desconectada'))iniciaSaldo(ped(),true);if(['contrato','pedido'].includes(rota())&&!EXM){const v=$('pdn')?.value;if(v)PD.n=v;draw()}};
 addEventListener('hashchange',()=>{if(!chega())draw()});$('ver').textContent=VERSAO;
 const ini=async()=>{S=INI();draw();if(await Guarda.lembra()==='ok')try{await puxa()}catch(e){REAL.aviso='Não consegui ler a pasta: '+e.message+'.'}if(!PD.fase||PD.fase!=='buscando')draw();setTimeout(chega,600)};
 /* nenhum dado de trabalhador sai da página, nem quando ela é atualizada */

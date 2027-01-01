@@ -103,15 +103,15 @@ const Importar = (() => {
   }
   /* ---- extrato por trabalhador e rubrica (SIGEC e Contratos.gov) ---- */
   async function extrato(w, arq) {
-    const C = await w.aba('Saldos por rubrica', 60000), L = w.nomes.includes('Lançamentos') ? await w.aba('Lançamentos', 200000) : {}, P = {}, meses = new Set(), tipos = {}, mt = { ct: '', emp: '' }; let ruins = 0;
+    const C = await w.aba('Saldos por rubrica', 60000), L = w.nomes.includes('Lançamentos') ? await w.aba('Lançamentos', 200000) : {}, P = {}, presenca = Object.create(null), meses = new Set(), tipos = {}, mt = { ct: '', emp: '' }; let ruins = 0;
     for (const X of [C, L]) for (let k = 1; k < 9; k++) for (const c of 'ABCD') { const s = t(X, c + k), pr = c < 'D' ? t(X, String.fromCharCode(c.charCodeAt(0) + 1) + k) : ''; let g; if (!mt.ct && (g = /^contrato:\s*(.*)$/i.exec(s))) mt.ct = g[1] || (/:$/.test(pr) ? '' : pr); if (!mt.emp && (g = /^empresa:\s*(.*)$/i.exec(s))) mt.emp = g[1] || pr; }
     const val = a => { const v = C[a]?.v; return typeof v === 'number' ? v : typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : null; };
     const i0 = cabeca(C, 6) + 1, i1 = cabeca(L, 7) + 1; for (const a in C) { const m = /^A(\d+)$/.exec(a); if (!m || +m[1] < i0) continue; const nome = t(C, a).toUpperCase().replace(/\s+/g, ' '), s = nz(t(C, 'B' + m[1])), v = val('C' + m[1]); if (v == null || !s || s === 'total' || nome === 'TOTAL') continue;
-      const k = /^13/.test(s) ? 'd13' : /^incidencia/.test(s) ? 'enc' : /^multa/.test(s) ? 'multa' : /^(ferias|abono)/.test(s) ? 'fer' : null; if (!k) { ruins++; continue; } (P[nome] ??= { fer: 0, d13: 0, multa: 0, enc: 0 })[k] += v; }
+      const k = /^13/.test(s) ? 'd13' : /^incidencia/.test(s) ? 'enc' : /^multa/.test(s) ? 'multa' : /^(ferias|abono)/.test(s) ? 'fer' : null; if (!k) { ruins++; continue; } const cont=presenca[nome]??={}; cont[k]=(cont[k]||0)+1; (P[nome] ??= { fer: 0, d13: 0, multa: 0, enc: 0 })[k] += v; }
     if (!Object.keys(P).length) throw new Error('não encontrei saldos no extrato');
     const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100, o = {}; for (const n in P) { const f = r2(P[n].fer), tc = r2(P[n].fer / 4); o[n] = { fer: r2(f - tc), terco: tc, d13: r2(P[n].d13), multa: r2(P[n].multa), enc: r2(P[n].enc) }; }
     for (const a in L) { const m = /^C(\d+)$/.exec(a); if (!m || +m[1] < i1) continue; const me = t(L, a).padStart(2, '0'), an = t(L, 'D' + m[1]); if (/^\d\d$/.test(me) && /^20\d\d$/.test(an)) meses.add(an + '-' + me); const tp = t(L, 'B' + m[1]); if (tp) tipos[tp] = (tipos[tp] || 0) + 1; }
-    const g = /(20\d\d)(\d\d)(\d\d)T\d{6}/.exec(arq.name); return { ext: true, ct: mt.ct, emp: mt.emp, data: g ? `${g[1]}-${g[2]}-${g[3]}` : null, meses: [...meses].sort(), tipos, ruins, txs: taxas(L), s: o, arq: arq.name };
+    const g = /(20\d\d)(\d\d)(\d\d)T\d{6}/.exec(arq.name); return { ext: true, presenca, ct: mt.ct, emp: mt.emp, data: g ? `${g[1]}-${g[2]}-${g[3]}` : null, meses: [...meses].sort(), tipos, ruins, txs: taxas(L), s: o, arq: arq.name };
   }
   /* ---- análise de retenção mensal ---- */
   async function retencao(w, arq) {
