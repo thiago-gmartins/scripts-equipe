@@ -150,5 +150,10 @@ const Pastas = (() => {
       try { const q = await guarda(op + '|' + p.cam, () => X.abre(p, op)); if (q.x) { o.resg.push({ n: p.n, m: op, x: q.x, cam: p.cam }); o.lidos++; } else if (q.erros?.length && !eu) o.falhas.push(`Não consegui ler o resgate em “${p.nome}”. Ele não foi descontado.`); } catch (e) { passa(e); if (!eu) o.falhas.push(`Não consegui ler o resgate em “${p.nome}”: ${e.message}. Ele não foi descontado.`); } }
     return o;
   };
+  // Retenções só dos meses pedidos, para a remuneração
+  X.meses = async (ct, M, normaliza) => { const segue = Freio.tarefa(), o = {}; for (const p of await X.processos(ct, 'retencao')) { if (!M.includes(p.mes)) continue; segue(); const k = 'r|' + p.cam; let q = X.lidas.get(k); if (!q) X.lidas.set(k, q = await X.abre(p, 'retencao')); const x = q.x; if (!x || x.ct && normaliza(x.ct) !== ct || x.comp.slice(0, 7) !== p.mes) continue; o[p.mes] = o[p.mes] ? { ...x, w: [...o[p.mes].w, ...x.w] } : x; } return o; };
+  // Em qual contrato está a pasta deste PROAD? Só lista pastas, uma por vez.
+  X.achaContrato = async (numero, op, anda) => { const segue = Freio.tarefa(), alvo = Saldo.numero(numero), o = [], L = [...X.contratos.values()].filter(c => !c.enc).slice(0, 60); if (!/^\d{1,7}\/20\d\d$/.test(alvo)) return o; let i = 0;
+    for (const c of L) { segue(); anda(++i, L.length); const k = c.ct + '|' + op; let P = X.proc.get(k); if (!Array.isArray(P)) X.proc.set(k, P = await X.processos(c.ct, op)); const a = P.find(p => p.n && Saldo.numero(p.n) === alvo); if (a) o.push({ ct: c.ct, emp: c.emp, cam: a.cam }); } return o; };
   return X;
 })();

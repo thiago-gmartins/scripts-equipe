@@ -74,5 +74,7 @@ const Saldo = (() => {
     if (faltam.length) avisos.push(`Falta a retenção de ${[...new Set(faltam)].map(mm).join(', ')}. Por isso, a soma pode estar abaixo do saldo real.`);
     return { acha: (c, nome) => { const g = G.get(chave(c, nome)); return g && !g.vazio && !g.k.startsWith('AMB:') ? g : null; }, G, desde, ate, base: B ? B.ext ? 'extrato' : 'controle' : null, faltam, fontes, avisos, txs, feitos, dentro, retencoes: novas.length };
   }
-  return { monta, partida, numero, parecido, mm };
+  // remuneração da pessoa na planilha de retenção de um mês. Com mais de um valor, não escolhe.
+  const remun = (r, cpf, nome) => { const n = nk(nome), v = [...new Set(r.w.filter(w => w.pc > 0 && (cpf && w.cpf === cpf && parecido(w.nome, nome) || n && nk(w.nome) === n)).map(w => r2(w.pc)))]; return v.length === 1 ? v[0] : null; };
+  return { monta, partida, numero, parecido, mm, remun };
 })();
