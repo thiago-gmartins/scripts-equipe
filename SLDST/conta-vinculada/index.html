@@ -6,7 +6,7 @@
 <style>
 :root{color-scheme:light;--bg:#f5f6f8;--card:#fff;--line:#e3e6eb;--ink:#1f2933;--muted:#5c6773;--blue:#2f6fb5;--blue-soft:#eaf1fa;--ok:#2e7d4f;--ok-soft:#e8f4ec;--warn:#8a5200;--warn-soft:#fdf3e3;--bad:#b3261e;--bad-soft:#fbeaea}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-body{margin:0;font:14px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);overflow-x:clip}
+html{scrollbar-gutter:stable}body{margin:0;font:14px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);overflow-x:clip}
 h1,h2,h3,p{margin:0}a{color:var(--blue)}
 header.t{background:#fff;border-bottom:1px solid var(--line);padding:14px 28px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px}
 header.t h1{font-size:18px;font-weight:600}header.t h1 a{color:inherit;text-decoration:none}header.t .ver{margin-left:auto;color:var(--muted);font-size:12px}
@@ -54,6 +54,7 @@ details>form.row{margin:4px 0 10px}
 .pa{position:relative;border-radius:6px;margin:0 -8px;padding:3px 8px}.pa p{margin:0}.p-cab{margin-bottom:9px}.p-corpo p,.p-voc p,.p-fecho p,.p-aten p{text-indent:3.4em;text-align:justify}.p-voc{margin:14px -8px 8px}.p-fecho,.p-aten{margin-top:12px}.p-local,.p-nome,.p-cargo{text-align:center}.p-local{margin:14px -8px 26px}.pa[data-cip]{cursor:text}.pa[data-cip]:hover{background:#f3f7fc}.pb{display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-top:-2px;font-family:system-ui,sans-serif}.pb .lk{padding:0 0 2px;font-size:12px}@media(hover:hover){.pb{position:absolute;right:8px;bottom:-9px;margin:0;z-index:1}.pb .lk{opacity:0;background:#fff;border:1px solid #c9d6e6;border-radius:5px;padding:1px 9px;text-decoration:none;box-shadow:0 1px 3px #0002}.pa:hover .lk,.pb .lk:focus-visible{opacity:1}}.pe{border:1px solid var(--blue);border-radius:8px;background:#f7fafd;padding:12px;margin:8px 0;font-family:system-ui,sans-serif}.pe textarea{font:14px/1.55 Arial,Helvetica,sans-serif;min-height:0;margin-top:4px;color:#111}.ft{font:12.5px/1.5 system-ui,sans-serif;color:var(--muted);border:1px dashed #cfd6de;border-radius:6px;padding:4px 10px;margin:4px 0}
 @media print{header.t,.faixa,.steps,.bar,.np,#st{display:none!important}body{background:#fff}main{padding:0;max-width:none}.dem{border:0;padding:0}.scroll{overflow:visible;border:0}}
 :focus-visible{outline:2px solid #1b4f8a;outline-offset:2px}
+#lei{position:fixed;right:16px;bottom:16px;z-index:5;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 18px rgba(20,40,70,.18);padding:8px 12px;font-size:12.5px;max-width:calc(100vw - 32px);font-variant-numeric:tabular-nums}#lei[hidden]{display:none}#lei .btn{min-height:0;padding:3px 12px;margin-left:6px}@media print{#lei{display:none}}
 @media(max-width:600px){header.t,main,.faixa{padding-left:16px;padding-right:16px}header.t .ver{margin-left:0;width:100%}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
@@ -61,7 +62,7 @@ details>form.row{margin:4px 0 10px}
 <div class="faixa" id="fx"></div>
 <div class="faixa ruim" id="cf" hidden></div>
 <div class="faixa" id="nv" hidden></div>
-<div class="faixa" id="lei" hidden>Lendo a pasta, uma leitura por vez (<span id="len">0</span> até agora). <button class="btn sec" id="pra" style="min-height:0;padding:3px 12px">Parar</button></div>
+<div id="lei" role="status" hidden>Lendo a pasta, uma leitura por vez (<span id="len">0</span> até agora). <button class="btn sec" id="pra">Parar</button></div>
 <main><div class="steps" id="steps"></div><div id="v"></div><p id="st" class="muted small" role="status"></p></main>
 <script src="motor.js"></script><script src="certidao.js"></script><script src="importar.js"></script><script src="modelo.js"></script><script src="saldo.js"></script><script src="pastas.js"></script><script src="guarda.js"></script><script src="dados-exemplo.js"></script><script src="proad.js"></script><script src="comprovantes.js"></script><script src="leitor.js"></script><script src="ci.js"></script><script src="ci-tela.js"></script><script src="app.js"></script>
 </body></html>
