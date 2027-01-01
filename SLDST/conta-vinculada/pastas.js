@@ -17,7 +17,11 @@ const Pastas = (() => {
   const X = { contratos: null, lendo: null, proc: new Map(), subs: null, tipos: new Map(), onde: '', enc: null, encLido: false }, MAXI = 800, MAXT = 25 * 1048576;
   const nk = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[°º]/g, 'o').replace(/\s+/g, ' ').trim().toUpperCase();
   const PULA = /^(BKP|BACKUP|OLD|ANTIG|LIXEIRA|SISTEMA CONTA VINCULADA|\.|\$)/, RESG = /RESGATE/, RET = /RETEN[CÇ]/;
-  const nomeCt = n => { const m = /(\d{2}SR\d{3})(?!\d)/i.exec(n) || /(?:^|[^\d])(\d{2})[ _-]+(\d{5})(?!\d)/.exec(n); if (!m) return null; return { ct: m[2] ? `${m[1]}-${m[2]}` : m[1].toUpperCase(), emp: n.slice(m.index + m[0].length).replace(/^[\s._-]+/, '').trim() }; };
+  const nomeCt = n => { const m = /(\d{2}SR\d{3})(?!\d)/i.exec(n) || /(?:^|[^\d])(\d{2})[ _-]+(\d{5})(?!\d)/.exec(n); if (!m) {
+    if(/PROAD/i.test(n))return null;
+    const a=/(?:^|\D)(\d{5})[-_ ]+(20\d\d)(?!\d)/.exec(n);
+    return a ? {ct:a[2].slice(2)+'-'+a[1],emp:n.slice(a.index+a[0].length).replace(/^[\s._-]+/,'')} : null;
+  } return { ct: m[2] ? `${m[1]}-${m[2]}` : m[1].toUpperCase(), emp: n.slice(m.index + m[0].length).replace(/^[\s._-]+/, '').trim() }; };
   // lista UMA pasta, sem entrar nas de dentro
   const lista = d => Freio.um(async () => { const o = []; for await (const [k, h] of d.entries()) { o.push([k, h]); if (o.length >= MAXI) break; } return o; });
   const dirs = async d => (await lista(d)).filter(([k, h]) => h.kind === 'directory' && !PULA.test(nk(k)));
@@ -42,19 +46,54 @@ const Pastas = (() => {
   X.abre = async (pr, op, so) => { const L = (await planilhas(pr.h)).map(a => ({ ...a, o: ordem(a.nome, op) })).filter(a => a.o < 9), alts = L.map(a => a.nome), erros = [], segue = Freio.tarefa(); let c = so ? L.filter(a => a.nome === so) : L.sort((a, b) => a.o - b.o).slice(0, 6); if (c.filter(a => a.o === c[0]?.o).length > 1) for (const a of c) if (a.o === c[0].o) { a.f = await arq(a.h); a.mt = a.f.lastModified; } c.sort((a, b) => a.o - b.o || (b.mt || 0) - (a.mt || 0));
     for (const a of c.slice(0, 4)) { segue(); try { const f = a.f || await arq(a.h); a.mt = f.lastModified; if (f.size > MAXT) throw new Error('arquivo grande demais para abrir com segurança'); const y = await Importar.planilha(f); if (op === 'retencao' ? y.ret : y.m === op) return { x: y, alts, erros, fonte: { cam: pr.cam, nome: a.nome, mt: a.mt } }; } catch (e) { if (/interrompida|responder/.test(e.message)) throw e; erros.push(a.nome + ': ' + e.message); } }
     return { x: null, alts, erros, fonte: null }; };
-  // A abertura do pedido pesquisa apenas o PROAD selecionado. A busca geral continua sob demanda.
-  X.extratos = async (ct, anda, alvo, normaliza) => {
+  // Localiza o pedido sem alterar a seleção das planilhas de análise.
+  X.localizaSaldo = async (ct, op, numero, caminho, log) => {
+    const segue=Freio.tarefa();
+    if(!X.contratos?.has(ct)&&X.enc&&!X.encLido)await X.encerrados();
+    segue();
+    const c=X.contratos?.get(ct);
+    if(!c){log.localizacao='contrato não localizado';return null}
+    const chave=n=>String(n||'').trim().replace(/^0+(?=\d)/,'').replace(/\s*[-_. ]+\s*(?=20\d\d$)/,'/');
+    const alvo=chave(numero);
+    const L=await X.processos(ct,op);
+    segue();
+    if(caminho){
+      const fonte=L.filter(q=>q.cam===caminho&&(!q.n||chave(q.n)===alvo));
+      if(fonte.length===1){log.localizacao='pasta de origem';return fonte[0]}
+    }
+    const corresponde=k=>{
+      const m=/(?:^|\D)(\d{1,7})\s*[-_. /]+\s*(20\d\d)(?!\d)/g;
+      return Array.from(k.matchAll(m)).some(a=>chave(a[1]+'/'+a[2])===alvo);
+    };
+    let achados=L.filter(q=>q.n?chave(q.n)===alvo:corresponde(q.nome));
+    if(!achados.length&&/^\d{1,7}\/20\d\d$/.test(alvo))for(const raiz of c.h.slice(0,3)){
+      const visita=async(h,cam,nivel)=>{
+        segue();
+        for(const [k,a] of await dirs(h)){
+          if(corresponde(k)&&(!/PROAD/i.test(k)||corresponde(k.slice(k.search(/PROAD/i)))))achados.push({cam:cam+k,h:a});
+          else if(nivel<2&&/RESGATE|PROAD|FERIAS|RESCIS|DECIMO|^13|^20\d\d$/.test(nk(k))&&++visitadas<=12)
+            await visita(a,cam+k+'/',nivel+1);
+        }
+      };
+      let visitadas=0;
+      await visita(raiz,'',0);
+    }
+    log.localizacao=achados.length>1?'mais de uma pasta do PROAD':achados.length?'contrato e número do PROAD':'pasta do PROAD não localizada';
+    return achados.length===1?achados[0]:null;
+  };
+  X.extratos = async (ct, anda, alvo, normaliza, omitir) => {
     const segue = Freio.tarefa(), P = [], l = [], b = [];
-    const d = {vistas:0, candidatos:0, lidos:0, mensais:0, semPeriodo:0, divergentes:0, falhas:0, grandes:0, outros:0};
+    const d = {arquivos:[], vistas:0, candidatos:0, lidos:0, mensais:0, semPeriodo:0, divergentes:0, falhas:0, grandes:0, outros:0};
     if (alvo) P.push(alvo);
     else if (X.contratos?.has(ct)) {
+      for(const h of (X.contratos.get(ct).h||[]).slice(0,3))P.push({h,cam:'Contrato',mes:'9999',raiz:true});
       for (const op of ['retencao','decimo','ferias','rescisao']) {
         const cache = X.proc.get(ct+'|'+op);
         P.push(...(Array.isArray(cache)&&cache.length ? cache : await X.processos(ct,op)));
       }
       P.sort((a,b)=>b.mes.localeCompare(a.mes));
     }
-    const Q = P.slice(0,30);
+    const Q = P.filter(q=>!omitir||q.h!==omitir.h&&q.cam!==omitir.cam).slice(0,30);
     const nome = k => nk(k).replace(/[^A-Z0-9]+/g,' ');
     const falha = e => { if (/interrompida|responder/.test(e.message)) throw e; d.falhas++; };
     async function examina(h,cam,sub) {
@@ -65,27 +104,29 @@ const Pastas = (() => {
       for(const [k,a] of itens) {
         if(a.kind!=='file'||/^~\$/.test(k))continue;
         const n=nome(k);
-        if(!/EXTRATO|ANALITICO.*LANCAMENTO|LANCAMENTO.*ANALITICO|SALDOS? POR RUBRICA/.test(n))continue;
-        if(!/\.xls[xm]$/i.test(k)){d.outros++;continue;}
+        if(!/EXTRATO|SIGEC|CONTRATOS GOV.*LANCAMENTO|ANALITICO.*LANCAMENTO|LANCAMENTO.*ANALITICO|SALDOS? POR RUBRICA/.test(n))continue;
+        if(!/\.xls[xm]$/i.test(k)){d.outros++;if(d.arquivos.length<20)d.arquivos.push({arquivo:cam+'/'+k,resultado:'formato não suportado'});continue;}
         l.push({cam:cam+'/'+k,h:a});
       }
       if(sub)for(const [k,a] of itens.filter(([k,a])=>a.kind==='directory'&&!PULA.test(nk(k))&&/ANALISE|EXTRATO|SALDO|CONTRATOS GOV|SIGEC|RELATORIO|DOCUMENTO/.test(nome(k))).slice(0,4))
         await examina(a,cam+'/'+k,false);
     }
-    for(const [i,p] of Q.entries()){anda(i+1,Q.length);await examina(p.h,p.cam,!!alvo);}
+    for(const [i,p] of Q.entries()){anda(i+1,Q.length);await examina(p.h,p.cam,!!alvo||p.raiz);}
     d.candidatos=l.length;
+    for(const a of l.slice(8,16))d.arquivos.push({arquivo:a.cam,resultado:'limite de leitura atingido'});
     for(const a of l.slice(0,8)){
+      const item={arquivo:a.cam,resultado:'falha de leitura'};d.arquivos.push(item);
       segue();
       try {
         const f=await arq(a.h);
-        if(f.size>MAXT){d.grandes++;continue;}
+        if(f.size>MAXT){d.grandes++;item.resultado='acima de 25 MB';continue;}
         const x=await Importar.planilha(f);segue();
-        if(!x.ext){d.falhas++;continue;}
+        if(!x.ext){d.falhas++;item.resultado='planilha sem extrato reconhecido';continue;}
         d.lidos++;
-        if(x.ct && normaliza(x.ct)!==ct){d.divergentes++;continue;}
-        if(!x.meses.length){d.semPeriodo++;continue;}
-        if(x.meses.length===1){d.mensais++;continue;}
-        x.cam=a.cam;b.push(x);
+        if(x.ct && normaliza(x.ct)!==ct){d.divergentes++;item.resultado='contrato divergente';continue;}
+        if(!x.meses.length){d.semPeriodo++;item.resultado='período ausente';continue;}
+        if(x.meses.length===1){d.mensais++;item.resultado='somente um mês';continue;}
+        item.resultado='candidato não selecionado';x.cam=a.cam;b.push(x);
       }catch(e){falha(e);}
     }
     segue();
